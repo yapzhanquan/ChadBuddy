@@ -1,0 +1,19 @@
+{
+  "name": "chadbuddy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run server.ts",
+    "build": "bun run build.ts",
+    "verify:seed": "bun run scripts/verify-seed.ts",
+    "check": "bunx tsc --noEmit",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/bun": "latest",
+    "typescript": "^5"
+  }
+}

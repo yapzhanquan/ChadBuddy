@@ -1,0 +1,27 @@
+# dependencies
+node_modules
+
+# output
+dist
+out
+*.tgz
+
+# env
+.env
+.env.local
+.env.*.local
+
+# caches
+.cache
+*.tsbuildinfo
+
+# editors
+.idea
+.DS_Store
+
+# rust / tauri build output (added later)
+src-tauri/target
+src-tauri/gen/schemas
+
+# debug screenshots
+_shot*.png
