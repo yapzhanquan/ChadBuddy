@@ -21,7 +21,7 @@ import {
 } from "./derive.ts";
 import { openDays } from "./ledger.ts";
 import type { LedgerEntry } from "./ledger.ts";
-import { isTauri, quit, reportHotRect, watchHotRect } from "./shell.ts";
+import { isTauri, quit, reportHotRect, setScreenHidden, watchHotRect } from "./shell.ts";
 import type { SignalScore } from "./score.ts";
 
 /* ── tiny helpers ────────────────────────────────────────────────── */
@@ -47,6 +47,7 @@ type Filter = "all" | "client" | "flagged";
 
 interface State {
   st: IslandState;
+  screenHidden: boolean;
   page: Page;
   sel: ClientKey;
   mode: Mode;
@@ -61,6 +62,7 @@ const top = clients[0]!;
 
 const state: State = {
   st: "idle",
+  screenHidden: false,
   page: "home",
   sel: top.key,
   mode: "profile",
@@ -316,7 +318,9 @@ function header(): string {
       <nav class="nav" aria-label="Sections">${nav}</nav>
       <div class="orbs">
         ${isTauri ? `<button class="orb" data-act="quit" title="Quit ChadBuddy" aria-label="Quit">⏻</button>` : ""}
-        <button class="orb" title="Settings" aria-label="Settings">⚙</button>
+        ${isTauri ? `<button class="orb" data-act="toggle-hidden" aria-pressed="${state.screenHidden}"
+            title="${state.screenHidden ? "Hidden from screen share — click to show" : "Visible to screen share — click to hide"}"
+            aria-label="Toggle screen-share invisibility">⚙${state.screenHidden ? '<span class="pip"></span>' : ""}</button>` : ""}
         <button class="orb" title="${totals.openItems} open items" aria-label="Open items">◔<span class="pip"></span></button>
         <span class="orb me" title="${e(ADVISOR)}">${e(ADVISOR.split(" ").map((w) => w[0]).join(""))}</span>
       </div>
@@ -1042,6 +1046,11 @@ island.addEventListener("click", (ev) => {
       return;
     case "quit":
       quit();
+      return;
+    case "toggle-hidden":
+      state.screenHidden = !state.screenHidden;
+      setScreenHidden(state.screenHidden);
+      render();
       return;
     case "page":
       state.page = (hit.dataset.page ?? "home") as Page;

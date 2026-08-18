@@ -53,6 +53,14 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
+/// Exclude (or re-include) this window from screen capture.
+/// Windows: SetWindowDisplayAffinity WDA_EXCLUDEFROMCAPTURE / WDA_NONE.
+/// macOS:   NSWindow.sharingType.
+#[tauri::command]
+fn set_screen_hidden(hidden: bool, window: tauri::WebviewWindow) -> Result<(), String> {
+    window.set_content_protected(hidden).map_err(|e| e.to_string())
+}
+
 /// How often to check where the cursor is. 60ms is under one frame of hover
 /// latency at 16ms/frame — imperceptible when entering the island, and cheap.
 const POLL: Duration = Duration::from_millis(60);
@@ -63,7 +71,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(Hot(shared.clone()))
-        .invoke_handler(tauri::generate_handler![set_hot_rect, quit])
+        .invoke_handler(tauri::generate_handler![set_hot_rect, quit, set_screen_hidden])
         .setup(move |app| {
             let window = app
                 .get_webview_window("main")

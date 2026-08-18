@@ -286,6 +286,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   transition: background .16s var(--ease);
 }
 .orb:hover{ background: rgba(224,222,244,.07); }
+.orb[data-act="toggle-hidden"][aria-pressed="true"]{ background: rgba(235,188,186,.16); color: var(--butter); }
 /* The advisor's own initials sit in iris, not gold: gold means "the product
    wants something from you", and you are not one of your own action items. */
 .orb.me{ background: rgba(196,167,231,.15); box-shadow: inset 0 0 0 1px rgba(196,167,231,.3); color: var(--iris); font-size: 10px; }

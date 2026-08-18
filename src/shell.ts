@@ -93,3 +93,7 @@ export function watchHotRect(island: HTMLElement): void {
 export function quit(): void {
   invoke("quit");
 }
+
+export function setScreenHidden(hidden: boolean): void {
+  invoke("set_screen_hidden", { hidden });
+}
