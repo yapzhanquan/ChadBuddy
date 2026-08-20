@@ -42,3 +42,6 @@ convex/_generated/ai/
 
 # local database exports — real client conversations, never commit
 backups/
+
+# python sidecar (bridge/emotion) — uv manages the environment out of tree
+__pycache__/

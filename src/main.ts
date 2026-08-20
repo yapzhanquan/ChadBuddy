@@ -28,6 +28,7 @@ import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
 import { initLive, queueSend } from "./live.ts";
+import { emotionTone, latestEmotion } from "./emotions.ts";
 import { connectCalendar } from "./convexCalendar.ts";
 import { initScramble } from "./scramble.ts";
 import { POINT_GLYPH, POINT_LABEL, notesFor } from "./contact.ts";
@@ -445,11 +446,28 @@ function header(): string {
             </button>`;
   }).join("");
 
+  /* The latest emotional read across the book, or the hatch when the
+     extraction pass has not run — an explicit absence, never a guess. Every
+     shown label carries its evidence in the tooltip: the client, the verbatim
+     span it was read from, and the message id, because a feeling with no
+     quote behind it is exactly what this dashboard refuses to display. */
+  const latest = latestEmotion();
+  const emo = latest
+    ? (() => {
+        const c = clients.find((x) => x.key === latest.key);
+        const tone = emotionTone(latest.span.label);
+        return `<span class="orb emo" style="color:${inkOf(tone)};box-shadow:inset 0 0 0 1px ${tint(markOf(tone), 40)};background:${tint(markOf(tone), 10)}"
+                      title="${e(c?.name ?? latest.key)}: “${e(latest.span.quote)}” — ${e(latest.span.sourceId)}"
+                >${e(latest.span.label)}</span>`;
+      })()
+    : `<span class="orb emo absent" title="emotion — extraction not run against these threads"></span>`;
+
   return `
     <div class="hdr">
       <span class="brand">${BRAND_MARK}<span class="wm">chadbuddy</span></span>
       <nav class="nav" aria-label="Sections">${nav}</nav>
       <div class="orbs">
+        ${emo}
         ${isTauri ? `<button class="orb" data-act="quit" title="Quit ChadBuddy" aria-label="Quit">⏻</button>` : ""}
         ${isTauri
           ? `<button class="orb${state.hidden ? " on" : ""}" data-act="protect"

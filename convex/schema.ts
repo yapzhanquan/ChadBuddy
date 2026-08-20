@@ -100,6 +100,36 @@ export default defineSchema({
   }).index("by_client", ["clientId"]),
 
   /**
+   * Emotion spans, extracted per message and grounded in it.
+   *
+   * The extraction pass derive.ts:268 said did not exist. It runs outside
+   * Convex (LangExtract is Python — see bridge/emotion/), but nothing lands
+   * here without passing the same verbatim gate the ideas pass: `quote` is the
+   * exact span the label was read from, checked against the cited message's
+   * real text in emotions.record. A label that cannot show its span is not a
+   * weaker label, it is an invented one, and it goes to `rejected` like any
+   * other fabricated citation.
+   *
+   * One row per grounded span, not per client: Faizal being "appreciative" in
+   * April and "curt" in August is the decay story itself, and collapsing that
+   * to a single mood would throw away exactly what the dashboard measures.
+   */
+  emotions: defineTable({
+    clientId: v.id("clients"),
+    /** externalId of the message the span sits in. The citation. */
+    sourceId: v.string(),
+    /** The span, character-for-character from that message. */
+    quote: v.string(),
+    /** e.g. "frustrated", "appreciative". The extractor's word, not an enum. */
+    label: v.string(),
+    intensity: v.union(v.literal("low"), v.literal("medium"), v.literal("high")),
+    /** The cited message's own timestamp, so "latest read" needs no join. */
+    ts: v.number(),
+    generatedTs: v.number(),
+    model: v.string(),
+  }).index("by_client", ["clientId"]),
+
+  /**
    * Agent output that did NOT survive the gate. Kept, not discarded.
    *
    * Note `reason`: the gate can only prove a quote exists, not that the quote
