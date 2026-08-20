@@ -25,7 +25,7 @@ import { callStats, fmtGap } from "./contact.ts";
 import { conversationStarts, isQuestion, windows } from "./signals.ts";
 import type { Windows } from "./signals.ts";
 
-export const ADVISOR = "Wei Han";
+export const ADVISOR = "Vince";
 
 const DAY = 86_400_000;
 const TZ = "Asia/Kuala_Lumpur";
@@ -381,9 +381,71 @@ function pctOf(recent: number, baseline: number): number {
   return Math.max(0, Math.min(100, Math.round((recent / baseline) * 100)));
 }
 
+/**
+ * Demo tempo: decay measured in minutes rather than months.
+ *
+ * `score()` compares a 30-day recent window against a 90-day baseline, which is
+ * the right model for a real book and impossible to show in a demo — nothing
+ * moves in the ten minutes someone is watching.
+ *
+ * So live mode layers a second, cruder rule on top: how long since this client
+ * last said anything. It is not a better measure of decay, and it does not
+ * replace the four signals — the breakdown underneath still shows what was
+ * actually measured. It just makes the *state* reachable on a human timescale.
+ *
+ * Null by default. The seed demo keeps the real model, so its four hand-written
+ * clients read exactly as they were written to.
+ */
+let tempo: { decayAfterMs: number; silentAfterMs: number } | null = null;
+
+export function setDecayTempo(next: { decayAfterMs: number; silentAfterMs: number } | null): void {
+  tempo = next;
+}
+
+/** "3 minutes" / "2 hours" / "4 days" — the gap, said plainly. */
+function quietFor(ms: number): string {
+  const min = Math.floor(ms / 60_000);
+  if (min < 60) return `${min} minute${min === 1 ? "" : "s"}`;
+  const hours = Math.floor(min / 60);
+  if (hours < 48) return `${hours} hour${hours === 1 ? "" : "s"}`;
+  return `${Math.floor(hours / 24)} days`;
+}
+
+/**
+ * Promote a status on quiet time alone, when a tempo is set.
+ *
+ * Only ever promotes. A client the four signals already call decaying does not
+ * get talked down because they messaged recently — silence is evidence of
+ * trouble, but noise is not evidence of health.
+ */
+function withQuiet(s: Score, thread: SeedThread): Score {
+  if (!tempo) return s;
+
+  let lastClient: SeedMessage | undefined;
+  for (let i = thread.messages.length - 1; i >= 0; i--) {
+    const m = thread.messages[i]!;
+    if (m.from === "client") {
+      lastClient = m;
+      break;
+    }
+  }
+  if (!lastClient) return s;
+
+  const quiet = NOW - tsOf(lastClient);
+  const said = quietFor(quiet);
+
+  if (quiet >= tempo.silentAfterMs) {
+    return { ...s, silent: true, status: "silent", headline: `Silent — nothing from them in ${said}` };
+  }
+  if (quiet >= tempo.decayAfterMs && !s.silent && s.status !== "decaying") {
+    return { ...s, status: "decaying", headline: `Going quiet — no message in ${said}` };
+  }
+  return s;
+}
+
 function build(thread: SeedThread): ClientView {
   const w = windows(thread);
-  const s = score(w);
+  const s = withQuiet(score(w), thread);
   const led = ledgerFor(thread.key);
   const open = openEntries(thread.key);
   const bySource = new Map(led.entries.map((e) => [e.sourceMessageId, e]));
@@ -473,6 +535,7 @@ function build(thread: SeedThread): ClientView {
  * because that is the fact the advisor needs and folding it into a ratio would
  * be a way of not saying it.
  */
+
 function callLine(key: ClientKey): string {
   const s = callStats(key);
   if (s.total === 0) return "none logged";
@@ -481,27 +544,64 @@ function callLine(key: ClientKey): string {
   return `${s.total} · none missed`;
 }
 
-export const clients: ClientView[] = threads
-  .map(build)
-  // Silent churn first: it's the case a human would never surface unaided.
-  .sort((a, b) => Number(b.score.silent) - Number(a.score.silent) || b.score.composite - a.score.composite);
+/**
+ * `let`, not `const`, so live data can replace the seed without this file
+ * knowing where threads come from.
+ *
+ * Both were computed once at module load, which was correct while the only
+ * source was a static import. Convex data arrives after import and again on
+ * every update, so they became rebuildable — and because ES module imports are
+ * live views of the binding, reassigning them here updates every consumer
+ * without a single call site changing. That is the whole reason main.ts needs
+ * no rewrite to render live threads.
+ */
+export let clients: ClientView[] = [];
+export let totals = emptyTotals();
 
+function emptyTotals() {
+  return {
+    clients: 0, messages: 0, ledgerEntries: 0, discarded: 0, openItems: 0,
+    owedByAdvisor: 0, owedByClient: 0, needAttention: 0, decaying: 0, silent: 0,
+  };
+}
+
+/**
+ * The threads the current view model was built from.
+ *
+ * Held so rebuild() can be called with no argument — the live ticker needs to
+ * recompute as the clock moves, and it has no business knowing where the
+ * threads came from.
+ */
+let lastSource: SeedThread[] = [];
+
+/** Recompute the view model from a set of threads. Seed or live, same path. */
+export function rebuild(source: SeedThread[] = lastSource): void {
+  lastSource = source;
+  clients = source
+    .map(build)
+    // Silent churn first: it's the case a human would never surface unaided.
+    .sort((a, b) => Number(b.score.silent) - Number(a.score.silent) || b.score.composite - a.score.composite);
+
+  totals = {
+    clients: clients.length,
+    messages: clients.reduce((n, c) => n + c.messageCount, 0),
+    ledgerEntries: clients.reduce((n, c) => n + ledgerFor(c.key).entries.length, 0),
+    discarded: clients.reduce((n, c) => n + ledgerFor(c.key).rejected.length, 0),
+    openItems: clients.reduce((n, c) => n + c.open.length, 0),
+    owedByAdvisor: clients.reduce((n, c) => n + c.open.filter((e) => e.owedBy === "advisor").length, 0),
+    owedByClient: clients.reduce((n, c) => n + c.open.filter((e) => e.owedBy === "client").length, 0),
+    needAttention: clients.filter((c) => c.score.status !== "healthy").length,
+    decaying: clients.filter((c) => !c.score.silent && c.score.status === "decaying").length,
+    silent: clients.filter((c) => c.score.silent).length,
+  };
+}
+
+// The seed remains the default. Live mode overwrites this after boot; without
+// it, the page behaves exactly as it did before any of this existed.
+rebuild(threads);
 export function clientById(id: string): ClientView {
   return clients.find((c) => c.id === id) ?? clients[0]!;
 }
-
-export const totals = {
-  clients: clients.length,
-  messages: clients.reduce((n, c) => n + c.messageCount, 0),
-  ledgerEntries: clients.reduce((n, c) => n + ledgerFor(c.key).entries.length, 0),
-  discarded: clients.reduce((n, c) => n + ledgerFor(c.key).rejected.length, 0),
-  openItems: clients.reduce((n, c) => n + c.open.length, 0),
-  owedByAdvisor: clients.reduce((n, c) => n + c.open.filter((e) => e.owedBy === "advisor").length, 0),
-  owedByClient: clients.reduce((n, c) => n + c.open.filter((e) => e.owedBy === "client").length, 0),
-  needAttention: clients.filter((c) => c.score.status !== "healthy").length,
-  decaying: clients.filter((c) => !c.score.silent && c.score.status === "decaying").length,
-  silent: clients.filter((c) => c.score.silent).length,
-};
 
 /**
  * Client messages per day over the last seven days, for the engagement tile.
