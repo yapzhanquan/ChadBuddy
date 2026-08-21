@@ -16,8 +16,8 @@ import { approvals, ideas, queues } from "./copy.ts";
 import type { Idea, QueueKind, QueueRow } from "./copy.ts";
 import type { ClientView, RecMessage, Tone } from "./derive.ts";
 import {
-  ADVISOR, INK, MARK, clientById, clients, dateShort, humanGap, replyClock, stamp,
-  totals, weekBars,
+  ADVISOR, INK, MARK, clientById, clients, dateShort, findClient, humanGap, replyClock,
+  stamp, totals, weekBars,
 } from "./derive.ts";
 import { openDays } from "./ledger.ts";
 import type { LedgerEntry } from "./ledger.ts";
@@ -27,10 +27,13 @@ import { funnelElement } from "./funnel.tsx";
 import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
-import { askAgent, clientMeta, initLive, liveHoldings, liveNotes, queueSend, sendEmail, setClientEmail } from "./live.ts";
+import { acceptProposal, askAgent, clientMeta, declineProposal, initLive, liveHoldings, liveNotes, queueSend, sendEmail, setClientEmail } from "./live.ts";
 import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
+import { openProposals, proposalReply, proposalWhen } from "./proposals.ts";
+import { digestFor, emotionTone, keyPointsFor, latestEmotion } from "./emotions.ts";
+import type { KeyPoint } from "./emotions.ts";
 import { connectCalendar } from "./convexCalendar.ts";
 import { initScramble } from "./scramble.ts";
 import { POINT_GLYPH, POINT_LABEL, notesFor } from "./contact.ts";
@@ -485,17 +488,37 @@ const BRAND_MARK = `
 function header(): string {
   const nav = NAV.map((n) => {
     const on = n.page === state.page;
-    const badge = n.count > 0 ? `<span class="badge">${n.count}</span>` : "";
+    // NAV is built once at load; proposals arrive by subscription afterwards,
+    // so the calls badge has to pick them up at render time or sit at zero.
+    const count = n.page === "calls" ? n.count + openProposals().length : n.count;
+    const badge = count > 0 ? `<span class="badge">${count}</span>` : "";
     return `<button data-act="page" data-page="${n.page}"${on ? ' aria-current="page"' : ""}>
               <span>${e(n.label)}</span>${badge}
             </button>`;
   }).join("");
+
+  /* The latest emotional read across the book, or the hatch when the
+     extraction pass has not run — an explicit absence, never a guess. Every
+     shown label carries its evidence in the tooltip: the client, the verbatim
+     span it was read from, and the message id, because a feeling with no
+     quote behind it is exactly what this dashboard refuses to display. */
+  const latest = latestEmotion();
+  const emo = latest
+    ? (() => {
+        const c = clients.find((x) => x.key === latest.key);
+        const tone = emotionTone(latest.span.label);
+        return `<span class="orb emo" style="color:${inkOf(tone)};box-shadow:inset 0 0 0 1px ${tint(markOf(tone), 40)};background:${tint(markOf(tone), 10)}"
+                      title="${e(c?.name ?? latest.key)}: “${e(latest.span.quote)}” — ${e(latest.span.sourceId)}"
+                >${e(latest.span.label)}</span>`;
+      })()
+    : `<span class="orb emo absent" title="emotion — extraction not run against these threads"></span>`;
 
   return `
     <div class="hdr">
       <span class="brand">${BRAND_MARK}<span class="wm">chadbuddy</span></span>
       <nav class="nav" aria-label="Sections">${nav}</nav>
       <div class="orbs">
+        ${emo}
         ${isTauri ? `<button class="orb" data-act="quit" title="Quit ChadBuddy" aria-label="Quit">⏻</button>` : ""}
         ${isTauri
           ? `<button class="orb${state.hidden ? " on" : ""}" data-act="protect"
@@ -2626,6 +2649,8 @@ function clientDetail(c: ClientView): string {
 
           ${keyInfoTile(c)}
 
+          ${keyPointsTile(c)}
+
           ${c.open.length ? openLedgerTile(c) : ""}
         </div>
 
@@ -2693,6 +2718,58 @@ function messageRow(m: RecMessage, hit = ""): string {
     </div>`;
 }
 
+/**
+ * What the client actually told you — one reading, then the recent facts.
+ *
+ * The digest leads: two model-written sentences (how they feel, what they
+ * want), rendered as prose with the cites they rest on, which the server
+ * verified against gate-surviving spans before storing. Under it, only the
+ * five most recent raw points — Faizal produced thirty-seven, and a tile
+ * that long buries the column it lives in. The full history is one cite
+ * click away; each row's quote lives in the message it lights up.
+ */
+function keyPointsTile(c: ClientView): string {
+  const points = keyPointsFor(c.key);
+  const digest = digestFor(c.key);
+  if (points.length === 0 && !digest) return "";
+
+  const lead = digest
+    ? `
+      <div style="display:flex;flex-direction:column;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--hair)">
+        <div style="display:flex;gap:8px;font-size:12px;line-height:1.5">
+          <span class="lbl" style="flex:none;width:38px;padding-top:2px">feels</span>
+          <span>${e(digest.feel)}</span>
+        </div>
+        <div style="display:flex;gap:8px;font-size:12px;line-height:1.5">
+          <span class="lbl" style="flex:none;width:38px;padding-top:2px">wants</span>
+          <span>${e(digest.want)}</span>
+        </div>
+        <span>${citeChips(digest.cites, c.key)}</span>
+      </div>`
+    : "";
+
+  const recent = points.slice(-5).reverse();
+  const earlier = points.length - recent.length;
+
+  const row = (p: KeyPoint) => `
+    <div style="display:flex;align-items:baseline;gap:8px;padding:7px 0;border-bottom:1px solid var(--hair)">
+      <span class="ec" style="flex:none;color:var(--iris);border:1px dashed color-mix(in oklab, var(--iris) 55%, transparent)">${e(p.kind.replace(/_/g, " "))}</span>
+      <span style="font-size:12px;flex:1;min-width:0">${e(p.point)}</span>
+      <span style="flex:none">${citeChips([p.sourceId], c.key)}</span>
+    </div>`;
+
+  return `
+    <div class="tile" style="gap:6px;flex:none">
+      <div style="display:flex;align-items:baseline;gap:9px;padding-bottom:6px">
+        <span class="t" style="font-size:14.5px;font-weight:500">Key points</span>
+        <span class="lbl" style="margin-left:auto">${points.length} noted · gate-checked</span>
+      </div>
+      ${lead}
+      <div class="sect" style="gap:0">${recent.map(row).join("")}</div>
+      ${earlier > 0 ? `<span class="lbl" style="padding-top:4px">+ ${earlier} earlier — cites in the thread</span>` : ""}
+    </div>`;
+}
+
 function openLedgerTile(c: ClientView): string {
   const row = (x: LedgerEntry) => `
     <div style="display:flex;flex-direction:column;gap:6px;padding:9px 0;border-bottom:1px solid var(--hair)">
@@ -2740,6 +2817,54 @@ function queueRow(r: QueueRow): string {
     </div>`;
 }
 
+/**
+ * A client offered a time; these cards are the advisor answering.
+ *
+ * Rendered in the same .lrow language as the queue under them, on the calls
+ * page because that is where "who needs a decision from me about talking to
+ * them" already lives. Nothing here has touched the calendar: the whole
+ * point of the proposal path is that accepting IS the first write. The card
+ * shows the sentence verbatim with its cite, the exact reply that will go
+ * out, and the clash if the slot is already taken — the three things a yes
+ * needs to be an informed one.
+ */
+function proposalCards(): string {
+  const open = openProposals();
+  if (open.length === 0) return "";
+
+  return open
+    .map((p) => {
+      const initials = p.name.split(" ").map((w) => w[0] ?? "").slice(0, 2).join("").toUpperCase();
+      return `
+    <div class="lrow" style="box-shadow:inset 2px 0 0 var(--butter)">
+      <span class="sq" style="background:${tint("var(--butter)", 16)};color:var(--butter)">${e(initials)}</span>
+      <span class="who">
+        <span class="n">${e(p.name)}</span>
+        <span class="w">${e(proposalWhen(p))}</span>
+      </span>
+      <span class="kindcol">
+        <span class="kind" style="color:var(--butter);background:transparent;border:1px dashed ${tint("var(--butter)", 50)}">asked in chat</span>
+      </span>
+      <span class="bodycol">
+        <span class="tx" style="color:var(--t1)">“${e(p.text)}”</span>
+        <span class="cites">${citeChips([p.cite], p.key as ClientKey)}<span class="why">${
+          p.conflict
+            ? `clashes with “${e(p.conflict)}”`
+            : `reply on accept: “${e(proposalReply(p))}”`
+        }</span></span>
+      </span>
+      <span class="actcol">
+        <span class="st" style="color:${p.conflict ? "var(--i-warn)" : "var(--t3)"}">${p.conflict ? "slot taken" : "awaiting you"}</span>
+        <span class="acts">
+          <button class="btn acc" data-act="proposal-book" data-pid="${e(p.id)}">Book &amp; reply</button>
+          <button class="btn ghost" data-act="proposal-decline" data-pid="${e(p.id)}">Decline</button>
+        </span>
+      </span>
+    </div>`;
+    })
+    .join("");
+}
+
 function queuePage(kind: QueueKind): string {
   const q = queues[kind];
   return `
@@ -2749,6 +2874,7 @@ function queuePage(kind: QueueKind): string {
         <span class="mt">${e(q.meta)}</span>
       </div>
       <div class="qlist sc">
+        ${kind === "calls" ? proposalCards() : ""}
         ${q.rows.map(queueRow).join("")}
         <p class="qfoot">${e(q.foot)}</p>
       </div>
@@ -2772,7 +2898,11 @@ function body(): string {
   if (state.page === "assist") return assistPage();
   if (state.page === "clients") {
     if (state.cview === "grid") return clientsGrid();
-    return clientDetail(clientById(state.sel.toLowerCase()));
+    // The selection can go stale under the render: live mode swaps the book
+    // after connect, and a seed client open at that moment no longer exists.
+    // Falling back to clients[0] here is how a page changed people mid-look.
+    const sel = findClient(state.sel.toLowerCase());
+    return sel ? clientDetail(sel) : clientsGrid();
   }
   return queuePage(state.page);
 }
@@ -2840,6 +2970,16 @@ function render(): void {
  * keeps each conversation where you left it.
  */
 function openClient(key: ClientKey): void {
+  /* Authored copy — approvals, queues, agenda notes — still references seed
+     clients, and in live mode the book holds different people. clientById's
+     fallback made that click silently open the first client instead; the
+     grid is the honest landing when the person a row names is not in the
+     book. */
+  if (!findClient(key.toLowerCase())) {
+    state.page = "clients";
+    state.cview = "grid";
+    return;
+  }
   if (key !== state.sel) {
     state.q = "";
     state.filter = "all";
@@ -3139,6 +3279,44 @@ island.addEventListener("click", (ev) => {
       if (state.page === "clients") state.cview = "grid";
       setState("open");
       return;
+    /* Answering a proposal. Book first, reply second, in that order on
+       purpose: a booked slot with the reply still unsent is a card the
+       advisor can see and finish; a sent "6pm works" with the booking failed
+       is a promise the diary doesn't hold. The card leaves the page by
+       subscription when the status flips, not by anything here. */
+    case "proposal-book": {
+      const pid = hit.dataset.pid;
+      const p = openProposals().find((x) => x.id === pid);
+      if (!p) return;
+      const btn = hit as HTMLButtonElement;
+      btn.disabled = true;
+      btn.textContent = "Booking…";
+      void acceptProposal(p.id)
+        .then(async (res) => {
+          if (!res.booked) {
+            btn.textContent = res.reason ?? "not booked";
+            return;
+          }
+          btn.textContent = "Replying…";
+          await queueSend(p.key as ClientKey, proposalReply(p));
+        })
+        .catch((err: unknown) => {
+          btn.disabled = false;
+          btn.textContent = "Book & reply";
+          console.error("[chadbuddy] proposal failed", err);
+        });
+      return;
+    }
+    case "proposal-decline": {
+      const pid = hit.dataset.pid;
+      if (!pid) return;
+      (hit as HTMLButtonElement).disabled = true;
+      void declineProposal(pid).catch((err: unknown) => {
+        (hit as HTMLButtonElement).disabled = false;
+        console.error("[chadbuddy] decline failed", err);
+      });
+      return;
+    }
     /* Every route into a client — a card, an overview tile, a queue row, a
        notification, a citation — lands on the same detail screen. There is no
        longer a profile/record split to choose between. */

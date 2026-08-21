@@ -102,6 +102,104 @@ export default defineSchema({
   }).index("by_client", ["clientId"]),
 
   /**
+   * Emotion spans, extracted per message and grounded in it.
+   *
+   * The extraction pass derive.ts:268 said did not exist. It runs outside
+   * Convex (LangExtract is Python — see bridge/emotion/), but nothing lands
+   * here without passing the same verbatim gate the ideas pass: `quote` is the
+   * exact span the label was read from, checked against the cited message's
+   * real text in emotions.record. A label that cannot show its span is not a
+   * weaker label, it is an invented one, and it goes to `rejected` like any
+   * other fabricated citation.
+   *
+   * One row per grounded span, not per client: Faizal being "appreciative" in
+   * April and "curt" in August is the decay story itself, and collapsing that
+   * to a single mood would throw away exactly what the dashboard measures.
+   */
+  emotions: defineTable({
+    clientId: v.id("clients"),
+    /** externalId of the message the span sits in. The citation. */
+    sourceId: v.string(),
+    /** The span, character-for-character from that message. */
+    quote: v.string(),
+    /** e.g. "frustrated", "appreciative". The extractor's word, not an enum. */
+    label: v.string(),
+    intensity: v.union(v.literal("low"), v.literal("medium"), v.literal("high")),
+    /** The cited message's own timestamp, so "latest read" needs no join. */
+    ts: v.number(),
+    generatedTs: v.number(),
+    model: v.string(),
+  }).index("by_client", ["clientId"]),
+
+  /**
+   * Key points the client stated, from the same extraction pass.
+   *
+   * A budget, a constraint, an instruction, a life event — the facts an
+   * advisor pages back through a thread to re-find before replying. `point` is
+   * the model's short restatement and is displayed AS a restatement, with the
+   * verbatim `quote` and its message id beside it; that is the ideas table's
+   * own precedent (model prose, evidence attached), and the quote passes the
+   * same gate before any of it is stored.
+   */
+  keypoints: defineTable({
+    clientId: v.id("clients"),
+    sourceId: v.string(),
+    quote: v.string(),
+    /** e.g. "budget", "goal", "constraint", "deadline", "instruction". */
+    kind: v.string(),
+    /** The point, restated small enough to scan. */
+    point: v.string(),
+    ts: v.number(),
+    generatedTs: v.number(),
+    model: v.string(),
+  }).index("by_client", ["clientId"]),
+
+  /**
+   * One reading of the whole client, model-written: how they feel, what they
+   * want. Prose, and displayed as prose — but its cites must name spans that
+   * survived this run's gate, checked in emotions.record, so the sentence can
+   * always be traced to messages that actually carry it. A digest whose cites
+   * do not survive is not stored at all.
+   */
+  digests: defineTable({
+    clientId: v.id("clients"),
+    feel: v.string(),
+    want: v.string(),
+    /** externalIds of gate-surviving spans this reading rests on. */
+    cites: v.array(v.string()),
+    generatedTs: v.number(),
+    model: v.string(),
+  }).index("by_client", ["clientId"]),
+
+  /**
+   * A time a client offered, waiting for the advisor to answer.
+   *
+   * The deliberate opposite of the agree path. "Thursday 4pm works" becomes a
+   * tentative block immediately, because it is agreement and a wrong block is
+   * one tap to undo. "Is it possible to meet at 6pm" is a question — nothing
+   * was agreed, so nothing touches the calendar until the advisor accepts,
+   * and accepting is also how the client gets their answer. Same cite rule as
+   * events: one sentence proposes once, forever.
+   */
+  proposals: defineTable({
+    clientId: v.id("clients"),
+    /** externalId of the message that asked. The citation, and the dedupe key. */
+    cite: v.string(),
+    /** The sentence, verbatim, so the card shows what was actually asked. */
+    text: v.string(),
+    /** The instant asked for, resolved in Asia/Kuala_Lumpur. */
+    at: v.number(),
+    minutes: v.number(),
+    status: v.union(v.literal("open"), v.literal("accepted"), v.literal("declined")),
+    /** The asking message's own timestamp. */
+    ts: v.number(),
+    decidedAt: v.optional(v.number()),
+  })
+    .index("by_cite", ["cite"])
+    .index("by_status", ["status"])
+    .index("by_client", ["clientId"]),
+
+  /**
    * Agent output that did NOT survive the gate. Kept, not discarded.
    *
    * Note `reason`: the gate can only prove a quote exists, not that the quote
