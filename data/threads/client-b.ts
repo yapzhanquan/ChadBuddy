@@ -344,5 +344,11 @@ export const clientB: SeedThread = {
       at: "2026-08-15T22:50:00+08:00",
       text: "Park it for now.",
     },
+    {
+      externalId: "B-052",
+      from: "client",
+      at: "2026-08-16T21:40:00+08:00",
+      text: "Before I forget — second outlet is confirmed, opening around March. Fit-out will eat my buffer so I need that money reachable until then.",
+    },
   ],
 };

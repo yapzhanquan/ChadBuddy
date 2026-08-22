@@ -400,5 +400,11 @@ export const clientC: SeedThread = {
       at: "2026-08-15T10:21:00+08:00",
       text: "Still the plan I think, nothing's changed on my end. Thanks Wei Han, appreciate the update.",
     },
+    {
+      externalId: "C-060",
+      from: "client",
+      at: "2026-08-16T11:02:00+08:00",
+      text: "Actually one update — we have set aside about RM 60k for the condo down payment, aiming to pay it around the middle of next year.",
+    },
   ],
 };

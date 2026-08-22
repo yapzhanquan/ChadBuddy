@@ -19,6 +19,7 @@
 
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
+import { isVerbatim } from "./verbatim";
 
 export const importThread = mutation({
   args: {
@@ -194,5 +195,140 @@ export const demoWork = mutation({
     }
 
     return { tasks, suggs };
+  },
+});
+
+/**
+ * The story seed: one load-bearing personal fact per client, as real
+ * messages with verbatim-verified keypoints and notes citing them.
+ *
+ * Idempotent like demoWork. The messages carry their authored externalIds
+ * so the seed files and the deployment agree on every cite; keypoints and
+ * notes are APPENDED with dedupe, never wholesale — when the extraction
+ * pass later re-reads these same messages with a working model, its
+ * replace is the upgrade, not a fight. Every quote is checked with
+ * isVerbatim against the stored text before anything cites it.
+ */
+export const demoStory = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+
+    const MSGS: Array<{ key: string; externalId: string; at: string; text: string }> = [
+      { key: "A", externalId: "A-069", at: "2026-08-16T09:05:00+08:00", text: "One more thing — Anitha's wedding is confirmed for early 2028. We will need about RM 80k in cash for it, so whatever we do, that part cannot be locked up or taking risks." },
+      { key: "B", externalId: "B-052", at: "2026-08-16T21:40:00+08:00", text: "Before I forget — second outlet is confirmed, opening around March. Fit-out will eat my buffer so I need that money reachable until then." },
+      { key: "C", externalId: "C-060", at: "2026-08-16T11:02:00+08:00", text: "Actually one update — we have set aside about RM 60k for the condo down payment, aiming to pay it around the middle of next year." },
+      { key: "D", externalId: "D-045", at: "2026-08-15T20:12:00+08:00", text: "Also for planning — baby number two is due in March, so monthly costs go up right when the pay went down." },
+    ];
+
+    const clientsByKey = new Map(
+      (await ctx.db.query("clients").collect()).map((c) => [c.key, c]),
+    );
+
+    let messages = 0;
+    for (const m of MSGS) {
+      const client = clientsByKey.get(m.key);
+      if (!client) continue;
+      const sourceId = `story:${m.externalId}`;
+      const dupe = await ctx.db
+        .query("messages")
+        .withIndex("by_client_source", (q) => q.eq("clientId", client._id).eq("sourceId", sourceId))
+        .unique();
+      if (dupe) continue;
+      const ts = Date.parse(m.at);
+      await ctx.db.insert("messages", {
+        clientId: client._id,
+        externalId: m.externalId,
+        sourceId,
+        sender: "client",
+        ts,
+        text: m.text,
+      });
+      const n = Number(m.externalId.split("-")[1]);
+      if (Number.isFinite(n) && n + 1 > client.seq) {
+        await ctx.db.patch(client._id, { seq: n + 1 });
+      }
+      messages++;
+    }
+
+    // F has no authored thread: their relocation fact is seq-minted.
+    const f = clientsByKey.get("F");
+    if (f) {
+      const sourceId = "story:F-reloc";
+      const dupe = await ctx.db
+        .query("messages")
+        .withIndex("by_client_source", (q) => q.eq("clientId", f._id).eq("sourceId", sourceId))
+        .unique();
+      if (!dupe) {
+        const externalId = `${f.key}-${String(f.seq).padStart(3, "0")}`;
+        await ctx.db.insert("messages", {
+          clientId: f._id,
+          externalId,
+          sourceId,
+          sender: "client",
+          ts: now - 2 * 86_400_000,
+          text: "Heads up — I am relocating to Singapore next August for work, will need my funds transferable around then.",
+        });
+        await ctx.db.patch(f._id, { seq: f.seq + 1 });
+        messages++;
+      }
+    }
+
+    /* Keypoints + notes, each quote verified against the stored message. */
+    const POINTS: Array<{ key: string; cite: string; kind: string; point: string; quote: string }> = [
+      { key: "A", cite: "A-069", kind: "deadline", point: "Anitha's wedding early 2028 — needs ~RM 80k in cash, not locked up.", quote: "We will need about RM 80k in cash for it" },
+      { key: "B", cite: "B-052", kind: "constraint", point: "Second outlet opens ~March; buffer must stay reachable until fit-out is paid.", quote: "I need that money reachable until then" },
+      { key: "B", cite: "B-051", kind: "instruction", point: "Buy-sell agreement parked at his request.", quote: "Park it for now." },
+      { key: "C", cite: "C-060", kind: "goal", point: "~RM 60k condo down payment, paying around the middle of next year.", quote: "about RM 60k for the condo down payment" },
+      { key: "C", cite: "C-059", kind: "goal", point: "Condo plan unchanged as of mid-August.", quote: "Still the plan I think, nothing's changed on my end." },
+      { key: "D", cite: "D-045", kind: "deadline", point: "Second baby due in March — monthly costs rise as pay fell.", quote: "baby number two is due in March" },
+      { key: "D", cite: "D-041", kind: "constraint", point: "Take-home pay dropped RM 380/month.", quote: "Yes it dropped. RM380 less." },
+    ];
+
+    let keypoints = 0;
+    let notes = 0;
+    for (const p of POINTS) {
+      const client = clientsByKey.get(p.key);
+      if (!client) continue;
+      const msg = await ctx.db
+        .query("messages")
+        .withIndex("by_external", (q) => q.eq("externalId", p.cite))
+        .first();
+      if (!msg || !isVerbatim(msg.text, p.quote)) continue;
+
+      const existingPoints = await ctx.db
+        .query("keypoints")
+        .withIndex("by_client", (q) => q.eq("clientId", client._id))
+        .collect();
+      if (!existingPoints.some((x) => x.point === p.point)) {
+        await ctx.db.insert("keypoints", {
+          clientId: client._id,
+          sourceId: p.cite,
+          quote: p.quote,
+          kind: p.kind,
+          point: p.point,
+          ts: msg.ts,
+          generatedTs: now,
+          model: "seeded",
+        });
+        keypoints++;
+      }
+
+      const existingNotes = await ctx.db
+        .query("notes")
+        .withIndex("by_client", (q) => q.eq("clientId", client._id))
+        .collect();
+      if (!existingNotes.some((x) => x.text === p.point)) {
+        await ctx.db.insert("notes", {
+          clientId: client._id,
+          text: p.point,
+          cite: p.cite,
+          updatedAt: now,
+        });
+        notes++;
+      }
+    }
+
+    return { messages, keypoints, notes };
   },
 });

@@ -135,6 +135,7 @@ const API = {
   ingestBatch: m("ingest", "ingestBatch"),
   tracked: q("chats", "tracked"),
   demoWork: m("seed", "demoWork"),
+  demoStory: m("seed", "demoStory"),
   recentChats: q("chats", "recent"),
 } as const;
 
@@ -344,6 +345,10 @@ async function main(): Promise<void> {
   try {
     const demo = (await convex.mutation(API.demoWork, {})) as { tasks: number; suggs: number };
     if (demo.tasks + demo.suggs > 0) console.log(`[demo] seeded ${demo.tasks} tasks · ${demo.suggs} suggestions`);
+    const story = (await convex.mutation(API.demoStory, {})) as { messages: number; keypoints: number; notes: number };
+    if (story.messages + story.keypoints + story.notes > 0) {
+      console.log(`[demo] story: ${story.messages} messages · ${story.keypoints} keypoints · ${story.notes} notes`);
+    }
   } catch (err) {
     console.warn("[demo] task seed skipped:", err instanceof Error ? err.message : String(err));
   }

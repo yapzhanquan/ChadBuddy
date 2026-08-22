@@ -448,5 +448,11 @@ export const clientA: SeedThread = {
       at: "2026-08-14T19:52:00+08:00",
       text: "5% as a fund then. Thanks for not being sniffy about the question.",
     },
+    {
+      externalId: "A-069",
+      from: "client",
+      at: "2026-08-16T09:05:00+08:00",
+      text: "One more thing — Anitha's wedding is confirmed for early 2028. We will need about RM 80k in cash for it, so whatever we do, that part cannot be locked up or taking risks.",
+    },
   ],
 };

@@ -312,5 +312,11 @@ export const clientD: SeedThread = {
       at: "2026-08-14T10:20:00+08:00",
       text: "Done, effective from the September debit. Adrian, separately — I still owe you that fund comparison from May and I never sent it. I'm going to get it to you this week, properly this time. Apologies, that one's on me.",
     },
+    {
+      externalId: "D-045",
+      from: "client",
+      at: "2026-08-15T20:12:00+08:00",
+      text: "Also for planning — baby number two is due in March, so monthly costs go up right when the pay went down.",
+    },
   ],
 };
