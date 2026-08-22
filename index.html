@@ -1074,6 +1074,13 @@ html[data-shell="tauri"] #desk{ display: none; }
   grid-column: 2; grid-row: 1; justify-self: end; }
 .ncli .ngo{ font-family: var(--mono); font-size: 9.5px; color: var(--foam);
   grid-column: 2; grid-row: 2; justify-self: end; }
+.ncli .tbadge{ font-family: var(--mono); font-size: 8.5px; letter-spacing: .08em;
+  text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
+  grid-column: 1; justify-self: start; margin: 1px 0 2px; }
+.ncli.t-action .tbadge{ color: var(--background); background: color-mix(in oklab, var(--love) 80%, var(--background)); }
+.ncli.t-action{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--love) 45%, transparent); }
+.ncli.t-watch .tbadge{ color: var(--background); background: color-mix(in oklab, var(--gold) 80%, var(--background)); }
+.ncli.t-fine .tbadge{ color: var(--background); background: color-mix(in oklab, var(--mint) 80%, var(--background)); }
 .kchip{ font-family: var(--mono); font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase;
   color: var(--iris); border: 1px dashed color-mix(in oklab, var(--iris) 40%, transparent);
   padding: 1px 6px; border-radius: 999px; align-self: flex-start; }

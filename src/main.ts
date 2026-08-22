@@ -2603,6 +2603,42 @@ const LEAN_META: Record<string, { glyph: string; word: string; ink: string }> = 
   watch: { glyph: "●", word: "watch", ink: "var(--t3)" },
 };
 
+/**
+ * How hard this news lands on THIS client — deterministic, from their own
+ * mined facts, so the triage is the same every render and every demo run:
+ * pressure news + a dated cash need = action; pressure without one, or a
+ * dated need under mere watch = keep an eye; relief or no nearby stakes =
+ * explicitly fine. The tier is handed to the model as a FACT, never
+ * invented by it.
+ */
+function impactTier(
+  key: ClientKey,
+  lean: string,
+): { tier: "action" | "watch" | "fine"; risk: "high" | "moderate" | "low"; because: string } {
+  const pts = keyPointsFor(key);
+  const dated = pts.find((p) => p.kind === "deadline" || p.kind === "constraint");
+  if (lean === "pressure" && dated) {
+    return { tier: "action", risk: "high", because: dated.point };
+  }
+  if (lean === "pressure") {
+    return { tier: "watch", risk: "moderate", because: "no dated cash need on file — time absorbs the swing" };
+  }
+  if (dated && lean === "watch") {
+    return { tier: "watch", risk: "moderate", because: dated.point };
+  }
+  return {
+    tier: "fine",
+    risk: "low",
+    because: lean === "relief" ? "the news leans in their favour" : "no dated stakes near this",
+  };
+}
+
+const TIER_META: Record<string, { label: string; cls: string }> = {
+  action: { label: "needs action · high risk", cls: "t-action" },
+  watch: { label: "watch · moderate", cls: "t-watch" },
+  fine: { label: "fine · low — say so", cls: "t-fine" },
+};
+
 /** The slim maturing strip — the one non-news thing the desk keeps. */
 function matStrip(): string {
   const d = deskView();
@@ -2664,18 +2700,31 @@ function newsImpact(card: NewsCard): string {
       ${
         card.hits.length === 0
           ? `<span class="sempty">Nobody on the book holds these classes above the RM 25,000 floor.</span>`
-          : card.hits
+          : [...card.hits]
+              .map((h) => ({ h, t: impactTier(h.client, card.event.lean) }))
+              .sort((a, b) => {
+                const rank = { action: 0, watch: 1, fine: 2 } as const;
+                return rank[a.t.tier] - rank[b.t.tier] || b.h.holding.value - a.h.holding.value;
+              })
               .map(
-                (h) => `
-        <button class="ncli" data-act="news-client" data-client="${h.client}">
+                ({ h, t }) => `
+        <button class="ncli ${TIER_META[t.tier]!.cls}" data-act="news-client" data-client="${h.client}">
           <span class="nname">${e(h.clientName)}</span>
-          <span class="nprod">${e(h.holding.name)} · ${e(h.holding.classes.join(" / "))}</span>
+          <span class="tbadge">${e(TIER_META[t.tier]!.label)}</span>
+          <span class="nprod">${e(h.holding.name)} · ${e(h.holding.classes.join(" / "))} — ${e(t.because)}</span>
           <span class="nval">RM ${h.holding.value.toLocaleString("en-MY")}</span>
-          <span class="ngo">write to them →</span>
+          <span class="ngo">${t.tier === "action" ? "book the talk →" : t.tier === "watch" ? "keep them posted →" : "reassure them →"}</span>
         </button>`,
               )
               .join("")
       }
+      ${(() => {
+        const touched = new Set(card.hits.map((h) => h.client));
+        const untouched = clients.filter((c) => !touched.has(c.key)).map((c) => c.name.split(" ")[0]!);
+        return untouched.length > 0
+          ? `<span class="nmeta" style="margin-top:2px">not touched by this: ${e(untouched.join(", "))} — no exposure to these classes</span>`
+          : "";
+      })()}
     </div>`;
 }
 
@@ -2697,25 +2746,34 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
     ...notes.map((n) => `[note] ${n.text} (${n.cite})`),
   ].join("; ");
 
+  const tier = impactTier(c.key, card.event.lean);
   const facts =
     `Client: ${c.name}. Holding: ${top.holding.name}, current value RM ${top.holding.value}, invested RM ${top.holding.invested}, classes: ${top.holding.classes.join("/")}.` +
     (others.length > 0 ? ` Also affected: ${others.join(", ")}.` : "") +
     ` News (${card.event.source.name}): ${card.event.headline}. Meaning: ${card.event.impactNote} Lean: ${card.event.lean}.` +
     (personal !== "" ? ` Personal notes: ${personal}.` : "") +
     (dg ? ` They feel: ${dg.feel} They want: ${dg.want}` : "") +
-    (outcome ? ` Stated horizon: ${outcome.horizon} ("${outcome.quote}" ${outcome.cite}).` : "");
+    (outcome ? ` Stated horizon: ${outcome.horizon} ("${outcome.quote}" ${outcome.cite}).` : "") +
+    ` RISK LEVEL for this client: ${tier.risk} — ${tier.because}. Required stance: ${tier.tier === "action" ? "propose a meeting this week" : tier.tier === "watch" ? "offer availability" : "no action needed, say why"}.`;
 
   const ask =
-    "Write a caring check-in about this news: one plain line on what it means for THEIR holding by name, then tie the reassurance — and any next step — to their personal situation, naming the specific things they told you (family, goals, timelines from the personal notes) so they feel remembered, not broadcast to. Only if their own words support it, point at one of: Capital-Guarded Deposit (money needed soon), Balanced Income Fund (2-4 years), Growth Equity Plan (5+ years, can bear risk) — and say which of their words it rests on. 4-6 sentences, no figures beyond FACTS, never pressure." +
+    (tier.tier === "action"
+      ? "Write the message with this arc, in this order: (1) what just happened, one plain line; (2) how it lands on THEIR holding by name, tied to the personal situation they told you about — name it; (3) state the risk level to their specific plan using the RISK LEVEL word given in FACTS, and one line of why; (4) close by proposing a short call or meeting this week to go through the options together — offer two weekday choices by name and ask which suits. The situation requires their decision; say so plainly without alarm."
+      : tier.tier === "watch"
+        ? "Write the message with this arc: what happened; how it touches their holding and their stated situation; the RISK LEVEL word from FACTS with one line of why nothing needs changing TODAY; close with an open appointment offer — if they want to go through it properly, you are available this week, just say when."
+        : "Write the message with this arc: what happened; then say plainly this one does NOT require anything from them and WHY — their timeline or the direction of the news protects them, named from their own words; risk level from FACTS; close warmly, door open if they ever want to talk it through. The point is they hear it from you first.") +
+    " 4-6 sentences, no figures beyond FACTS, never invent a risk level." +
     ROOM_VOICE;
 
   const first = c.name.split(" ")[0]!;
-  const anchor = points[points.length - 1];
+  const anchor = points.find((p) => p.kind === "deadline" || p.kind === "constraint") ?? points[points.length - 1];
+  const factBit = anchor ? `Given ${anchor.point.replace(/\.$/, "").toLowerCase()}, ` : "";
   const template =
-    `Hi ${first} — quick note on your ${top.holding.name} (RM ${top.holding.value.toLocaleString("en-MY")}). ` +
-    `${card.event.impactNote} ` +
-    (anchor ? `I haven't forgotten ${anchor.point.replace(/\.$/, "").toLowerCase()} — this doesn't change that plan. ` : "") +
-    `Nothing needed from you; I'm watching it closely and will call if that changes.`;
+    tier.tier === "action"
+      ? `Hi ${first} — ${card.event.impactNote} ${factBit}this lands right where your plan is most exposed: your ${top.holding.name} (RM ${top.holding.value.toLocaleString("en-MY")}) sits in ${top.holding.classes.join(" and ")}. I'd put the risk to that plan at ${tier.risk} until we adjust for it. Worth twenty minutes this week to go through the options together — would Tuesday or Thursday suit you?`
+      : tier.tier === "watch"
+        ? `Hi ${first} — ${card.event.impactNote} Your ${top.holding.name} (RM ${top.holding.value.toLocaleString("en-MY")}) is touched, but ${tier.because.replace(/\.$/, "").toLowerCase()} — I'd call the risk ${tier.risk}, nothing to change today. If you'd like to go through it properly I'm available this week, just say when.`
+        : `Hi ${first} — ${card.event.impactNote} For you specifically this one asks nothing: ${tier.because.replace(/\.$/, "").toLowerCase()}, so the risk to your plan is ${tier.risk}. ${factBit ? `${factBit}nothing here changes that. ` : ""}Wanted you to hear it from me first — door's open anytime you want to talk it through.`;
 
   const ai = aiText(`news:${c.key}:${newsHash(card.event.headline)}:${top.holding.id}:n${state.roomNonce}`, {
     kind: "news-outreach",
