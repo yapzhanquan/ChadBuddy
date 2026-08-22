@@ -39,7 +39,10 @@ export type AssetClass =
   | "malaysia-equity"
   | "global-equity"
   | "tech-equity"
-  | "money-market";
+  | "money-market"
+  /* A currency sleeve, not an equity one: the ringgit value of an
+     Australian-dollar holding moves with the currency alone. */
+  | "aud";
 
 export interface Holding {
   id: string;

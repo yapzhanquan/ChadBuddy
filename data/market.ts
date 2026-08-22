@@ -36,6 +36,35 @@ export interface MarketEvent {
   impactNote: string;
 }
 
+/**
+ * The one story the desk always leads with.
+ *
+ * Pinned rather than swept: the hourly classifier decides what it finds, and a
+ * demo cannot be built on whatever the wire happens to be carrying that
+ * morning. This event is fixed so the walk-through lands the same way every
+ * time — and it is joined to the book by exactly the same materiality rule as
+ * every other card, so who it touches is still computed, never listed.
+ */
+export const PINNED_EVENT: MarketEvent = {
+  id: "E-AUD-PIN",
+  agoHours: 1,
+  headline: "Australian dollar slides as US–Australia trade tensions escalate",
+  summary:
+    "The Australian dollar fell sharply against the US dollar and the ringgit " +
+    "after Washington signalled new tariffs on Australian goods and Canberra " +
+    "said it would respond. Currency desks expect the pressure to persist " +
+    "while the dispute is unresolved.",
+  lean: "pressure",
+  classes: ["aud"],
+  source: {
+    name: "Reuters",
+    url: "https://www.reuters.com/markets/currencies/",
+  },
+  impactNote:
+    "The Australian dollar dropped on the trade dispute, which lowers the " +
+    "ringgit value of Australian-dollar holdings while it lasts.",
+};
+
 export const marketEvents: MarketEvent[] = [
   {
     id: "E-BUYBACK",

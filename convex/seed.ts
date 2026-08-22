@@ -288,6 +288,7 @@ export const demoStory = mutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
+    let messages = 0;
 
     const MSGS: Array<{ key: string; externalId: string; at: string; text: string }> = [
       { key: "A", externalId: "A-069", at: "2026-08-16T09:05:00+08:00", text: "One more thing — Anitha's wedding is confirmed for early 2028. We will need about RM 80k in cash for it, so whatever we do, that part cannot be locked up or taking risks." },
@@ -296,11 +297,55 @@ export const demoStory = mutation({
       { key: "D", externalId: "D-045", at: "2026-08-15T20:12:00+08:00", text: "Also for planning — baby number two is due in March, so monthly costs go up right when the pay went down." },
     ];
 
+    /* Grace Lim exists only here.
+     *
+     * The pinned Australian-dollar story needs somebody on the book holding
+     * Australian dollars against a dated commitment, and no real chat does.
+     * She is created with the rest of the seeded book — seed:H, so nothing can
+     * ever be delivered to a Telegram chat that does not exist — and her email
+     * is her own plus-address, which lands in the advisor's inbox.
+     */
+    const LIM_MSGS: Array<{ externalId: string; from: "advisor" | "client"; at: string; text: string }> = [
+      { externalId: "H-001", from: "client", at: "2026-06-11T10:22:00+08:00", text: "Hi, following up on the Australian dollar plan we discussed. Happy to go ahead with what you suggested." },
+      { externalId: "H-002", from: "advisor", at: "2026-06-11T10:41:00+08:00", text: "Set up and confirmed. I will keep an eye on the currency side for you." },
+      { externalId: "H-003", from: "client", at: "2026-06-11T10:58:00+08:00", text: "Just so you know, this money is for my daughter's tuition. She starts in two years, so it has to be there when the fees come due." },
+      { externalId: "H-004", from: "advisor", at: "2026-07-02T09:15:00+08:00", text: "Noted, and that changes how I watch it. Quarterly statement is on its way to you." },
+    ];
+
+    let lim = await ctx.db.query("clients").withIndex("by_key", (q) => q.eq("key", "H")).unique();
+    if (!lim) {
+      const id = await ctx.db.insert("clients", {
+        key: "H",
+        sourceId: "seed:H",
+        name: "Grace Lim",
+        handle: "+60 12-770 ••59",
+        email: "yaphongsan+lim@gmail.com",
+        seq: LIM_MSGS.length + 1,
+      });
+      lim = (await ctx.db.get(id))!;
+    }
+    for (const m of LIM_MSGS) {
+      const sourceId = `story:${m.externalId}`;
+      const dupe = await ctx.db
+        .query("messages")
+        .withIndex("by_client_source", (q) => q.eq("clientId", lim!._id).eq("sourceId", sourceId))
+        .unique();
+      if (dupe) continue;
+      await ctx.db.insert("messages", {
+        clientId: lim._id,
+        externalId: m.externalId,
+        sourceId,
+        sender: m.from,
+        ts: Date.parse(m.at),
+        text: m.text,
+      });
+      messages++;
+    }
+
     const clientsByKey = new Map(
       (await ctx.db.query("clients").collect()).map((c) => [c.key, c]),
     );
 
-    let messages = 0;
     for (const m of MSGS) {
       const client = clientsByKey.get(m.key);
       if (!client) continue;
@@ -368,6 +413,7 @@ export const demoStory = mutation({
       { key: "E", cite: "E-005", kind: "goal", point: "Watching the Claude IPO — asking about tech exposure.", quote: "what do u think about Claude IPO Soon" },
       { key: "E", cite: "E-001", kind: "goal", point: "Asked which insurance suits him — never answered.", quote: "may i know which insurance suits me" },
       { key: "F", cite: "F-001", kind: "goal", point: "Asked how the US bond buyback affects his portfolio — still unanswered.", quote: "How will that affect my portfolio?" },
+      { key: "H", cite: "H-003", kind: "deadline", point: "Daughter’s tuition starts in two years — this money has to be intact when the fees come due.", quote: "this money is for my daughter's tuition" },
     ];
 
     /* The relocation fact cites whichever id the seq-minted message landed on,

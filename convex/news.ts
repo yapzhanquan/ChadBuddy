@@ -41,6 +41,7 @@ const CLASSES = [
   "global-equity",
   "tech-equity",
   "money-market",
+  "aud",
 ] as const;
 
 interface Item {

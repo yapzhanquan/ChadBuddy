@@ -16,6 +16,7 @@ export const VALID_CLASSES = new Set([
   "global-equity",
   "tech-equity",
   "money-market",
+  "aud",
 ]);
 
 export const VALID_KINDS = new Set(["fund", "structured", "prs", "plan", "policy"]);

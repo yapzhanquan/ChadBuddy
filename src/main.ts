@@ -2694,9 +2694,36 @@ function impactTier(
  * it demonstrates nothing), but the work sorts to whoever can be answered,
  * and the rest say plainly that they cannot.
  */
-function reachable(key: ClientKey): boolean {
+function canTelegram(key: ClientKey): boolean {
   const m = clientMeta(key);
   return m !== null && m.sourceId !== "" && !m.sourceId.startsWith("seed:");
+}
+
+/** An address on file is all email needs — no chat has to exist behind it. */
+function canEmail(key: ClientKey): boolean {
+  return (clientMeta(key)?.email ?? "") !== "";
+}
+
+/** Reachable at all, by either road. */
+function reachable(key: ClientKey): boolean {
+  return canTelegram(key) || canEmail(key);
+}
+
+/**
+ * The send button, gated on the channel actually selected.
+ *
+ * A client with an address but no chat can be emailed and not messaged, so a
+ * single "can this person be reached" flag would either disable a send that
+ * would have worked or offer one that cannot. The button says which road is
+ * closed rather than failing at the server.
+ */
+function sendButton(key: ClientKey): string {
+  const em = state.replyVia === "em";
+  const ok = em ? canEmail(key) : canTelegram(key);
+  const why = em ? "No email address on file for this client" : "No Telegram chat behind this client — seeded book data";
+  return `<button class="btn acc" data-act="room-send" data-client="${key}"${
+    ok ? "" : ` disabled title="${e(why)}"`
+  }>${ok ? "Approve &amp; send" : em ? "No address to send to" : "No chat to send to"}</button>`;
 }
 
 /**
@@ -2820,7 +2847,9 @@ function newsImpact(card: NewsCard): string {
               .map(
                 ({ h, t, live, owed }) => `
         <button class="ncli ${TIER_META[t.tier]!.cls}${live ? "" : " nofly"}" data-act="news-client" data-client="${h.client}">
-          <span class="nname">${e(h.clientName)}${live ? "" : ` <span class="demotag">demo data · no chat</span>`}</span>
+          <span class="nname">${e(h.clientName)}${
+            canTelegram(h.client) ? "" : canEmail(h.client) ? ` <span class="demotag">email only</span>` : ` <span class="demotag">demo data · no chat</span>`
+          }</span>
           <span class="tbadge">${e(TIER_META[t.tier]!.label)}${owed ? ` <span class="owechip">owed an answer</span>` : ""}</span>
           <span class="nprod">${e(h.holding.name)} · ${e(h.holding.classes.join(" / "))} — ${e(t.because)}</span>
           <span class="nval">RM ${h.holding.value.toLocaleString("en-MY")}</span>
@@ -2955,7 +2984,7 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
                 <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">Telegram</button>
                 <button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
               </span>
-              <button class="btn acc" data-act="room-send" data-client="${c.key}"${reachable(c.key) ? "" : ` disabled title="No chat behind this client — seeded book data, so nothing can be delivered"`}>${reachable(c.key) ? "Approve &amp; send" : "No chat to send to"}</button>
+              ${sendButton(c.key)}
               <button class="btn" data-act="room-attach">⊕ Attach file</button>
               <button class="btn" data-act="room-regen">↻ Regenerate</button>
               <input type="file" id="roomfile" style="display:none">
@@ -4068,7 +4097,7 @@ function stageRoom(key: ClientKey, stage: Stage): string {
                   <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">Telegram</button>
                   <button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
                 </span>
-                <button class="btn acc" data-act="room-send" data-client="${c.key}"${reachable(c.key) ? "" : ` disabled title="No chat behind this client — seeded book data, so nothing can be delivered"`}>${reachable(c.key) ? "Approve &amp; send" : "No chat to send to"}</button>
+                ${sendButton(c.key)}
                 <button class="btn" data-act="room-regen">↻ Regenerate</button>
                 <button class="btn" data-act="room-attach">⊕ Attach file</button>
                 <input type="file" id="roomfile" style="display:none" aria-hidden="true">

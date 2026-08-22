@@ -25,7 +25,7 @@ import type { ClientKey } from "../data/types.ts";
 import type { Holding } from "../data/holdings.ts";
 import { holdings } from "../data/holdings.ts";
 import type { MarketEvent } from "../data/market.ts";
-import { marketEvents } from "../data/market.ts";
+import { PINNED_EVENT, marketEvents } from "../data/market.ts";
 import { clients } from "./derive.ts";
 import { liveHoldings, liveMarketEvents } from "./live.ts";
 import { nowMs } from "./daysource.ts";
@@ -244,7 +244,12 @@ export function newsBoard(): NewsCard[] {
   const held = ((liveHoldings() as Holding[] | null) ?? holdings)
     .map((h) => ({ h, name: nameOf(h.client) }))
     .filter((x): x is { h: Holding; name: string } => x.name !== null);
-  const feed = (liveMarketEvents() ?? marketEvents) as MarketEvent[];
+  /* The pinned story always leads, and always exactly once: if the sweep has
+     also picked it up, the swept copy is dropped rather than shown twice. Its
+     hits are computed like everyone else's — pinning fixes which story opens
+     the desk, not who it turns out to touch. */
+  const swept = (liveMarketEvents() ?? marketEvents) as MarketEvent[];
+  const feed = [PINNED_EVENT, ...swept.filter((e) => e.id !== PINNED_EVENT.id)];
 
   return feed
     .slice()
@@ -263,7 +268,11 @@ export function newsBoard(): NewsCard[] {
         hits,
       };
     })
-    .sort((a, b) => b.exposure - a.exposure || a.event.agoHours - b.event.agoHours);
+    .sort((a, b) => {
+      if (a.event.id === PINNED_EVENT.id) return -1;
+      if (b.event.id === PINNED_EVENT.id) return 1;
+      return b.exposure - a.exposure || a.event.agoHours - b.event.agoHours;
+    });
 }
 
 export function deskView(): Desk {
