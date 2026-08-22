@@ -2684,6 +2684,38 @@ function impactTier(
   };
 }
 
+/**
+ * Can a message actually reach this person?
+ *
+ * Only the chats bridged to a real Telegram account can be written to —
+ * `outbox.queueSend` refuses a seeded client outright, because delivering a
+ * fictional client's message to a real one is the one mistake there is no
+ * apology for. The book still shows everyone (a desk with four clients on
+ * it demonstrates nothing), but the work sorts to whoever can be answered,
+ * and the rest say plainly that they cannot.
+ */
+function reachable(key: ClientKey): boolean {
+  const m = clientMeta(key);
+  return m !== null && m.sourceId !== "" && !m.sourceId.startsWith("seed:");
+}
+
+/**
+ * Their last word was a question, and it is still sitting there.
+ *
+ * Kept separate from the market tier on purpose: the tier says how hard the
+ * news lands on their money, and that must stay honest — an unanswered
+ * question does not make a bond move riskier. What it does make urgent is
+ * the reply, so it sorts the panel and steers the draft's opening line
+ * without ever inflating the risk word the message quotes.
+ */
+function owedAnswer(key: ClientKey): { quote: string; cite: string } | null {
+  const c = findClient(key.toLowerCase());
+  const msgs = c?.thread.messages ?? [];
+  const last = msgs[msgs.length - 1];
+  if (!last || last.from !== "client" || !last.text.includes("?")) return null;
+  return { quote: last.text.trim(), cite: last.externalId };
+}
+
 const TIER_META: Record<string, { label: string; cls: string }> = {
   action: { label: "needs action · high risk", cls: "t-action" },
   watch: { label: "watch · moderate", cls: "t-watch" },
@@ -2700,16 +2732,22 @@ const TIER_META: Record<string, { label: string; cls: string }> = {
  */
 function churnStrip(): string {
   const rank: Record<string, number> = { silent: 0, decaying: 1, watch: 2, healthy: 3 };
+  /* Risk decides the order — that is the whole point of the radar. Within a
+     band, the people who can actually be answered come first. */
   const rows = [...clients].sort(
-    (a, b) => (rank[a.statusWord] ?? 9) - (rank[b.statusWord] ?? 9) || b.score.composite - a.score.composite,
+    (a, b) =>
+      (rank[a.statusWord] ?? 9) - (rank[b.statusWord] ?? 9) ||
+      Number(reachable(b.key)) - Number(reachable(a.key)) ||
+      b.score.composite - a.score.composite,
   );
+  const live = clients.filter((c) => reachable(c.key)).length;
   return `
     <div class="churnstrip">
-      <span class="lbl">churn radar — each client scored against their own baseline</span>
+      <span class="lbl">churn radar — each client scored against their own baseline · ${live} reachable chat${live === 1 ? "" : "s"}</span>
       ${rows
         .map(
           (c) => `
-        <button class="chchip" data-act="churn-chip" data-client="${c.key}" title="${e(c.headline)}">
+        <button class="chchip${reachable(c.key) ? "" : " nofly"}" data-act="churn-chip" data-client="${c.key}" title="${e(c.headline)}">
           <i style="background:${markOf(pulseOf(c).tone)}"></i>
           <b>${e(c.name.split(" ")[0]!)}</b> ${e(c.statusWord)}
           <span>${e(c.headline)}</span>
@@ -2760,19 +2798,33 @@ function newsImpact(card: NewsCard): string {
         card.hits.length === 0
           ? `<span class="sempty">Nobody on the book holds these classes above the RM 25,000 floor.</span>`
           : [...card.hits]
-              .map((h) => ({ h, t: impactTier(h.client, card.event.lean) }))
+              .map((h) => ({
+                h,
+                t: impactTier(h.client, card.event.lean),
+                live: reachable(h.client),
+                owed: owedAnswer(h.client),
+              }))
+              /* Whoever can actually be written to comes first — an urgent
+                 client with no chat behind them is a dead end, however large
+                 the holding. Then whoever is owed a reply, then the tier,
+                 then the money. */
               .sort((a, b) => {
                 const rank = { action: 0, watch: 1, fine: 2 } as const;
-                return rank[a.t.tier] - rank[b.t.tier] || b.h.holding.value - a.h.holding.value;
+                return (
+                  Number(b.live) - Number(a.live) ||
+                  Number(b.owed !== null) - Number(a.owed !== null) ||
+                  rank[a.t.tier] - rank[b.t.tier] ||
+                  b.h.holding.value - a.h.holding.value
+                );
               })
               .map(
-                ({ h, t }) => `
-        <button class="ncli ${TIER_META[t.tier]!.cls}" data-act="news-client" data-client="${h.client}">
-          <span class="nname">${e(h.clientName)}</span>
-          <span class="tbadge">${e(TIER_META[t.tier]!.label)}</span>
+                ({ h, t, live, owed }) => `
+        <button class="ncli ${TIER_META[t.tier]!.cls}${live ? "" : " nofly"}" data-act="news-client" data-client="${h.client}">
+          <span class="nname">${e(h.clientName)}${live ? "" : ` <span class="demotag">demo data · no chat</span>`}</span>
+          <span class="tbadge">${e(TIER_META[t.tier]!.label)}${owed ? ` <span class="owechip">owed an answer</span>` : ""}</span>
           <span class="nprod">${e(h.holding.name)} · ${e(h.holding.classes.join(" / "))} — ${e(t.because)}</span>
           <span class="nval">RM ${h.holding.value.toLocaleString("en-MY")}</span>
-          <span class="ngo">${t.tier === "action" ? "book the talk →" : t.tier === "watch" ? "keep them posted →" : "reassure them →"}</span>
+          <span class="ngo">${live ? (t.tier === "action" ? "book the talk →" : t.tier === "watch" ? "keep them posted →" : "reassure them →") : "open the draft →"}</span>
         </button>`,
               )
               .join("")
@@ -2806,6 +2858,7 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
   ].join("; ");
 
   const tier = impactTier(c.key, card.event.lean);
+  const owed = owedAnswer(c.key);
   const facts =
     `Client: ${c.name}. Holding: ${top.holding.name}, current value RM ${top.holding.value}, invested RM ${top.holding.invested}, classes: ${top.holding.classes.join("/")}.` +
     (others.length > 0 ? ` Also affected: ${others.join(", ")}.` : "") +
@@ -2813,9 +2866,11 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
     (personal !== "" ? ` Personal notes: ${personal}.` : "") +
     (dg ? ` They feel: ${dg.feel} They want: ${dg.want}` : "") +
     (outcome ? ` Stated horizon: ${outcome.horizon} ("${outcome.quote}" ${outcome.cite}).` : "") +
-    ` RISK LEVEL for this client: ${tier.risk} — ${tier.because}. Required stance: ${tier.tier === "action" ? "propose a meeting this week" : tier.tier === "watch" ? "offer availability" : "no action needed, say why"}.`;
+    ` RISK LEVEL for this client: ${tier.risk} — ${tier.because}. Required stance: ${tier.tier === "action" ? "propose a meeting this week" : tier.tier === "watch" ? "offer availability" : "no action needed, say why"}.` +
+    (owed ? ` STILL UNANSWERED — they asked "${owed.quote}" (${owed.cite}) and nobody has replied. Answer that first, in their own terms.` : "");
 
   const ask =
+    (owed ? "Their own question is still unanswered: open by answering it directly in one plain sentence — no apology paragraph, no preamble — and only then go on. " : "") +
     (tier.tier === "action"
       ? "Write the message with this arc, in this order: (1) what just happened, one plain line; (2) how it lands on THEIR holding by name, tied to the personal situation they told you about — name it; (3) state the risk level to their specific plan using the RISK LEVEL word given in FACTS, and one line of why; (4) close by proposing a short call or meeting this week to go through the options together — offer two weekday choices by name and ask which suits. The situation requires their decision; say so plainly without alarm."
       : tier.tier === "watch"
@@ -2827,12 +2882,19 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
   const first = c.name.split(" ")[0]!;
   const anchor = points.find((p) => p.kind === "deadline" || p.kind === "constraint") ?? points[points.length - 1];
   const factBit = anchor ? `Given ${anchor.point.replace(/\.$/, "").toLowerCase()}, ` : "";
+  /* When their own question is still hanging, the message opens by answering
+     it in their words rather than with the headline — being written to about
+     the market by someone who never replied is worse than silence. */
+  const shortQ = owed ? (owed.quote.length > 90 ? `${owed.quote.slice(0, 90)}…` : owed.quote) : "";
+  const opener = owed
+    ? `Hi ${first} — you asked me: "${shortQ}" Here's the straight answer. ${card.event.impactNote}`
+    : `Hi ${first} — ${card.event.impactNote}`;
   const template =
     tier.tier === "action"
-      ? `Hi ${first} — ${card.event.impactNote} ${factBit}this lands right where your plan is most exposed: your ${top.holding.name} (RM ${top.holding.value.toLocaleString("en-MY")}) sits in ${top.holding.classes.join(" and ")}. I'd put the risk to that plan at ${tier.risk} until we adjust for it. Worth twenty minutes this week to go through the options together — would Tuesday or Thursday suit you?`
+      ? `${opener} ${factBit}this lands right where your plan is most exposed: your ${top.holding.name} (RM ${top.holding.value.toLocaleString("en-MY")}) sits in ${top.holding.classes.join(" and ")}. I'd put the risk to that plan at ${tier.risk} until we adjust for it. Worth twenty minutes this week to go through the options together — would Tuesday or Thursday suit you?`
       : tier.tier === "watch"
-        ? `Hi ${first} — ${card.event.impactNote} Your ${top.holding.name} (RM ${top.holding.value.toLocaleString("en-MY")}) is touched, but ${tier.because.replace(/\.$/, "").toLowerCase()} — I'd call the risk ${tier.risk}, nothing to change today. If you'd like to go through it properly I'm available this week, just say when.`
-        : `Hi ${first} — ${card.event.impactNote} For you specifically this one asks nothing: ${tier.because.replace(/\.$/, "").toLowerCase()}, so the risk to your plan is ${tier.risk}. ${factBit ? `${factBit}nothing here changes that. ` : ""}Wanted you to hear it from me first — door's open anytime you want to talk it through.`;
+        ? `${opener} Your ${top.holding.name} (RM ${top.holding.value.toLocaleString("en-MY")}) is touched, but ${tier.because.replace(/\.$/, "").toLowerCase()} — I'd call the risk ${tier.risk}, nothing to change today. If you'd like to go through it properly I'm available this week, just say when.`
+        : `${opener} For you specifically this one asks nothing: ${tier.because.replace(/\.$/, "").toLowerCase()}, so the risk to your plan is ${tier.risk}. ${factBit ? `${factBit}nothing here changes that. ` : ""}Wanted you to hear it from me first — door's open anytime you want to talk it through.`;
 
   const ai = aiText(`news:${c.key}:${newsHash(card.event.headline)}:${top.holding.id}:n${state.roomNonce}`, {
     kind: "news-outreach",
@@ -2893,7 +2955,7 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
                 <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">Telegram</button>
                 <button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
               </span>
-              <button class="btn acc" data-act="room-send" data-client="${c.key}">Approve & send</button>
+              <button class="btn acc" data-act="room-send" data-client="${c.key}"${reachable(c.key) ? "" : ` disabled title="No chat behind this client — seeded book data, so nothing can be delivered"`}>${reachable(c.key) ? "Approve &amp; send" : "No chat to send to"}</button>
               <button class="btn" data-act="room-attach">⊕ Attach file</button>
               <button class="btn" data-act="room-regen">↻ Regenerate</button>
               <input type="file" id="roomfile" style="display:none">
@@ -4006,7 +4068,7 @@ function stageRoom(key: ClientKey, stage: Stage): string {
                   <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">Telegram</button>
                   <button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
                 </span>
-                <button class="btn acc" data-act="room-send" data-client="${c.key}">Approve & send</button>
+                <button class="btn acc" data-act="room-send" data-client="${c.key}"${reachable(c.key) ? "" : ` disabled title="No chat behind this client — seeded book data, so nothing can be delivered"`}>${reachable(c.key) ? "Approve &amp; send" : "No chat to send to"}</button>
                 <button class="btn" data-act="room-regen">↻ Regenerate</button>
                 <button class="btn" data-act="room-attach">⊕ Attach file</button>
                 <input type="file" id="roomfile" style="display:none" aria-hidden="true">

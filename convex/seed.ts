@@ -220,6 +220,11 @@ export const demoWork = mutation({
       { ref: "demo:t6", title: "Chase ops for the transfer confirmation", dueMs: today - 2 * DAY },
       { ref: "demo:t7", title: "Morning book review", dueMs: today, done: true },
       { ref: "demo:t8", title: "KYC refresh — compliance window closes", dueMs: today + 10 * DAY, kind: "email" },
+
+      /* The two reachable chats, and the work they are genuinely owed. */
+      { ref: "demo:e1", title: "Reply to Vince — he asked for a meeting", dueMs: today, clientKey: "E", cite: "E-006", kind: "outreach" },
+      { ref: "demo:e2", title: "Return Vince's calls — two went unanswered", dueMs: today, clientKey: "E", cite: "E-003", kind: "outreach" },
+      { ref: "demo:f1", title: "Answer Wen Shung on the bond buyback", dueMs: today, clientKey: "F", cite: "F-001", kind: "email" },
     ];
 
     let tasks = 0;
@@ -247,6 +252,8 @@ export const demoWork = mutation({
       { clientKey: "A", title: "Set up Priya's 5% gold fund allocation", dueMs: today + 2 * DAY, why: "She agreed to 5% in gold, held as a fund rather than physical.", cite: "A-068", kind: "outreach" },
       { clientKey: "B", title: "Offer Faizal two slots for next week", dueMs: today + 4 * DAY, why: "He said this week is hard and next week is better.", cite: "B-041", kind: "outreach" },
       { clientKey: "C", title: "Draft Michelle's written summary", dueMs: today + 1 * DAY, why: "She asked for a written summary instead of a call this quarter.", cite: "C-051", kind: "email" },
+      { clientKey: "E", title: "Offer Vince two slots this week", dueMs: today + 1 * DAY, why: "He asked for a meeting and has not been given a time.", cite: "E-006", kind: "outreach" },
+      { clientKey: "F", title: "Send Wen Shung the bond-buyback impact note", dueMs: today + 1 * DAY, why: "He asked how the buyback affects his portfolio, and his relocation is dated.", cite: "F-001", kind: "email" },
     ];
 
     let suggs = 0;
@@ -351,7 +358,35 @@ export const demoStory = mutation({
       { key: "C", cite: "C-059", kind: "goal", point: "Condo plan unchanged as of mid-August.", quote: "Still the plan I think, nothing's changed on my end." },
       { key: "D", cite: "D-045", kind: "deadline", point: "Second baby due in March — monthly costs rise as pay fell.", quote: "baby number two is due in March" },
       { key: "D", cite: "D-041", kind: "constraint", point: "Take-home pay dropped RM 380/month.", quote: "Yes it dropped. RM380 less." },
+
+      /* E and F are the two reachable chats — the only clients a message can
+         actually be sent to — so their facts are mined from what they really
+         wrote rather than authored here. Nothing below is invented: every
+         quote is a substring of a message that exists in the live thread. */
+      { key: "E", cite: "E-006", kind: "instruction", point: "Asked for a meeting — still waiting on a time from you.", quote: "may i know if i can have a meeting with you" },
+      { key: "E", cite: "E-005", kind: "goal", point: "Wants an investment plan put together.", quote: "I need the investment plan" },
+      { key: "E", cite: "E-005", kind: "goal", point: "Watching the Claude IPO — asking about tech exposure.", quote: "what do u think about Claude IPO Soon" },
+      { key: "E", cite: "E-001", kind: "goal", point: "Asked which insurance suits him — never answered.", quote: "may i know which insurance suits me" },
+      { key: "F", cite: "F-001", kind: "goal", point: "Asked how the US bond buyback affects his portfolio — still unanswered.", quote: "How will that affect my portfolio?" },
     ];
+
+    /* The relocation fact cites whichever id the seq-minted message landed on,
+       so a fresh deployment mints it correctly instead of pointing at nothing. */
+    const reloc = f
+      ? await ctx.db
+          .query("messages")
+          .withIndex("by_client_source", (q) => q.eq("clientId", f._id).eq("sourceId", "story:F-reloc"))
+          .unique()
+      : null;
+    if (reloc) {
+      POINTS.push({
+        key: "F",
+        cite: reloc.externalId,
+        kind: "deadline",
+        point: "Relocating to Singapore next August — funds must be transferable by then.",
+        quote: "relocating to Singapore next August for work, will need my funds transferable around then",
+      });
+    }
 
     let keypoints = 0;
     let notes = 0;
