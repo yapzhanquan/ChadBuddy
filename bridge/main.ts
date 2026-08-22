@@ -25,8 +25,17 @@ import { MISSING_CONVEX, convexUrl as resolveConvexUrl } from "../scripts/convex
 /** Must match BATCH_LIMIT in convex/ingest.ts — mutations get one second. */
 const BATCH = 200;
 
-/** Refresh the picker's chat list this often. */
-const CHAT_REFRESH_MS = 5 * 60_000;
+/**
+ * Refresh the picker's chat list this often. Zero turns the refresh off.
+ *
+ * This is not a cheap poll: listing chats scans recent history per dialog, so
+ * a sweep across a busy account is thousands of `messages.GetHistory` calls.
+ * At five minutes it was earning flood waits, and a flood-limited connection
+ * stalls the update loop — the picker being slightly stale is a far smaller
+ * problem than the bridge losing its socket. The list is always fetched once
+ * at startup; this only governs how often it is refetched.
+ */
+const CHAT_REFRESH_MS = Number(process.env["BRIDGE_CHAT_REFRESH_MIN"] ?? 30) * 60_000;
 
 /**
  * How far back to pull history on start. **Zero by default — live only.**
@@ -518,10 +527,30 @@ async function main(): Promise<void> {
     }
   });
 
-  const refresh = setInterval(() => void publishChats(), CHAT_REFRESH_MS);
+  const refresh = CHAT_REFRESH_MS > 0 ? setInterval(() => void publishChats(), CHAT_REFRESH_MS) : null;
+
+  /**
+   * A Telegram hiccup must not take the bridge down with it.
+   *
+   * GramJS rejects with a bare TIMEOUT from inside its own update loop when the
+   * connection stalls — nothing here awaits that promise, so an unhandled
+   * rejection was killing the process, and with it the desktop app and every
+   * queued send. The library reconnects on its own; the only thing that was
+   * missing was surviving long enough to let it. Anything unexpected is still
+   * printed in full, because a bridge that swallows errors is worse than one
+   * that dies loudly.
+   */
+  process.on("unhandledRejection", (reason) => {
+    const msg = reason instanceof Error ? reason.message : String(reason);
+    if (/TIMEOUT|Not connected|disconnect/i.test(msg)) {
+      console.warn(`[bridge] telegram stalled (${msg}) — staying up, the client reconnects on its own`);
+      return;
+    }
+    console.error("[bridge] unhandled rejection:", reason);
+  });
 
   const shutdown = async (): Promise<void> => {
-    clearInterval(refresh);
+    if (refresh) clearInterval(refresh);
     await live.close().catch(() => {});
     console.log("\n[bridge] shutting down");
     await say("closed").catch(() => {});

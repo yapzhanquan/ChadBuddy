@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChadBuddy — flow</title>
+
+<!-- Inter. If offline, the system-ui fallback keeps the layout intact. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+
+<style>
+  html, body {
+    margin: 0;
+    background: linear-gradient(180deg, #FAF8F4 0%, #F5F2EC 100%);
+    min-height: 100%;
+  }
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 40px 20px 56px;
+  }
+  svg { width: 100%; height: auto; display: block; }
+
+  /* ── type ─────────────────────────────────────────────────────── */
+  .t-title    { font: 700 30px Inter, system-ui, sans-serif; fill: #2B2B2B; }
+  .t-sub      { font: 400 14px Inter, system-ui, sans-serif; fill: #9A948C; }
+  .t-label    { font: 700 13px Inter, system-ui, sans-serif; fill: #2B2B2B; text-anchor: middle; }
+  .t-cap      { font: 400 10px Inter, system-ui, sans-serif; fill: #9A948C; text-anchor: middle; }
+  .t-loop     { font: italic 400 11px Inter, system-ui, sans-serif; fill: #9A948C; }
+  .t-pill     { font: 700 11px Inter, system-ui, sans-serif; fill: #2B2B2B; letter-spacing: .06em; }
+  .t-pillcap  { font: 400 10px Inter, system-ui, sans-serif; fill: #9A948C; }
+  .t-legend   { font: 400 11px Inter, system-ui, sans-serif; fill: #2B2B2B; }
+  .t-muted    { fill: #9A948C; }
+
+  /* ── shapes ───────────────────────────────────────────────────── */
+  .card    { fill: #FFFFFF; stroke: #ECE6DE; stroke-width: 1; filter: url(#soft); }
+  .circle  { fill: #F0EDE8; stroke: #E4DFD8; stroke-width: 1; }
+  .diamond { fill: #F3D9C0; stroke: #E0A47A; stroke-width: 1; }
+  .human   { fill: #F3D9C0; stroke: #E0A47A; stroke-width: 1; }
+  .accent  { stroke: #E8A87C; stroke-width: 2.5; stroke-linecap: round; }
+
+  /* thin line icons */
+  .ico     { fill: none; stroke: #4A4A4A; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .ico-pch { fill: none; stroke: #D98E5C; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ── edges ────────────────────────────────────────────────────── */
+  .flow { fill: none; stroke: #4A4A4A; stroke-width: 1.5; marker-end: url(#head); }
+  .loop { fill: none; stroke: #B8B2A8; stroke-width: 1.5; stroke-dasharray: 5 4; marker-end: url(#head-dash); }
+</style>
+</head>
+
+<body>
+<div class="wrap">
+<svg viewBox="0 0 1120 640" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="ChadBuddy flow: any input becomes the right outcome, with a human in the loop">
+
+<defs>
+  <!-- very soft card shadow -->
+  <filter id="soft" x="-30%" y="-30%" width="160%" height="180%">
+    <feDropShadow dx="0" dy="4" stdDeviation="7" flood-color="#3C3228" flood-opacity="0.05"/>
+  </filter>
+
+  <!-- arrowheads: solid flow + dashed feedback -->
+  <marker id="head" markerWidth="8" markerHeight="8" refX="6.5" refY="3" orient="auto">
+    <path d="M0,0 L7,3 L0,6 Z" fill="#4A4A4A"/>
+  </marker>
+  <marker id="head-dash" markerWidth="8" markerHeight="8" refX="6.5" refY="3" orient="auto">
+    <path d="M0,0 L7,3 L0,6 Z" fill="#B8B2A8"/>
+  </marker>
+</defs>
+
+<!-- ══ TITLE ════════════════════════════════════════════════════ -->
+<text class="t-title" x="40" y="50">ChadBuddy</text>
+<text class="t-sub"   x="40" y="72">From any input to the right outcome — with you in the loop</text>
+
+
+<!-- ══ EDGES ═══════════════════════════════════════════════════════
+     Drawn before the nodes so no line ever sits on top of a card.
+     ═════════════════════════════════════════════════════════════ -->
+
+<!-- entry → understand -->
+<path class="flow" d="M 156 196 C 176 196, 180 226, 194 240"/>
+<path class="flow" d="M 156 308 C 176 308, 180 278, 194 264"/>
+
+<!-- understand → the three context nodes -->
+<path class="flow" d="M 304 234 C 336 214, 330 152, 344 140"/>
+<path class="flow" d="M 304 252 L 360 252"/>
+<path class="flow" d="M 304 270 C 336 290, 330 352, 344 364"/>
+
+<!-- context → decision -->
+<path class="flow" d="M 454 140 C 480 152, 470 212, 480 244"/>
+<path class="flow" d="M 438 252 L 479 252"/>
+<path class="flow" d="M 454 364 C 480 352, 470 292, 480 260"/>
+
+<!-- decision → validate → respond -->
+<path class="flow" d="M 609 252 L 629 252"/>
+<path class="flow" d="M 739 252 L 762 252"/>
+
+<!-- respond → the three outcomes -->
+<path class="flow" d="M 874 238 C 884 214, 878 198, 886 188"/>
+<path class="flow" d="M 874 252 L 886 252"/>
+<path class="flow" d="M 874 266 C 884 290, 878 306, 886 316"/>
+
+<!-- you → validate (solid, up into the spine's left edge, clear of the caption) -->
+<path class="flow" d="M 625 369 C 615 335, 612 302, 631 281"/>
+
+<!-- FEEDBACK: validate → retrieve, arced over the whole spine -->
+<path class="loop" d="M 685 208 C 658 116, 500 68, 432 100"/>
+<text class="t-loop" x="556" y="78" text-anchor="middle">Refine</text>
+
+<!-- FEEDBACK: you → decision, you can overrule a gate -->
+<path class="loop" d="M 595 372 C 570 350, 545 330, 545 302"/>
+<text class="t-loop" x="524" y="344" text-anchor="end">Override</text>
+
+
+<!-- ══ NODES ═══════════════════════════════════════════════════════
+     Each node is one <g id="node-…">. To re-label, edit the .t-label
+     and .t-cap text inside that group — nothing else moves.
+     ═════════════════════════════════════════════════════════════ -->
+
+<!-- NODE: client — where a person reaches you -->
+<g id="node-client" transform="translate(104,196)">
+  <rect class="card" x="-50" y="-35" width="100" height="70" rx="14"/>
+  <g class="ico" transform="translate(-9,-26) scale(0.75)">
+    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+  </g>
+  <text class="t-label" y="8">Incoming</text>
+  <line class="accent" x1="-10" y1="17" x2="10" y2="17"/>
+  <text class="t-cap"  y="50">message · call · meeting</text>
+</g>
+
+<!-- NODE: trigger — where time or the market reaches you -->
+<g id="node-trigger" transform="translate(104,308)">
+  <rect class="card" x="-50" y="-35" width="100" height="70" rx="14"/>
+  <g class="ico" transform="translate(-9,-26) scale(0.75)">
+    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+  </g>
+  <text class="t-label" y="8">Trigger</text>
+  <line class="accent" x1="-10" y1="17" x2="10" y2="17"/>
+  <text class="t-cap"  y="50">renewal · promise ·</text>
+  <text class="t-cap"  y="62">silence · market move</text>
+</g>
+
+<!-- NODE: understand -->
+<g id="node-understand" transform="translate(250,252)">
+  <rect class="card" x="-52" y="-39" width="104" height="78" rx="14"/>
+  <g class="ico" transform="translate(-10,-30) scale(0.833)">
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+  </g>
+  <text class="t-label" y="10">Understand</text>
+  <line class="accent" x1="-10" y1="19" x2="10" y2="19"/>
+  <text class="t-cap"  y="54">intent + every</text>
+  <text class="t-cap"  y="66">commitment extracted</text>
+</g>
+
+<!-- NODE: retrieve -->
+<g id="node-retrieve" transform="translate(400,138)">
+  <rect class="card" x="-52" y="-39" width="104" height="78" rx="14"/>
+  <g class="ico" transform="translate(-10,-30) scale(0.833)">
+    <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+  </g>
+  <text class="t-label" y="10">Retrieve</text>
+  <line class="accent" x1="-10" y1="19" x2="10" y2="19"/>
+  <text class="t-cap"  y="54">client history &amp; last ask</text>
+</g>
+
+<!-- NODE: crm — a data / state node, so a circle -->
+<g id="node-crm" transform="translate(400,252)">
+  <circle class="circle" r="36"/>
+  <g class="ico" transform="translate(-10,-20) scale(0.833)">
+    <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>
+  </g>
+  <text class="t-label" y="18">CRM</text>
+  <text class="t-cap"  y="52">holdings · renewals · dates</text>
+</g>
+
+<!-- NODE: market -->
+<g id="node-market" transform="translate(400,366)">
+  <rect class="card" x="-52" y="-39" width="104" height="78" rx="14"/>
+  <g class="ico" transform="translate(-10,-30) scale(0.833)">
+    <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/>
+    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+  </g>
+  <text class="t-label" y="10">Market scan</text>
+  <line class="accent" x1="-10" y1="19" x2="10" y2="19"/>
+  <text class="t-cap"  y="54">news that touches this client</text>
+</g>
+
+<!-- NODE: decision — the gates -->
+<g id="node-decision" transform="translate(545,252)">
+  <path class="diamond" d="M 0,-46 L 62,0 L 0,46 L -62,0 Z"/>
+  <text class="t-label" y="5">9 Gates</text>
+  <!-- caption sits above the diamond so the Override arrow has clear space below -->
+  <text class="t-cap"  y="-58">send · hold · refuse</text>
+</g>
+
+<!-- NODE: validate -->
+<g id="node-validate" transform="translate(685,252)">
+  <rect class="card" x="-52" y="-39" width="104" height="78" rx="14"/>
+  <g class="ico" transform="translate(-10,-30) scale(0.833)">
+    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/>
+  </g>
+  <text class="t-label" y="10">Validate</text>
+  <line class="accent" x1="-10" y1="19" x2="10" y2="19"/>
+  <!-- two lines keeps this narrow, so the "You" arrow passes to its left -->
+  <text class="t-cap"  y="54">every claim</text>
+  <text class="t-cap"  y="66">traced to source</text>
+</g>
+
+<!-- NODE: respond -->
+<g id="node-respond" transform="translate(820,252)">
+  <rect class="card" x="-52" y="-39" width="104" height="78" rx="14"/>
+  <g class="ico" transform="translate(-10,-30) scale(0.833)">
+    <path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9 22 2Z"/>
+  </g>
+  <text class="t-label" y="10">Respond</text>
+  <line class="accent" x1="-10" y1="19" x2="10" y2="19"/>
+  <text class="t-cap"  y="54">right message, right time</text>
+</g>
+
+<!-- NODE: human — the one in the loop -->
+<g id="node-human" transform="translate(615,400)">
+  <circle class="human" r="30"/>
+  <g class="ico-pch" transform="translate(-10,-10) scale(0.833)">
+    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+  </g>
+  <text class="t-label" y="46">You</text>
+  <text class="t-cap"  y="60">one tap approves</text>
+  <text class="t-cap"  y="72">a held draft</text>
+</g>
+
+
+<!-- ══ OUTCOMES ════════════════════════════════════════════════════
+     Pills to the right of Respond. Edit the .t-pill / .t-pillcap
+     text inside each group to re-label.
+     ═════════════════════════════════════════════════════════════ -->
+
+<!-- OUTCOME: sent now -->
+<g id="out-sent" transform="translate(890,186)">
+  <rect x="0" y="-17" width="186" height="34" rx="17" fill="#F3D9C0"/>
+  <text class="t-pill"    x="16" y="4">SENT NOW</text>
+  <text class="t-pillcap" x="16" y="30">instant reply, source attached</text>
+</g>
+
+<!-- OUTCOME: held for you -->
+<g id="out-held" transform="translate(890,252)">
+  <rect x="0" y="-17" width="186" height="34" rx="17" fill="#FFFFFF" stroke="#E0A47A" stroke-width="1"/>
+  <text class="t-pill"    x="16" y="4">HELD FOR YOU</text>
+  <text class="t-pillcap" x="16" y="30">personalised draft, your tap</text>
+</g>
+
+<!-- OUTCOME: not drafted -->
+<g id="out-notdrafted" transform="translate(890,318)">
+  <rect x="0" y="-17" width="186" height="34" rx="17" fill="#F0EDE8"/>
+  <text class="t-pill"    x="16" y="4">NOT DRAFTED</text>
+  <text class="t-pillcap" x="16" y="30">“call, don't write” — handed to you</text>
+</g>
+
+<text class="t-loop" x="890" y="380">also creates</text>
+
+<!-- OUTCOME: task (muted) -->
+<g id="out-task" transform="translate(890,410)">
+  <rect x="0" y="-15" width="186" height="30" rx="15" fill="#F5F2EC" stroke="#ECE6DE" stroke-width="1"/>
+  <text class="t-pill t-muted" x="16" y="4">TASK</text>
+  <text class="t-pillcap"      x="16" y="28">“prepare X for Y by Friday”</text>
+</g>
+
+<!-- OUTCOME: outreach (muted) -->
+<g id="out-outreach" transform="translate(890,466)">
+  <rect x="0" y="-15" width="186" height="30" rx="15" fill="#F5F2EC" stroke="#ECE6DE" stroke-width="1"/>
+  <text class="t-pill t-muted" x="16" y="4">OUTREACH</text>
+  <text class="t-pillcap"      x="16" y="28">“reach out before they go quiet”</text>
+</g>
+
+
+<!-- ══ LEGEND ══════════════════════════════════════════════════ -->
+<g id="legend">
+  <rect x="40" y="506" width="432" height="96" rx="12" fill="#FFFFFF" stroke="#ECE6DE" stroke-width="1"/>
+
+  <!-- row 1 -->
+  <rect x="58" y="531" width="14" height="14" rx="4" fill="#FFFFFF" stroke="#ECE6DE"/>
+  <text class="t-legend" x="80" y="542">Task</text>
+
+  <path d="M 205,531 L 214,538 L 205,545 L 196,538 Z" fill="#F3D9C0" stroke="#E0A47A"/>
+  <text class="t-legend" x="222" y="542">Decision</text>
+
+  <circle cx="345" cy="538" r="7" fill="#F0EDE8" stroke="#E4DFD8"/>
+  <text class="t-legend" x="360" y="542">Data / State</text>
+
+  <!-- row 2 -->
+  <circle cx="65" cy="574" r="7" fill="#F3D9C0" stroke="#E0A47A"/>
+  <text class="t-legend" x="80" y="578">Human in the loop</text>
+
+  <path class="flow" d="M 196,574 L 214,574"/>
+  <text class="t-legend" x="222" y="578">Flow</text>
+
+  <path class="loop" d="M 338,574 L 356,574"/>
+  <text class="t-legend" x="360" y="578">Feedback loop</text>
+</g>
+
+</svg>
+</div>
+</body>
+</html>
