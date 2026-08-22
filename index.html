@@ -1040,6 +1040,55 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--glacial) 9%, var(--background));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 25%, transparent); }
 
+/* ── the news impact center ── */
+.ndesk{ flex: 1; min-height: 0; }
+.ndgrid{ display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 12px;
+  flex: 1; min-height: 0; }
+.ndfeed{ display: flex; flex-direction: column; gap: 7px; overflow-y: auto; min-height: 0; }
+.ndright{ overflow-y: auto; min-height: 0; }
+.nevent{ display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 11px 13px;
+  border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--glacial) 8%, var(--background));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 16%, transparent);
+  transition: box-shadow .16s var(--ease); }
+.nevent:hover{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 40%, transparent); }
+.nevent.on{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 60%, transparent); }
+.nevent.dim{ opacity: .55; }
+.nlean{ font-family: var(--label); font-size: 8.5px; font-weight: 500; letter-spacing: .14em;
+  text-transform: uppercase; }
+.nhl{ font-size: 12.5px; line-height: 1.4; color: var(--t1); }
+.nmeta{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.nimp{ font-family: var(--mono); font-size: 10px; color: var(--gold-hi);
+  background: color-mix(in oklab, var(--gold) 16%, var(--background));
+  padding: 2px 8px; border-radius: 999px; align-self: flex-start; }
+.nimp.none{ color: var(--t4); background: var(--deep); }
+.nimpact, .noutreach{ display: flex; flex-direction: column; gap: 9px; }
+.ncli{ display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px;
+  text-align: left; padding: 11px 13px; border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--glacial) 8%, var(--background));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 16%, transparent); }
+.ncli:hover{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foam) 45%, transparent); }
+.ncli .nname{ font-size: 13.5px; color: var(--t1); font-weight: 500; }
+.ncli .nprod{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); grid-column: 1; }
+.ncli .nval{ font-size: 12.5px; color: var(--t1); font-variant-numeric: tabular-nums;
+  grid-column: 2; grid-row: 1; justify-self: end; }
+.ncli .ngo{ font-family: var(--mono); font-size: 9.5px; color: var(--foam);
+  grid-column: 2; grid-row: 2; justify-self: end; }
+.kchip{ font-family: var(--mono); font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--iris); border: 1px dashed color-mix(in oklab, var(--iris) 40%, transparent);
+  padding: 1px 6px; border-radius: 999px; align-self: flex-start; }
+.matstrip{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 9px 13px; border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--gold) 8%, var(--background)); }
+.matchip{ display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px;
+  border-radius: 999px; font-size: 11px; color: var(--t1);
+  background: color-mix(in oklab, var(--gold) 16%, var(--background)); }
+.matchip:hover{ background: color-mix(in oklab, var(--gold) 26%, var(--background)); }
+.matchip b{ font-family: var(--mono); font-size: 10px; color: var(--gold-hi); font-weight: 600; }
+.matchip span{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.ndempty{ display: flex; flex-direction: column; gap: 6px; padding: 40px 20px; align-items: center;
+  text-align: center; }
+
 /* ── the task, opened ── */
 .tctx{ display: flex; flex-direction: column; gap: 8px; padding: 13px 14px;
   border-radius: var(--r-md);

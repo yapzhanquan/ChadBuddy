@@ -48,7 +48,8 @@ import type { CalendarEvent, Importance } from "./calendar.ts";
 import { IMPORTANCE } from "./calendar.ts";
 import { BIG } from "../data/schedule.ts";
 import { type Holding, holdings } from "../data/holdings.ts";
-import type { MarketRow, MaturingRow, Report, StaleRow } from "./desk.ts";
+import type { NewsCard } from "./desk.ts";
+import { newsBoard } from "./desk.ts";
 import { deskView, dismissBrief, snoozeBrief } from "./desk.ts";
 import { initDrag } from "./drag.ts";
 import { focusWindow, isTauri, openExternal, openTelegram, quit, reportHotRect, setContentProtected, watchHotRect } from "./shell.ts";
@@ -142,6 +143,9 @@ interface State {
   taskSel: string | null;
   /** Clients page: the stage workroom open over the grid, or null. */
   room: { key: ClientKey; stage: Stage } | null;
+  /** Desk: the selected news event (id), and the client being written to. */
+  newsSel: string | null;
+  newsClient: ClientKey | null;
   /** Bumped by Regenerate so the draft cache asks the model afresh. */
   roomNonce: number;
   /** The advisor's in-progress edit of the room draft, surviving re-renders. */
@@ -207,6 +211,8 @@ const state: State = {
   calDay: null,
   contractOpen: null,
   room: null,
+  newsSel: null,
+  newsClient: null,
   roomNonce: 0,
   roomText: null,
   roomFile: null,
@@ -2576,230 +2582,241 @@ function overviewPage(): string {
    file only draws them; the shapes arrive capped, so nothing here can
    accidentally render one row per client when the book grows. */
 
-/** Twelve months in 120px. Shape, not axes — the numbers sit beside it. */
-function sparkline(r: Report): string {
-  const pts = r.spark.map((v, i) => `${(i * (120 / 11)).toFixed(1)},${(26 - 22 * v).toFixed(1)}`);
-  const last = pts[pts.length - 1]!.split(",");
-  return `
-    <svg class="spark" viewBox="0 0 120 30" aria-hidden="true">
-      <polyline points="${pts.join(" ")}" fill="none" stroke="currentColor" stroke-width="1.5"/>
-      <circle cx="${last[0]}" cy="${last[1]}" r="2" fill="currentColor"/>
-    </svg>`;
-}
-
-/**
- * The draft, its provenance label, and what can be done with it.
- *
- * With a brief request attached and live mode on, the model writes the prose
- * — digit-guarded server-side, cached forever after one call — and the label
- * says so. While it writes, the template shows with a label admitting it is
- * one. In seed mode the template is all there is, also said plainly.
- */
-function deskDraft(id: string, draft: string, req?: { kind: string; facts: string; ask: string; key?: string }): string {
-  let text = draft;
-  let label = "template — check before sending";
-  if (req) {
-    const ai = aiText(`draft:${id}`, req);
-    if (ai.status === "ready" && ai.text) {
-      text = ai.text;
-      label = "drafted by chadbuddy · model, figures table-checked";
-    } else if (ai.status === "pending") {
-      label = "template — chadbuddy is rewriting…";
-    } else if (ai.status === "failed") {
-      label = "template — the model's draft was refused";
-    }
-  }
-  return `
-    <div class="ddraft">
-      <span class="lbl" style="color:var(--iris)">${e(label)}</span>
-      <p class="dtext">${e(text)}</p>
-      <div class="ctxacts">
-        <button class="btn" disabled title="Sending connects in phase 3">Send Telegram</button>
-        <button class="btn" disabled title="Sending connects in phase 3">Send Email</button>
-        <button class="btn" data-act="desk-snooze" data-brief="${e(id)}">Snooze 7d</button>
-        <button class="btn" data-act="desk-dismiss" data-brief="${e(id)}">Dismiss</button>
-      </div>
-    </div>`;
-}
-
-function maturingRow(row: MaturingRow, urgent: boolean): string {
-  const on = state.desk === row.id;
-  const tone = urgent ? "var(--gold)" : "var(--t3)";
-  return `
-    <div class="drow${on ? " on" : ""}">
-      <button class="dhead" data-act="desk-open" data-brief="${e(row.id)}" aria-expanded="${on}">
-        <span class="dd" style="color:${tone}">${row.daysLeft}d</span>
-        <span class="dwho">${e(row.clientName)}</span>
-        <span class="dwhat">${e(row.holding.name)}</span>
-        <span class="dval">${row.holding.value > 0 ? e(row.report.valueText) : "renewal"}</span>
-        <span class="dcaret">${on ? "⌃" : "⌄"}</span>
-      </button>
-      ${
-        on
-          ? `<div class="dbody">
-              ${
-                row.holding.value > 0
-                  ? `<div class="dfacts">
-                      <span class="dspark" style="color:var(--foam)">${sparkline(row.report)}</span>
-                      <span class="df"><i>matures</i>${e(row.matureText)}</span>
-                      <span class="df"><i>stands at</i>${e(row.report.valueText)}</span>
-                      <span class="df"><i>12 months</i>${row.report.yearPct >= 0 ? "+" : ""}${row.report.yearPct}%</span>
-                      <span class="df"><i>since start</i>${e(row.report.gainText)}</span>
-                    </div>`
-                  : `<div class="dfacts"><span class="df"><i>renews</i>${e(row.matureText)}</span></div>`
-              }
-              ${deskDraft(row.id, row.draft, {
-                kind: "maturity-draft",
-                facts: `Client: ${row.clientName}. Product: ${row.holding.name}. Current value: ${row.report.valueText}. Change over 12 months: ${row.report.yearPct}%. ${row.report.gainText}. Matures: ${row.matureText}.`,
-                ask: "Draft a short Telegram message: their plan matures soon; suggest 15 minutes on what the money does next.",
-                key: row.client,
-              })}
-              <div class="ctxacts">
-                <button class="btn acc" data-act="open-client" data-client="${row.client}">Open ${e(row.clientName.split(" ")[0]!)}</button>
-                <button class="btn" data-act="task-plan"
-                  data-title="Reach out to ${e(row.clientName.split(" ")[0]!)} — ${e(row.holding.name)} matures"
-                  data-due="${startOfDay(nowMs() + (row.daysLeft - 1) * 86_400_000) + 12 * 3_600_000}"
-                  data-hard="${startOfDay(nowMs() + row.daysLeft * 86_400_000)}"
-                  data-client="${row.client}" data-ref="mature:${e(row.holding.id)}">Plan it → calendar</button>
-              </div>
-            </div>`
-          : ""
-      }
-    </div>`;
-}
-
-function marketRow(row: MarketRow): string {
-  const evId = `ev:${row.event.id}`;
-  const on = state.desk === evId;
-  const leanGlyph = row.event.lean === "pressure" ? "▼" : row.event.lean === "relief" ? "▲" : "●";
-  const leanInk =
-    row.event.lean === "pressure" ? "var(--alarm)" : row.event.lean === "relief" ? "var(--foam)" : "var(--t3)";
-  return `
-    <div class="drow${on ? " on" : ""}">
-      <button class="dhead" data-act="desk-open" data-brief="${e(evId)}" aria-expanded="${on}">
-        <span class="dd" style="color:${leanInk}">${leanGlyph}</span>
-        <span class="dwhat wide">${e(row.event.headline)}</span>
-        <span class="dval">${row.clientCount} client${row.clientCount === 1 ? "" : "s"} · ${e(row.exposureText)}</span>
-        <span class="dcaret">${on ? "⌃" : "⌄"}</span>
-      </button>
-      ${
-        on
-          ? `<div class="dbody">
-              <p class="dsum">${e(row.event.summary)}</p>
-              <div class="dchiprow">
-                <span class="dchip">${e(row.event.source.name)} · ${e(new URL(row.event.source.url).hostname)}</span>
-                <span class="dchip dim">${e(row.agoText)}</span>
-              </div>
-              ${row.hits
-                .map((hit) => {
-                  const hitOn = state.deskHit === hit.id;
-                  return `
-                    <div class="dhit${hitOn ? " on" : ""}">
-                      <button class="dhithead" data-act="desk-hit" data-brief="${e(hit.id)}">
-                        <span class="dwho">${e(hit.clientName)}</span>
-                        <span class="dwhat">${e(hit.holding.name)}</span>
-                        <span class="dval">${e(hit.holding.value.toLocaleString("en-MY"))}</span>
-                        <span class="dcaret">${hitOn ? "⌃" : "⌄"}</span>
-                      </button>
-                      ${hitOn ? deskDraft(hit.id, hit.draft, {
-                        kind: "market-draft",
-                        facts: `Client: ${hit.clientName}. Holding: ${hit.holding.name}, value ${hit.holding.value.toLocaleString("en-MY")} RM. News headline: ${row.event.headline}. What it means: ${row.event.impactNote}`,
-                        ask: "A short reassurance note about this news for this holding. No action needed from them, no figures beyond the facts.",
-                        key: hit.client,
-                      }) : ""}
-                    </div>`;
-                })
-                .join("")}
-              ${row.hitsMore > 0 ? `<span class="dmore">+${row.hitsMore} more above the RM 25k floor</span>` : ""}
-            </div>`
-          : ""
-      }
-    </div>`;
-}
-
-function staleRow(row: StaleRow): string {
-  const on = state.desk === row.id;
-  return `
-    <div class="drow${on ? " on" : ""}">
-      <button class="dhead" data-act="desk-open" data-brief="${e(row.id)}" aria-expanded="${on}">
-        <span class="dd" style="color:var(--t4)">${row.days}d</span>
-        <span class="dwho">${e(row.clientName)}</span>
-        <span class="dwhat">${e(row.holding.name)} — no product update since ${row.days} days ago</span>
-        <span class="dcaret">${on ? "⌃" : "⌄"}</span>
-      </button>
-      ${
-        on
-          ? `<div class="dbody">
-              <div class="dfacts">
-                <span class="dspark" style="color:var(--foam)">${sparkline(row.report)}</span>
-                <span class="df"><i>stands at</i>${e(row.report.valueText)}</span>
-                <span class="df"><i>12 months</i>${row.report.yearPct >= 0 ? "+" : ""}${row.report.yearPct}%</span>
-              </div>
-              ${deskDraft(row.id, row.draft, {
-                kind: "stale-draft",
-                facts: `Client: ${row.clientName}. Holding: ${row.holding.name}, standing at ${row.report.valueText}, ${row.report.yearPct}% over 12 months. Days since last product update: ${row.days}.`,
-                ask: "A warm quarterly check-in about this holding, offering 15 minutes this week.",
-                key: row.client,
-              })}
-            </div>`
-          : ""
-      }
-    </div>`;
-}
-
-/**
- * The section itself. Counts lead, rows follow, and the whole thing sits
- * below the existing dashboard grid so nothing above it moved an inch —
- * this is an experiment scrolled into, not a replacement.
- */
-/* The desk owns a page now: the queues stopped being the thing you
-   discover by scrolling past a full-screen overview. Plain .page — the
-   desk relies on #dashbody scrolling. */
 function deskPage(): string {
-  return `<div class="page">${deskSection()}</div>`;
+  return `<div class="page fixed">${newsDesk()}</div>`;
 }
 
-function deskSection(): string {
+/* ── the News Impact Center ─────────────────────────────────────────
+   The desk's whole story, left to right: what broke → whose money it
+   touches → a message that shows the client they are remembered. The feed
+   lists EVERY scraped headline (breadth is the proof of scraping); the
+   ones touching the book lead with exposure, the rest trail dimmed. */
+
+/** Stable draft-cache key: the hourly sweep re-mints event ids. */
+function newsHash(headline: string): string {
+  return headline.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 28);
+}
+
+const LEAN_META: Record<string, { glyph: string; word: string; ink: string }> = {
+  pressure: { glyph: "▼", word: "pressure", ink: "var(--alarm-hi)" },
+  relief: { glyph: "▲", word: "relief", ink: "var(--foam)" },
+  watch: { glyph: "●", word: "watch", ink: "var(--t3)" },
+};
+
+/** The slim maturing strip — the one non-news thing the desk keeps. */
+function matStrip(): string {
   const d = deskView();
+  const rowsM = [...d.urgent, ...d.horizon];
+  if (rowsM.length === 0) return "";
   return `
-    <div class="desk">
-      <div class="deskhead">
-        <span class="hero-h d" style="font-size:21px">ChadBuddy · desk</span>
-        <span class="dstat">${d.needAction} need action ·
-          ${d.maturingTotal} maturing within ${60} days ·
-          ${d.marketClientTotal} client${d.marketClientTotal === 1 ? "" : "s"} touched by the market ·
-          checked ${e(d.checkedText)}</span>
+    <div class="matstrip">
+      <span class="lbl">maturing soon</span>
+      ${rowsM
+        .map(
+          (r) => `
+        <button class="matchip" data-act="mat-room" data-client="${r.client}">
+          <b>${r.daysLeft}d</b> ${e(r.clientName.split(" ")[0]!)} — ${e(r.holding.name)}
+          <span>${e(r.report.valueText)}</span>
+        </button>`,
+        )
+        .join("")}
+      ${d.horizonMore > 0 ? `<span class="dmore">+${d.horizonMore} more</span>` : ""}
+    </div>`;
+}
+
+function newsFeed(board: NewsCard[]): string {
+  return board
+    .map((c) => {
+      const lm = LEAN_META[c.event.lean] ?? LEAN_META["watch"]!;
+      const on = state.newsSel === c.event.id;
+      const dim = c.hits.length === 0;
+      return `
+      <button class="nevent${on ? " on" : ""}${dim ? " dim" : ""}" data-act="news-sel" data-ev="${e(c.event.id)}">
+        <span class="nlean" style="color:${lm.ink}">${lm.glyph} ${lm.word}</span>
+        <span class="nhl">${e(c.event.headline)}</span>
+        <span class="nmeta">${e(c.event.source.name)} · ${e(c.agoText)}</span>
+        ${
+          dim
+            ? `<span class="nimp none">no exposure on the book</span>`
+            : `<span class="nimp">${c.clientCount} client${c.clientCount === 1 ? "" : "s"} · ${e(c.exposureText)}</span>`
+        }
+      </button>`;
+    })
+    .join("");
+}
+
+function newsImpact(card: NewsCard): string {
+  const lm = LEAN_META[card.event.lean] ?? LEAN_META["watch"]!;
+  const host = ((): string => {
+    try {
+      return new URL(card.event.source.url).hostname;
+    } catch {
+      return card.event.source.name;
+    }
+  })();
+  return `
+    <div class="nimpact">
+      <span class="nlean" style="color:${lm.ink}">${lm.glyph} ${lm.word} · ${e(card.agoText)}</span>
+      <span class="hero-h d" style="font-size:19px">${e(card.event.headline)}</span>
+      <p class="rmreport">${e(card.event.summary)} ${e(card.event.impactNote)}</p>
+      <span class="nmeta">${e(card.event.source.name)} · ${e(host)}</span>
+      <span class="lbl" style="margin-top:6px">who this touches — ${card.clientCount} client${card.clientCount === 1 ? "" : "s"} · ${e(card.exposureText)} on the book</span>
+      ${
+        card.hits.length === 0
+          ? `<span class="sempty">Nobody on the book holds these classes above the RM 25,000 floor.</span>`
+          : card.hits
+              .map(
+                (h) => `
+        <button class="ncli" data-act="news-client" data-client="${h.client}">
+          <span class="nname">${e(h.clientName)}</span>
+          <span class="nprod">${e(h.holding.name)} · ${e(h.holding.classes.join(" / "))}</span>
+          <span class="nval">RM ${h.holding.value.toLocaleString("en-MY")}</span>
+          <span class="ngo">write to them →</span>
+        </button>`,
+              )
+              .join("")
+      }
+    </div>`;
+}
+
+/** The outreach room: the draft that proves the client is remembered. */
+function newsOutreach(card: NewsCard, key: ClientKey): string {
+  const c = findClient(key.toLowerCase());
+  const mine = card.hits.filter((h) => h.client === key);
+  const top = mine[0];
+  if (!c || !top) return newsImpact(card);
+
+  const points = keyPointsFor(c.key).slice(-6);
+  const notes = (liveNotes(c.key) ?? []).slice(0, 4);
+  const dg = digestFor(c.key);
+  const outcome = statedOutcome(c);
+  const others = mine.slice(1).map((h) => h.holding.name);
+
+  const personal = [
+    ...points.map((p) => `[${p.kind}] ${p.point} ("${p.quote}" ${p.sourceId})`),
+    ...notes.map((n) => `[note] ${n.text} (${n.cite})`),
+  ].join("; ");
+
+  const facts =
+    `Client: ${c.name}. Holding: ${top.holding.name}, current value RM ${top.holding.value}, invested RM ${top.holding.invested}, classes: ${top.holding.classes.join("/")}.` +
+    (others.length > 0 ? ` Also affected: ${others.join(", ")}.` : "") +
+    ` News (${card.event.source.name}): ${card.event.headline}. Meaning: ${card.event.impactNote} Lean: ${card.event.lean}.` +
+    (personal !== "" ? ` Personal notes: ${personal}.` : "") +
+    (dg ? ` They feel: ${dg.feel} They want: ${dg.want}` : "") +
+    (outcome ? ` Stated horizon: ${outcome.horizon} ("${outcome.quote}" ${outcome.cite}).` : "");
+
+  const ask =
+    "Write a caring check-in about this news: one plain line on what it means for THEIR holding by name, then tie the reassurance — and any next step — to their personal situation, naming the specific things they told you (family, goals, timelines from the personal notes) so they feel remembered, not broadcast to. Only if their own words support it, point at one of: Capital-Guarded Deposit (money needed soon), Balanced Income Fund (2-4 years), Growth Equity Plan (5+ years, can bear risk) — and say which of their words it rests on. 4-6 sentences, no figures beyond FACTS, never pressure." +
+    ROOM_VOICE;
+
+  const first = c.name.split(" ")[0]!;
+  const anchor = points[points.length - 1];
+  const template =
+    `Hi ${first} — quick note on your ${top.holding.name} (RM ${top.holding.value.toLocaleString("en-MY")}). ` +
+    `${card.event.impactNote} ` +
+    (anchor ? `I haven't forgotten ${anchor.point.replace(/\.$/, "").toLowerCase()} — this doesn't change that plan. ` : "") +
+    `Nothing needed from you; I'm watching it closely and will call if that changes.`;
+
+  const ai = aiText(`news:${c.key}:${newsHash(card.event.headline)}:${top.holding.id}:n${state.roomNonce}`, {
+    kind: "news-outreach",
+    facts,
+    ask,
+    key: c.key,
+  });
+  const draft = ai.status === "ready" && ai.text ? ai.text : template;
+  const draftLabel =
+    ai.status === "ready"
+      ? "drafted by chadbuddy · woven from the news and their own words"
+      : ai.status === "pending"
+        ? "chadbuddy is weaving the news into their story… meanwhile, the honest template"
+        : "template — the model is off; the impact line is the classifier's";
+
+  const draftWords = new Set(keyWords(draft));
+  const noteRows = [
+    ...points.map((p) => ({ kind: p.kind, text: p.point, cite: p.sourceId })),
+    ...notes.map((n) => ({ kind: "note", text: n.text, cite: n.cite })),
+  ]
+    .map((n) => {
+      const hot = keyWords(n.text).filter((w) => draftWords.has(w)).length >= 2;
+      return `
+      <div class="nrw${hot ? " hot" : ""}">
+        <span class="kchip">${e(n.kind.replace(/_/g, " "))}</span>
+        <span class="ntx">${e(n.text)}</span>
+        <div class="citerow">${citeChips([n.cite], c.key)}</div>
+      </div>`;
+    })
+    .join("");
+
+  return `
+    <div class="noutreach">
+      <div class="rmhead">
+        <button class="btn" data-act="news-back">‹ impact</button>
+        <span class="hero-h d" style="font-size:21px">${e(c.name)}</span>
+        <span class="rmclock">${e(top.holding.name)}</span>
+        <button class="btn" data-act="open-client" data-client="${c.key}" style="margin-left:auto">Full profile →</button>
       </div>
+      <div class="rmfacts">
+        <span class="rf"><span class="rk">holding</span><span class="rv">${e(top.holding.name)}</span></span>
+        <span class="rf"><span class="rk">worth now</span><span class="rv">RM ${top.holding.value.toLocaleString("en-MY")}</span></span>
+        <span class="rf"><span class="rk">invested</span><span class="rv">RM ${top.holding.invested.toLocaleString("en-MY")}</span></span>
+        <span class="rf"><span class="rk">exposed via</span><span class="rv">${e(top.holding.classes.join(" / "))}</span></span>
+        ${others.length > 0 ? `<span class="rf"><span class="rk">also affected</span><span class="rv">${e(others.join(", "))}</span></span>` : ""}
+      </div>
+      <div class="rmgrid">
+        <div class="rmnotes sc">
+          <span class="lbl">what they told you — lit when the draft uses it</span>
+          ${noteRows || `<span class="sempty">Nothing mined yet — the agent reads every 15 minutes.</span>`}
+        </div>
+        <div class="rmright">
+          <div class="rmdraft">
+            <span class="lbl" style="color:var(--iris)">${e(draftLabel)}</span>
+            <textarea id="roomdraft" data-keep>${e(state.roomText ?? draft)}</textarea>
+            <div class="ctxacts">
+              <span class="seg2" style="display:inline-flex">
+                <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">Telegram</button>
+                <button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
+              </span>
+              <button class="btn acc" data-act="room-send" data-client="${c.key}">Approve & send</button>
+              <button class="btn" data-act="room-attach">⊕ Attach file</button>
+              <button class="btn" data-act="room-regen">↻ Regenerate</button>
+              <input type="file" id="roomfile" style="display:none">
+            </div>
+            ${state.roomFile ? `<span class="attchip">${e(state.roomFile.fileName)} <button class="trm" data-act="room-detach">✕</button></span>` : ""}
+            <span class="m" style="font-size:9.5px;color:var(--t4)">nothing sends without this button — figures come from the book or the draft is refused</span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
 
-      ${
-        d.urgent.length || d.horizon.length
-          ? `<div class="dsec dsec--maturing">
-              <span class="lbl">maturing soon</span>
-              ${d.urgent.map((r) => maturingRow(r, true)).join("")}
-              ${d.horizon.map((r) => maturingRow(r, false)).join("")}
-              ${d.horizonMore > 0 ? `<span class="dmore">+${d.horizonMore} more within 60 days</span>` : ""}
-            </div>`
-          : ""
-      }
-
-      ${
-        d.market.length
-          ? `<div class="dsec dsec--market">
-              <span class="lbl">market watch</span>
-              ${d.market.map(marketRow).join("")}
-            </div>`
-          : ""
-      }
-
-      ${
-        d.stale.length
-          ? `<div class="dsec dsec--stale">
-              <span class="lbl">quiet holdings</span>
-              ${d.stale.map(staleRow).join("")}
-              ${d.staleMore > 0 ? `<span class="dmore">+${d.staleMore} more past ${90} days</span>` : ""}
-            </div>`
-          : ""
-      }
+function newsDesk(): string {
+  const board = newsBoard();
+  const d = deskView();
+  const sel = state.newsSel !== null ? board.find((x) => x.event.id === state.newsSel) : undefined;
+  return `
+    <div class="desk ndesk">
+      <div class="deskhead">
+        <span class="hero-h d" style="font-size:21px">ChadBuddy · market desk</span>
+        <span class="dstat">${d.marketClientTotal} client${d.marketClientTotal === 1 ? "" : "s"} touched by the market ·
+          ${d.maturingTotal} maturing within 60 days · checked ${e(d.checkedText)}</span>
+      </div>
+      ${matStrip()}
+      <div class="ndgrid">
+        <div class="ndfeed sc">
+          <span class="lbl">the wire — every headline the sweep kept</span>
+          ${newsFeed(board) || `<span class="sempty">No news in the crop yet — the sweep runs hourly.</span>`}
+        </div>
+        <div class="ndright sc">
+          ${
+            sel === undefined
+              ? `<div class="ndempty"><span class="hero-h d" style="font-size:17px">Pick a headline</span>
+                 <span class="mt">The left is what broke. Clicking one shows whose money it touches, and writing to them takes two clicks more.</span></div>`
+              : state.newsClient !== null
+                ? newsOutreach(sel, state.newsClient)
+                : newsImpact(sel)
+          }
+        </div>
+      </div>
     </div>`;
 }
 
@@ -4922,6 +4939,48 @@ island.addEventListener("click", (ev) => {
         state.calDay = day;
         setState("open");
         void refreshMonth(day).then(render);
+      }
+      return;
+    }
+
+    case "news-sel": {
+      const id = hit.dataset.ev ?? null;
+      state.newsSel = state.newsSel === id ? null : id;
+      state.newsClient = null;
+      state.roomText = null;
+      dropKeep("roomdraft");
+      render();
+      return;
+    }
+
+    case "news-client": {
+      if (key) {
+        state.newsClient = key;
+        state.roomText = null;
+        state.roomFile = null;
+        dropKeep("roomdraft");
+        render();
+      }
+      return;
+    }
+
+    case "news-back": {
+      state.newsClient = null;
+      state.roomText = null;
+      dropKeep("roomdraft");
+      render();
+      return;
+    }
+
+    /* The maturing strip jumps straight into that client's maturing room. */
+    case "mat-room": {
+      if (key) {
+        state.page = "clients";
+        state.cview = "grid";
+        state.stage = "maturing";
+        state.room = { key, stage: "maturing" };
+        state.roomText = null;
+        setState("open");
       }
       return;
     }

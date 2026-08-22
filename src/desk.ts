@@ -218,6 +218,54 @@ function staleDraft(name: string, h: Holding, r: Report): string {
 
 /* ── the desk ─────────────────────────────────────────────────────── */
 
+export interface NewsHit {
+  client: ClientKey;
+  clientName: string;
+  holding: Holding;
+}
+
+export interface NewsCard {
+  event: MarketEvent;
+  agoText: string;
+  clientCount: number;
+  exposure: number;
+  exposureText: string;
+  /** Every material hit, value-descending — the impact panel shows them all. */
+  hits: NewsHit[];
+}
+
+/**
+ * Every scraped event, impact-first: the ones touching the book lead with
+ * their exposure, the rest trail dimmed — the feed proves both what the
+ * sweep found and what it means here. Same materiality rule as the desk
+ * queues; no caps, no zero-hit dropping.
+ */
+export function newsBoard(): NewsCard[] {
+  const held = ((liveHoldings() as Holding[] | null) ?? holdings)
+    .map((h) => ({ h, name: nameOf(h.client) }))
+    .filter((x): x is { h: Holding; name: string } => x.name !== null);
+  const feed = (liveMarketEvents() ?? marketEvents) as MarketEvent[];
+
+  return feed
+    .slice()
+    .map((ev) => {
+      const hits: NewsHit[] = held
+        .filter(({ h }) => h.value >= MATERIAL_RM && h.classes.some((c) => ev.classes.includes(c)))
+        .map(({ h, name }) => ({ client: h.client, clientName: name, holding: h }))
+        .sort((a, b) => b.holding.value - a.holding.value);
+      const exposure = hits.reduce((n, x) => n + x.holding.value, 0);
+      return {
+        event: ev,
+        agoText: ev.agoHours < 24 ? `${ev.agoHours}h ago` : `${Math.round(ev.agoHours / 24)}d ago`,
+        clientCount: new Set(hits.map((x) => x.client)).size,
+        exposure,
+        exposureText: rm(exposure),
+        hits,
+      };
+    })
+    .sort((a, b) => b.exposure - a.exposure || a.event.agoHours - b.event.agoHours);
+}
+
 export function deskView(): Desk {
   const now = nowMs();
 
