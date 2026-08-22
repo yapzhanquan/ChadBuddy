@@ -775,6 +775,32 @@ html[data-shell="tauri"] #desk{ display: none; }
    Two columns: the plan on the left at a fixed width so the times form a
    column the eye can run down, the context for one slot on the right. */
 .daycols{ display: grid; grid-template-columns: 330px 1fr; gap: 12px; flex: 1; min-height: 0; }
+
+/* Today's three columns: the agenda, the opened thing, and the autopilot
+   ledger — what ChadBuddy handled on its own, receipts attached. */
+.daycols3{ display: grid; grid-template-columns: 300px minmax(0,1fr) 340px; gap: 12px; flex: 1; min-height: 0; }
+/* Narrow window: the ledger drops below the agenda rather than squeezing
+   the middle column into an unreadable strip. */
+@media (max-width: 1180px){
+  .daycols3{ grid-template-columns: 280px minmax(0,1fr); grid-template-rows: minmax(0,1fr) minmax(0,240px); }
+  .daycols3 .dayledger{ grid-column: 1 / -1; }
+}
+.dayledger{ display: flex; flex-direction: column; gap: 5px; overflow-y: auto; min-height: 0; min-width: 0;
+  border-radius: var(--r-xl); background: var(--tile); box-shadow: var(--edge); padding: 10px; }
+.alrow{ display: grid; grid-template-columns: 34px 14px minmax(0,1fr); gap: 7px; align-items: start;
+  padding: 7px 7px 8px; border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--foreground) 3%, transparent); }
+.alrow .altime{ font-family: var(--mono); font-size: 9px; color: var(--t5); padding-top: 2px; white-space: nowrap; }
+.alrow .alico{ font-size: 11px; color: var(--t4); text-align: center; padding-top: 1px; }
+.alrow .albody{ display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.alrow .allbl{ font-size: 11px; color: var(--t2); font-weight: 600; }
+.alrow .altx{ font-size: 10.5px; line-height: 1.45; color: var(--t4); overflow-wrap: anywhere; }
+.alrow .alacts{ display: flex; gap: 6px; margin-top: 3px; }
+.alrow.aldone .altx, .alrow.aldone .allbl{ text-decoration: line-through; color: var(--t5); }
+.alrow.k-auto-reply{ box-shadow: inset 2px 0 0 var(--foam); }
+.alrow.k-sent{ box-shadow: inset 2px 0 0 color-mix(in oklab, var(--i-good, var(--foam)) 80%, transparent); }
+.alrow.k-failed{ box-shadow: inset 2px 0 0 var(--love); }
+.alrow.alpend{ box-shadow: inset 2px 0 0 var(--gold), inset 0 0 0 1px color-mix(in oklab, var(--gold) 25%, transparent); }
 .daylist{ display: flex; flex-direction: column; gap: 3px; overflow-y: auto; min-height: 0;
   border-radius: var(--r-xl); background: var(--tile); box-shadow: var(--edge); padding: 10px; }
 .slot{ display: flex; align-items: center; gap: 10px; padding: 9px 8px; width: 100%; text-align: left;
@@ -1087,6 +1113,19 @@ html[data-shell="tauri"] #desk{ display: none; }
 .matstrip{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   padding: 9px 13px; border-radius: var(--r-md);
   background: color-mix(in oklab, var(--gold) 8%, var(--background)); }
+
+/* The churn radar strip — the whole book, worst first, one glance. */
+.churnstrip{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 9px 13px; border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--glacial) 7%, var(--background)); }
+.chchip{ display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+  border-radius: 999px; font-size: 11px; color: var(--t1); max-width: 340px;
+  background: color-mix(in oklab, var(--glacial) 14%, var(--background)); }
+.chchip:hover{ background: color-mix(in oklab, var(--glacial) 24%, var(--background)); }
+.chchip i{ width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.chchip b{ font-size: 11px; font-weight: 600; }
+.chchip span{ font-family: var(--mono); font-size: 9px; color: var(--t4); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .matchip{ display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px;
   border-radius: 999px; font-size: 11px; color: var(--t1);
   background: color-mix(in oklab, var(--gold) 16%, var(--background)); }

@@ -21,8 +21,21 @@
 
 import { internalMutation } from "./_generated/server";
 
-/** How long a message may sit before a status reply is warranted. */
-const GRACE_MS = 3 * 60_000;
+/**
+ * How long a message may sit before a status reply is warranted.
+ *
+ * Three minutes is the product default: a status that lands the instant a
+ * client hits send reads as a bot, and the whole point is that it reads as
+ * an assistant who noticed. `PRESENCE_GRACE_SEC` shortens the dwell for a
+ * live demo, where four minutes of silence is its own kind of lie about how
+ * the system behaves. It shortens the wait, never removes the gate — the
+ * calendar still has to say the advisor is genuinely inside something.
+ */
+function graceMs(): number {
+  const raw = Number(process.env["PRESENCE_GRACE_SEC"] ?? "");
+  if (!Number.isFinite(raw) || raw <= 0) return 3 * 60_000;
+  return Math.min(Math.max(raw, 10), 300) * 1_000;
+}
 
 /** Older than this and a status reads as a bot archaeology project. */
 const STALE_MS = 45 * 60_000;
@@ -39,6 +52,7 @@ export const tick = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     const advisor = process.env["ADVISOR_NAME"] ?? "He";
+    const grace = graceMs();
 
     /* What the advisor is inside right now, per the mirrored calendar.
        Busy means a real commitment — meetings, calls, and the travel between
@@ -72,7 +86,7 @@ export const tick = internalMutation({
       if (!last || last.sender !== "client") continue;
 
       const age = now - last.ts;
-      if (age < GRACE_MS || age > STALE_MS) continue;
+      if (age < grace || age > STALE_MS) continue;
 
       // One status per person per busy block, however many times they write.
       const already = await ctx.db
@@ -87,6 +101,7 @@ export const tick = internalMutation({
         text:
           `${advisor} is ${what} until about ${until} — he's seen your message ` +
           `and will come back to you after that.`,
+        kind: "presence",
         state: "queued",
         queuedTs: now,
       });

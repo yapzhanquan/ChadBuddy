@@ -131,6 +131,74 @@ export const clearSeed = mutation({
  * now, because a demo where everything went overdue last Tuesday is a demo
  * of neglect.
  */
+/**
+ * Arm the live moment: put the advisor inside a meeting starting now.
+ *
+ * The status auto-reply only fires while the calendar says he is genuinely
+ * busy — that gate is the honest part of the feature and it stays. But a
+ * demo happens whenever it happens, so this mints the block the presenter
+ * is about to be sitting in. Idempotent: re-running extends the same
+ * block rather than stacking meetings.
+ *
+ * With this armed, a real message from a client gets a real auto-reply,
+ * and the row that lands on the day-page ledger is the actual outbox row —
+ * nothing about the evidence is staged, only the meeting.
+ */
+export const demoMeetingNow = mutation({
+  args: { minutes: v.optional(v.number()) },
+  handler: async (ctx, { minutes }) => {
+    const now = Date.now();
+    const span = minutes ?? 45;
+    /* Five minutes back so the block is already running when the first
+       message arrives — a meeting that starts in the future is not one
+       you are inside of. */
+    const startsAt = now - 5 * 60_000;
+
+    const existing = (
+      await ctx.db
+        .query("events")
+        .withIndex("by_start", (q) => q.gte("startsAt", now - 12 * 3_600_000).lt("startsAt", now + 60_000))
+        .collect()
+    ).find((e) => e.calendarId === "local" && e.title === "Client review (demo)");
+
+    if (existing) {
+      await ctx.db.patch(existing._id, { startsAt, minutes: span, booking: "confirmed", updatedAt: now });
+      return { armed: "extended", untilMs: startsAt + span * 60_000 };
+    }
+
+    await ctx.db.insert("events", {
+      calendarId: "local",
+      title: "Client review (demo)",
+      startsAt,
+      minutes: span,
+      kind: "meeting",
+      where: "",
+      booking: "confirmed",
+      updatedAt: now,
+    });
+    return { armed: "created", untilMs: startsAt + span * 60_000 };
+  },
+});
+
+/** Stand the advisor back up — ends the demo meeting immediately. */
+export const demoMeetingEnd = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    let ended = 0;
+    for (const e of await ctx.db
+      .query("events")
+      .withIndex("by_start", (q) => q.gte("startsAt", now - 12 * 3_600_000).lt("startsAt", now + 60_000))
+      .collect()) {
+      if (e.calendarId === "local" && e.title === "Client review (demo)") {
+        await ctx.db.patch(e._id, { booking: "cancelled", updatedAt: now });
+        ended++;
+      }
+    }
+    return { ended };
+  },
+});
+
 export const demoWork = mutation({
   args: {},
   handler: async (ctx) => {

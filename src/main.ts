@@ -34,6 +34,8 @@ import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, 
 import { initSuggest, resolveSuggestion, runSuggest, suggestions } from "./suggest.ts";
 import { initTrail } from "./trail.ts";
 import { openProposals, proposalReply, proposalWhen } from "./proposals.ts";
+import { autopilotRows } from "./autopilot.ts";
+import type { AutoRow } from "./autopilot.ts";
 import { digestFor, emotionTone, keyPointsFor, latestEmotion } from "./emotions.ts";
 import type { KeyPoint } from "./emotions.ts";
 import { connectCalendar } from "./convexCalendar.ts";
@@ -1089,15 +1091,64 @@ function agendaPage(): string {
       <div class="qhead" style="flex-direction:row;align-items:baseline;gap:14px;flex-wrap:wrap">
         <span class="hero-h d">${e(dayTitleFmt.format(day))}</span>
         ${nav}
-        <span class="mt" style="flex-basis:100%">${dayTotals.meetings} commitments · ${dayTotals.travelMinutes} min on the road ·
+        <span class="mt" style="flex-basis:100%">Your day, and what got handled for you — ${dayTotals.meetings} commitments · ${dayTotals.travelMinutes} min on the road ·
           ${dayTotals.breakMinutes} min of break the assistant is protecting. These are the plan, not a guess.</span>
       </div>
       ${agendaPlanStrip()}
-      <div class="daycols">
+      <div class="daycols3">
         <div class="daylist sc" id="daylist">${agenda.map((x) => slotRow(x, x.id === sel.id)).join("")}</div>
         <div class="dayctx sc" id="dayctx">${state.taskSel !== null ? taskContext(state.taskSel) : slotContext(sel)}</div>
+        <div class="dayledger sc" id="dayledger">${autoLedger()}</div>
       </div>
     </div>`;
+}
+
+/* ── the autopilot ledger — the day page's right column ───────────── */
+
+const alClock = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kuala_Lumpur",
+});
+const alDay = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kuala_Lumpur",
+});
+
+/**
+ * Every action ChadBuddy took on its own, newest first, each row wearing
+ * its receipt — the cite chip jumps to the exact message it acted on, and
+ * anything waiting on the advisor keeps its approve buttons right here.
+ */
+function autoLedger(): string {
+  const rows = autopilotRows(40);
+  const today = startOfDay(nowMs());
+  const line = (r: AutoRow): string => `
+    <div class="alrow k-${r.kind}${r.pending ? " alpend" : ""}${r.done ? " aldone" : ""}">
+      <span class="altime">${r.ts >= today ? e(alClock.format(r.ts)) : e(alDay.format(r.ts))}</span>
+      <span class="alico">${e(r.glyph)}</span>
+      <div class="albody">
+        <span class="allbl">${e(r.label)}</span>
+        <span class="altx">${e(r.text.length > 150 ? r.text.slice(0, 150) + "…" : r.text)}</span>
+        ${r.cite && r.clientKey ? `<div class="citerow">${citeChips([r.cite], r.clientKey)}</div>` : ""}
+        ${
+          r.pending === "suggestion" && r.refId
+            ? `<div class="alacts">
+            <button class="btn acc sm" data-act="sugg-accept" data-sugg="${e(r.refId)}">✓ Add to plan</button>
+            <button class="btn sm" data-act="sugg-dismiss" data-sugg="${e(r.refId)}">✕ No</button>
+          </div>`
+            : ""
+        }
+        ${
+          r.pending === "proposal" && r.refId
+            ? `<div class="alacts">
+            <button class="btn acc sm" data-act="proposal-book" data-pid="${e(r.refId)}">Book &amp; reply</button>
+            <button class="btn sm" data-act="proposal-decline" data-pid="${e(r.refId)}">Decline</button>
+          </div>`
+            : ""
+        }
+      </div>
+    </div>`;
+  return `
+    <span class="lbl">autopilot — handled for you, receipts attached</span>
+    ${rows.length ? rows.map(line).join("") : `<span class="sempty">Nothing yet — rows appear here the moment ChadBuddy acts on a chat, call, or email.</span>`}`;
 }
 
 /**
@@ -2636,27 +2687,35 @@ function impactTier(
 const TIER_META: Record<string, { label: string; cls: string }> = {
   action: { label: "needs action · high risk", cls: "t-action" },
   watch: { label: "watch · moderate", cls: "t-watch" },
-  fine: { label: "fine · low — say so", cls: "t-fine" },
+  fine: { label: "steady · low — say so", cls: "t-fine" },
 };
 
 /** The slim maturing strip — the one non-news thing the desk keeps. */
-function matStrip(): string {
-  const d = deskView();
-  const rowsM = [...d.urgent, ...d.horizon];
-  if (rowsM.length === 0) return "";
+/**
+ * The churn radar — the whole book on one strip, worst first. The verdict
+ * comes from score.ts baselines, so "silent" here is the smart distinction:
+ * still replying at normal speed, but the questions and the reach-outs have
+ * collapsed against their own history. A quiet-but-normal client stays
+ * green and says so — being slow was never the signal.
+ */
+function churnStrip(): string {
+  const rank: Record<string, number> = { silent: 0, decaying: 1, watch: 2, healthy: 3 };
+  const rows = [...clients].sort(
+    (a, b) => (rank[a.statusWord] ?? 9) - (rank[b.statusWord] ?? 9) || b.score.composite - a.score.composite,
+  );
   return `
-    <div class="matstrip">
-      <span class="lbl">maturing soon</span>
-      ${rowsM
+    <div class="churnstrip">
+      <span class="lbl">churn radar — each client scored against their own baseline</span>
+      ${rows
         .map(
-          (r) => `
-        <button class="matchip" data-act="mat-room" data-client="${r.client}">
-          <b>${r.daysLeft}d</b> ${e(r.clientName.split(" ")[0]!)} — ${e(r.holding.name)}
-          <span>${e(r.report.valueText)}</span>
+          (c) => `
+        <button class="chchip" data-act="churn-chip" data-client="${c.key}" title="${e(c.headline)}">
+          <i style="background:${markOf(pulseOf(c).tone)}"></i>
+          <b>${e(c.name.split(" ")[0]!)}</b> ${e(c.statusWord)}
+          <span>${e(c.headline)}</span>
         </button>`,
         )
         .join("")}
-      ${d.horizonMore > 0 ? `<span class="dmore">+${d.horizonMore} more</span>` : ""}
     </div>`;
 }
 
@@ -2855,10 +2914,12 @@ function newsDesk(): string {
     <div class="desk ndesk">
       <div class="deskhead">
         <span class="hero-h d" style="font-size:21px">ChadBuddy · market desk</span>
-        <span class="dstat">${d.marketClientTotal} client${d.marketClientTotal === 1 ? "" : "s"} touched by the market ·
-          ${d.maturingTotal} maturing within 60 days · checked ${e(d.checkedText)}</span>
+        <span class="dstat">who's at risk today, and why —
+          ${clients.filter((c) => c.score.silent).length} silent ·
+          ${clients.filter((c) => !c.score.silent && c.score.status === "decaying").length} decaying ·
+          ${d.marketClientTotal} touched by the market · checked ${e(d.checkedText)}</span>
       </div>
-      ${matStrip()}
+      ${churnStrip()}
       <div class="ndgrid">
         <div class="ndfeed sc">
           <span class="lbl">the wire — every headline the sweep kept</span>
@@ -4050,7 +4111,7 @@ function render(): void {
        the first page that scrolls — because a full innerHTML swap resets
        scrollTop to 0, and expanding a row three screens down must not
        teleport anyone back to the greeting. */
-    for (const id of ["dashbody", "msgs", "asklog", "daylist", "dayctx", "keynotes", "dlist"]) {
+    for (const id of ["dashbody", "msgs", "asklog", "daylist", "dayctx", "dayledger", "keynotes", "dlist"]) {
       const el = document.getElementById(id);
       if (el) keep.set(id, el.scrollTop);
     }
@@ -5018,6 +5079,27 @@ island.addEventListener("click", (ev) => {
         state.roomFile = null;
         dropKeep("roomdraft");
         render();
+      }
+      return;
+    }
+
+    /* A churn chip lands on the client's news card when the market touches
+       them, and on their record when it doesn't — either way, one click from
+       "they're going quiet" to "here's what to do about it". */
+    case "churn-chip": {
+      if (!key) return;
+      const card = newsBoard().find((b) => b.hits.some((h) => h.client === key));
+      if (card) {
+        state.page = "desk";
+        state.newsSel = card.event.id;
+        state.newsClient = key;
+        state.roomText = null;
+        state.roomFile = null;
+        dropKeep("roomdraft");
+        render();
+      } else {
+        openClient(key);
+        setState("open");
       }
       return;
     }

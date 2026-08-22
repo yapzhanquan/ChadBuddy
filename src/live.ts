@@ -34,6 +34,8 @@ import { setEmotions } from "./emotions.ts";
 import type { Digest, EmotionSpan, KeyPoint } from "./emotions.ts";
 import { setProposals } from "./proposals.ts";
 import type { Proposal } from "./proposals.ts";
+import { setOutboxHistory } from "./autopilot.ts";
+import type { OutboxRow } from "./autopilot.ts";
 import { isTauri } from "./shell.ts";
 import type { Idea } from "./copy.ts";
 
@@ -618,6 +620,11 @@ function pushStages(): void {
 
   client.onUpdate(q("scheduling", "proposals"), {}, (value) => {
     setProposals(value as Proposal[]);
+    apply();
+  });
+
+  client.onUpdate(q("outbox", "history"), { limit: 60 }, (value) => {
+    setOutboxHistory(value as OutboxRow[]);
     apply();
   });
 

@@ -40,6 +40,9 @@ export interface Task {
   /** What kind of work, for the calendar filters. Absent = uncategorised. */
   kind?: TaskCat;
   done: boolean;
+  /** When the row was minted — the autopilot ledger's timestamp. */
+  createdTs?: number;
+  doneTs?: number;
 }
 
 export type TaskCat = "email" | "outreach" | "prep";
@@ -225,6 +228,8 @@ export function initTasks(onChange: () => void): void {
       cite?: string;
       kind?: "email" | "outreach" | "prep";
       done: boolean;
+      createdTs?: number;
+      doneTs?: number;
     }>;
     rows = raw
       .map((r) => ({
@@ -238,6 +243,8 @@ export function initTasks(onChange: () => void): void {
         ...(r.cite ? { cite: r.cite } : {}),
         ...(r.kind ? { kind: r.kind } : {}),
         done: r.done,
+        ...(r.createdTs !== undefined ? { createdTs: r.createdTs } : {}),
+        ...(r.doneTs !== undefined ? { doneTs: r.doneTs } : {}),
       }))
       .sort((a, b) => a.dueMs - b.dueMs);
     notify();

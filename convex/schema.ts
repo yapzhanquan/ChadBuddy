@@ -282,6 +282,8 @@ export default defineSchema({
     text: v.string(),
     /** Which recommendation this came from, for auditing what was acted on. */
     ideaRank: v.optional(v.string()),
+    /** Who queued it: absent = a human clicked; "presence" = the status auto-reply. */
+    kind: v.optional(v.string()),
     /** An attached file, held in Convex storage until the bridge delivers. */
     fileId: v.optional(v.id("_storage")),
     fileName: v.optional(v.string()),
