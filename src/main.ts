@@ -3483,12 +3483,17 @@ let captureTimer = 0;
 /**
  * Mark a capture as running, and arrange for that belief to expire.
  *
- * The expiry is the important half. Nothing tells this page that a call ended
- * — the recorder is in another window's renderer and posts its audio straight
- * to Convex — so a flag set here and never cleared would leave the Call button
- * dead until the app restarts. A wrong "recording" is recoverable; a Call
- * button that stopped working for no visible reason is the kind of bug an
- * advisor works around by quitting the product.
+ * An earlier version of this comment claimed nothing tells the page a call
+ * ended. That was wrong, and the bug it caused was the worst kind: the first
+ * recorded call left this flag set forever, every Call button went dead, and
+ * the only way out was a button the advisor had no reason to know about.
+ *
+ * Two real end-signals exist and `endCaptureIfOver` below listens to both —
+ * the bridge's ringEnd, and the call-log line the bridge writes into the
+ * thread when the call's service message arrives. The timer stayed, but only
+ * as the last of three, because a wrong "recording" is recoverable and a Call
+ * button that stopped working for no visible reason is how an advisor decides
+ * the product is broken.
  *
  * 45 minutes matches the hard cap the capture script itself honours, so the
  * two beliefs cannot drift apart in the direction that loses audio.
@@ -3500,6 +3505,22 @@ function beginCapture(key: ClientKey): void {
     state.capture = null;
     render();
   }, CAPTURE_MAX_MS);
+}
+
+/**
+ * The call ended somewhere else, and we found out about it.
+ *
+ * Called from the ring subscription and from message arrival. Guarded on
+ * `since` so a call-log row for an OLDER call — the backfill files plenty —
+ * cannot end a capture that just started.
+ */
+function endCaptureIfOver(key: ClientKey | null, ts: number): void {
+  const cap = state.capture;
+  if (!cap) return;
+  if (key !== null && key !== cap.key) return;
+  if (ts < cap.since) return;
+  endCapture();
+  render();
 }
 
 function endCapture(): void {
@@ -6014,10 +6035,23 @@ const live = initLive(
        convex/scheduling.ts runs on ingest, so it works when the app is shut.
        Doing it here as well would put two writers on the same sentence. The
        block it creates arrives back through the calendar subscription. */
+
+    /* A call-log line is the bridge telling us a call finished — and unlike
+       the ring, it arrives for OUTGOING calls too, which is most of them.
+       It is the only end-signal that covers a call the advisor placed. */
+    if (a.via === "call" && a.text.startsWith("Call log —")) {
+      endCaptureIfOver(a.key as ClientKey, Date.now());
+    }
   },
   (r) => {
     if (r) showRinging(r);
-    else clearRinging();
+    else {
+      clearRinging();
+      /* ringEnd fires on PhoneCallDiscarded. For an incoming call that is the
+         earliest we hear the call is over, so the Call button comes back
+         without the advisor pressing anything. */
+      endCaptureIfOver(null, Date.now());
+    }
   },
 );
 

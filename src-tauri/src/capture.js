@@ -92,14 +92,33 @@
     this.rec = null;
     this.t0 = 0;
     this.dest = null;
+    this.src = null;
   }
 
   Side.prototype.attach = function (stream) {
     if (this.dest) return;
     var c = audioCtx();
     this.dest = c.createMediaStreamDestination();
-    c.createMediaStreamSource(stream).connect(this.dest);
+    this.src = c.createMediaStreamSource(stream);
+    this.src.connect(this.dest);
     diag(this.name + " attached");
+  };
+
+  /* Let go of everything. Keeping a source node wired to a live stream — or
+     an AudioContext open at all — leaves this document holding an audio
+     session after the call is over, and Telegram then answers the next
+     incoming call with "busy" on the caller's screen. Our own nodes are the
+     only thing released here: the tracks belong to Telegram and stopping them
+     would tear down its call, not ours. */
+  Side.prototype.release = function () {
+    try {
+      if (this.src) this.src.disconnect();
+    } catch (e) {}
+    try {
+      if (this.dest) this.dest.disconnect();
+    } catch (e) {}
+    this.src = null;
+    this.dest = null;
   };
 
   Side.prototype.start = function () {
@@ -147,6 +166,12 @@
   var sent = false;
   var capTimer = null;
 
+  /* Kept so finish() can put the originals back. Declared here rather than in
+     the patch blocks below so the teardown cannot reference a binding that
+     only exists on some code paths. */
+  var origGUM = null;
+  var RealPC = window.RTCPeerConnection || null;
+
   function beginIfReady() {
     if (!startedTs) startedTs = Date.now();
     advisor.start();
@@ -169,6 +194,26 @@
 
     var a = await advisor.stop();
     var c = await client.stop();
+
+    /* Release BEFORE the upload, not after. The upload can take seconds on a
+       long call, and every one of those seconds is a second this document
+       still looks like an active audio session to Telegram — which is what
+       makes the next incoming call bounce with "busy". The blobs are already
+       in hand by this point, so nothing is lost by letting go now. */
+    advisor.release();
+    client.release();
+    try {
+      if (ctx && ctx.state !== "closed") {
+        ctx.close();
+        ctx = null;
+      }
+    } catch (e) {}
+    /* Stop interposing. A patched getUserMedia left in place across a call
+       that has already been captured is pure risk: it can only tee a stream
+       into objects we have just thrown away. */
+    if (origGUM && navigator.mediaDevices) navigator.mediaDevices.getUserMedia = origGUM;
+    if (RealPC) window.RTCPeerConnection = RealPC;
+    diag("released audio + restored hooks");
 
     /* An empty track is a FAILURE, not an empty conversation. Say so loudly:
        a hook that silently records nothing is indistinguishable from a quiet
@@ -215,7 +260,8 @@
   /* ── the near side: this advisor's microphone ─────────────────────────── */
   var md = navigator.mediaDevices;
   if (md && md.getUserMedia) {
-    var realGUM = md.getUserMedia.bind(md);
+    origGUM = md.getUserMedia.bind(md);
+    var realGUM = origGUM;
     md.getUserMedia = function (constraints) {
       var c = constraints || {};
       if (c.audio) {
@@ -242,7 +288,6 @@
   }
 
   /* ── the far side: whoever is on the call ─────────────────────────────── */
-  var RealPC = window.RTCPeerConnection;
   if (RealPC) {
     /* A Proxy on construct, not a wrapper function. Telegram's bundle does
        prototype and instanceof checks, and a plain `function(){}` wrapper
