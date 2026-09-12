@@ -6062,7 +6062,15 @@ function clearRinging(): void {
 
 const live = initLive(
   () => {
-    state.sel = clients[0]?.key ?? state.sel;
+    /* Pick a client only when the current one is GONE, never on every update.
+       This used to reassign on every live tick, and since the book is sorted
+       worst-first that meant reading one client's page and being thrown back
+       to the most decayed one the instant any subscription fired — a message
+       arriving, a note being written, the minute ticking over. It looked
+       random because the trigger was invisible.
+       A selection the advisor made outranks anything this callback thinks. */
+    const stillThere = clients.some((c) => c.key === state.sel);
+    if (!stillThere) state.sel = clients[0]?.key ?? state.sel;
     render();
   },
   /* A real message arriving is exactly what the alert state was built for:
