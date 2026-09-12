@@ -59,8 +59,15 @@
      with history.replaceState the moment it arms, so anything read later is
      reading a URL this script was supposed to have consumed already. */
   var q = new URLSearchParams(location.search);
-  var ARMED = q.get("cbrec") === "1";
   var CLIENT_KEY = q.get("cbkey") || "";
+
+  /* The peer this page is looking at, from the hash. This is the identity the
+     renderer actually has — the citation key is a ChadBuddy invention the page
+     knows nothing about, and only arrives when ChadBuddy did the navigating. */
+  function peerFromUrl() {
+    var h = (location.hash || "").replace(/^#/, "");
+    return /^\d+$/.test(h) ? h : "";
+  }
 
   function diag(m) {
     try {
@@ -70,12 +77,17 @@
     } catch (e) {}
   }
 
-  if (!ARMED) return;
+  /* Armed on EVERY load of this origin, not only when ChadBuddy navigated with
+     a marker. That marker was the bug: a call answered inside the Telegram
+     window, or one that arrived while the window was already open, loaded no
+     marker and therefore recorded nothing — silently, which is the worst way
+     for a recorder to fail. Whether a recording is ALLOWED is decided by the
+     server at call-start, below, not by how the page happened to be opened. */
   if (!ENDPOINT || !TOKEN) {
-    diag("armed but no endpoint/token baked in - refusing to record");
+    diag("no endpoint/token baked in - recording disabled");
     return;
   }
-  diag("armed for client " + CLIENT_KEY);
+  diag("armed on " + location.hash);
 
   var ctx = null;
   function audioCtx() {
@@ -172,7 +184,58 @@
   var origGUM = null;
   var RealPC = window.RTCPeerConnection || null;
 
+  /* null = not asked yet, "pending" = asking, true/false = the server's answer.
+     Recording never begins on anything but `true`. */
+  var allowed = null;
+
+  /**
+   * Ask whether this call may be recorded, once per document.
+   *
+   * Deliberately asked at call-start rather than at page load: the page can be
+   * open on a chat for an hour before a call happens, and consent can be
+   * revoked in that hour. The answer also carries the citation key, which is
+   * the only way this renderer can learn it when ChadBuddy was not the thing
+   * that opened the window.
+   */
+  function askConsent() {
+    if (allowed !== null) return;
+    allowed = "pending";
+    var peer = peerFromUrl();
+    if (!peer) {
+      allowed = false;
+      diag("no peer in url - not recording");
+      return;
+    }
+    fetch(
+      ENDPOINT.replace(/\/audio$/, "/consent") +
+        "?token=" + encodeURIComponent(TOKEN) +
+        "&peer=" + encodeURIComponent(peer),
+    )
+      .then(function (r) {
+        return r.ok ? r.json() : { granted: false, reason: "http " + r.status };
+      })
+      .then(function (a) {
+        allowed = a && a.granted === true;
+        if (a && a.clientKey) CLIENT_KEY = a.clientKey;
+        diag("consent for peer " + peer + ": " + (allowed ? "granted" : "no (" + (a && a.reason ? a.reason : "declined") + ")"));
+        // The call may already be up by the time this lands — a round trip is
+        // a second or two and the answer arrives mid-conversation. Start then.
+        if (allowed) beginIfReady();
+      })
+      .catch(function (e) {
+        allowed = false;
+        diag("consent check FAILED, not recording: " + e);
+      });
+  }
+
   function beginIfReady() {
+    /* Silence is not consent, including the network's: an unanswered or failed
+       check records nothing. The cost of being wrong this way is a missing
+       transcript; the cost of the other way is recording someone who said no. */
+    if (allowed !== true) {
+      askConsent();
+      return;
+    }
     if (!startedTs) startedTs = Date.now();
     advisor.start();
     client.start();
@@ -188,6 +251,11 @@
 
   async function finish(why) {
     if (sent) return;
+    /* Nothing ever started, so there is nothing to end — and crucially, not
+       marking this document as spent. A first call that consent declined must
+       not stop a second call on the same page from recording once it is
+       granted. */
+    if (!startedTs) return;
     sent = true;
     if (capTimer) clearTimeout(capTimer);
     diag("finishing (" + why + ")");

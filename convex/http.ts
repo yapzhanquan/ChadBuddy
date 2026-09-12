@@ -286,4 +286,64 @@ http.route({
   handler: httpAction(async () => new Response(null, { status: 204, headers: CALL_CORS })),
 });
 
+/**
+ * May this call be recorded, and whose call is it?
+ *
+ * The capture script asks before it starts a recorder, and the answer is the
+ * difference between a feature that works and one that only works if the
+ * advisor started the call from the right button. The script used to be armed
+ * by a marker in the URL, which meant a call answered in the Telegram window
+ * itself — or a call that arrived while the window was already open — recorded
+ * nothing at all, silently. Now the script arms on every load and asks here.
+ *
+ * Asking BEFORE recording rather than refusing after the upload is the whole
+ * point. The /call/audio route re-checks consent and is the real gate, but by
+ * the time it runs the audio has already left the machine. Someone who never
+ * agreed to be recorded should not have their voice uploaded and then deleted
+ * on principle; they should not have it uploaded.
+ *
+ * Identified by Telegram peer id, because that is all the page knows about who
+ * it is talking to — the citation key is a ChadBuddy invention the renderer has
+ * no access to.
+ */
+http.route({
+  path: "/call/consent",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const url = new URL(request.url);
+    const token = url.searchParams.get("token") ?? "";
+    const expected = process.env["CALL_INGEST_TOKEN"] ?? "";
+    if (expected === "" || token !== expected) return callReply("no", 401);
+
+    const peer = (url.searchParams.get("peer") ?? "").trim();
+    if (peer === "") return callReply("need peer", 400);
+
+    const client = await ctx.runQuery(internal.ingest.clientForSource, { sourceId: peer });
+    if (!client) {
+      // A stranger, or a chat never promoted to a client. Nothing to consent
+      // to and nowhere to file a transcript, so the honest answer is no.
+      return new Response(JSON.stringify({ granted: false, reason: "untracked" }), {
+        status: 200,
+        headers: { ...CALL_CORS, "content-type": "application/json" },
+      });
+    }
+
+    const consent = await ctx.runQuery(internal.consent.isGranted, { clientKey: client.key });
+    return new Response(
+      JSON.stringify({
+        granted: consent.granted === true,
+        clientKey: client.key,
+        ...(consent.bypassed === true ? { bypassed: true } : {}),
+      }),
+      { status: 200, headers: { ...CALL_CORS, "content-type": "application/json" } },
+    );
+  }),
+});
+
+http.route({
+  path: "/call/consent",
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: CALL_CORS })),
+});
+
 export default http;
