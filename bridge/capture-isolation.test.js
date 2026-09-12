@@ -67,11 +67,19 @@ function load(opts = {}) {
     parseInt,
     Blob: class {
       constructor() {
-        this.size = 100;
+        // Above the 1024-byte floor capture.js treats as an empty track,
+        // or finish() bails before it ever builds the upload.
+        this.size = 8192;
       }
     },
     FormData: class {
-      append() {}
+      constructor() {
+        this.fields = {};
+        sandbox.__lastForm = this;
+      }
+      append(k, v) {
+        this.fields[k] = v;
+      }
     },
     MediaStream: class {
       constructor(t) {
@@ -114,6 +122,7 @@ function load(opts = {}) {
   };
   sandbox.__starts = 0;
   sandbox.__diag = [];
+  sandbox.__lastForm = null;
   sandbox.window = sandbox;
   sandbox.self = sandbox;
   sandbox.location = { origin: "https://web.telegram.org", search: "", hash: "#7834659469" };
@@ -240,6 +249,37 @@ describe("capture.js never breaks the call", () => {
     await untilRecording(afterFirst);
     if (sandbox.__starts <= afterFirst) console.log("DIAG call2: " + sandbox.__diag.join(" | "));
     expect(sandbox.__starts).toBeGreaterThan(afterFirst);
+  });
+
+  test("the upload carries the real call timestamps, not zeros", async () => {
+    /* Releasing the audio early also re-arms the state, which zeroes startedTs
+       and both t0 values. The FormData used to be built AFTER that, so every
+       upload said callId "call_0_…", a durationSec that was really an epoch in
+       seconds, and t0s of 0 — anchoring the whole transcript to 1970, outside
+       the 120-day window the agent reads. Capture worked; Key information never
+       moved. */
+    const { sandbox } = load();
+    const before = Date.now();
+
+    await sandbox.navigator.mediaDevices.getUserMedia({ audio: true });
+    const pc = new sandbox.RTCPeerConnection();
+    pc._call(fakeTrack());
+    for (let i = 0; i < 50 && sandbox.__starts === 0; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(sandbox.__starts).toBeGreaterThan(0);
+    pc._hangup();
+    for (let i = 0; i < 60 && !sandbox.__lastForm; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+
+    const f = sandbox.__lastForm;
+    expect(f).not.toBeNull();
+    expect(Number(f.fields.startedTs)).toBeGreaterThanOrEqual(before);
+    expect(String(f.fields.callId)).not.toContain("call_0_");
+    expect(Number(f.fields.advisorT0)).toBeGreaterThanOrEqual(before);
+    // a short test call is seconds, never an epoch
+    expect(Number(f.fields.durationSec)).toBeLessThan(600);
   });
 
   test("CALL_RECORD=0 installs no hooks at all", async () => {

@@ -381,16 +381,33 @@
     if (capTimer) clearTimeout(capTimer);
     diag("finishing (" + why + ")");
 
-    var a = await advisor.stop();
-    var c = await client.stop();
+    /* Take a copy of everything the upload needs BEFORE anything is released
+       or re-armed.
+       This is not defensive tidiness — it is a bug that shipped. Releasing the
+       audio early (so the page stops looking busy to Telegram) also re-arms the
+       state, which zeroes startedTs and both t0 values. The FormData below then
+       read zeros: the callId came out as "call_0_…", durationSec as a raw epoch
+       in seconds, and every transcript timestamp anchored to 1970 — far outside
+       the 120-day window the agent reads, so the turns were filed and never
+       looked at. The recording worked perfectly and Key information never moved.
+       Nothing below this line may read the live per-call state. */
+    var sideA = advisor;
+    var sideC = client;
+    var callStart = startedTs;
+    var callKey = CLIENT_KEY;
+
+    var a = await sideA.stop();
+    var c = await sideC.stop();
+    var aT0 = sideA.t0;
+    var cT0 = sideC.t0;
 
     /* Release BEFORE the upload, not after. The upload can take seconds on a
        long call, and every one of those seconds is a second this document
        still looks like an active audio session to Telegram — which is what
        makes the next incoming call bounce with "busy". The blobs are already
        in hand by this point, so nothing is lost by letting go now. */
-    advisor.release();
-    client.release();
+    sideA.release();
+    sideC.release();
     try {
       if (ctx && ctx.state !== "closed") {
         ctx.close();
@@ -422,12 +439,12 @@
     if (empty.length) diag("EMPTY TRACK: " + empty.join(","));
 
     var fd = new FormData();
-    fd.append("callId", "call_" + startedTs + "_" + Math.random().toString(36).slice(2, 8));
-    fd.append("clientKey", CLIENT_KEY);
-    fd.append("startedTs", String(startedTs));
-    fd.append("durationSec", String(Math.round((Date.now() - startedTs) / 1000)));
-    fd.append("advisorT0", String(advisor.t0));
-    fd.append("clientT0", String(client.t0));
+    fd.append("callId", "call_" + callStart + "_" + Math.random().toString(36).slice(2, 8));
+    fd.append("clientKey", callKey);
+    fd.append("startedTs", String(callStart));
+    fd.append("durationSec", String(Math.round((Date.now() - callStart) / 1000)));
+    fd.append("advisorT0", String(aT0));
+    fd.append("clientT0", String(cT0));
     fd.append("emptyTracks", empty.join(","));
     if (a) fd.append("advisor", a, "advisor.webm");
     if (c) fd.append("client", c, "client.webm");
