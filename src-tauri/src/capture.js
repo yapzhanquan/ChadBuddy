@@ -17,9 +17,11 @@
  * convex/http.ts before a single byte is stored — never here, because a gate
  * living in a page the user controls is a button, not a gate.
  *
- * Recording is off unless this load was explicitly armed: the window must be
- * opened with ?cbrec=1, which src-tauri/src/lib.rs only sets after the
- * dashboard has confirmed a consent row exists.
+ * Recording arms on every load of this origin and asks the server, at the
+ * moment a call starts, whether THIS call may be recorded. It used to arm only
+ * when ChadBuddy navigated the window with a marker, which meant a call
+ * answered inside the Telegram window — most incoming calls — recorded nothing
+ * and said nothing about it.
  *
  * ── the three things that are easy to get wrong ─────────────────────────────
  *
@@ -134,16 +136,35 @@
     this.rec = null;
     this.t0 = 0;
     this.dest = null;
-    this.src = null;
+    this.srcs = [];
   }
 
+  /**
+   * Wire a stream into this side's mixer.
+   *
+   * EVERY stream, not just the first. Measured on a real call: Telegram calls
+   * getUserMedia three times, and an earlier version of this kept only the
+   * first — which turned out not to be the one carrying the call. The advisor
+   * track recorded pure silence while the client's came through perfectly, and
+   * the whole call was discarded for having a dead half.
+   *
+   * Mixing is the fix and it is safe in both directions: a probe stream that
+   * never carries audio contributes silence, and the real one contributes the
+   * advisor's voice. Connecting a later source to the same destination also
+   * means a recorder that has already started picks it up from that moment,
+   * so there is no race between attaching and starting.
+   */
   Side.prototype.attach = function (stream) {
-    if (this.dest) return;
     var c = audioCtx();
-    this.dest = c.createMediaStreamDestination();
-    this.src = c.createMediaStreamSource(stream);
-    this.src.connect(this.dest);
-    diag(this.name + " attached");
+    if (!this.dest) this.dest = c.createMediaStreamDestination();
+    try {
+      var src = c.createMediaStreamSource(stream);
+      src.connect(this.dest);
+      this.srcs.push(src);
+      diag(this.name + " attached (" + this.srcs.length + " source(s))");
+    } catch (e) {
+      diag(this.name + " attach failed: " + e);
+    }
   };
 
   /* Let go of everything. Keeping a source node wired to a live stream — or
@@ -153,13 +174,15 @@
      only thing released here: the tracks belong to Telegram and stopping them
      would tear down its call, not ours. */
   Side.prototype.release = function () {
-    try {
-      if (this.src) this.src.disconnect();
-    } catch (e) {}
+    for (var i = 0; i < this.srcs.length; i++) {
+      try {
+        this.srcs[i].disconnect();
+      } catch (e) {}
+    }
     try {
       if (this.dest) this.dest.disconnect();
     } catch (e) {}
-    this.src = null;
+    this.srcs = [];
     this.dest = null;
   };
 

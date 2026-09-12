@@ -303,8 +303,25 @@ export const process = internalAction({
       const emptyTracks: string[] = [];
       if (advisorSegs.length === 0) emptyTracks.push("advisor");
       if (clientSegs.length === 0) emptyTracks.push("client");
-      if (emptyTracks.length > 0) {
-        return await fail(`no audio transcribed on: ${emptyTracks.join(", ")}`, emptyTracks);
+
+      /* BOTH empty is a failure — there is nothing to file and the hook is
+         broken. ONE empty is a flaw worth recording and not worth discarding
+         the call over.
+         Measured: a real call transcribed the client's side perfectly and the
+         advisor's not at all, and an earlier version threw the whole thing
+         away. That is the wrong trade. What this feature exists to capture is
+         what the CLIENT said — the facts, the constraints, the life events —
+         and half a conversation containing all of them beats nothing.
+         The empty side is named on the session row either way, so a half
+         recording is visible as a half recording and never mistaken for a
+         client who said nothing. */
+      if (emptyTracks.length === 2) {
+        return await fail("no audio transcribed on either track", emptyTracks);
+      }
+      if (emptyTracks.length === 1) {
+        console.warn(
+          `[calltalk] only the ${emptyTracks[0] === "advisor" ? "client" : "advisor"} track carried audio; filing it anyway`,
+        );
       }
 
       // Merge-sort the two tracks into one wall-clock timeline, then collapse
