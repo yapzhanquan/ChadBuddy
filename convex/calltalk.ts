@@ -42,18 +42,12 @@ const env = globalThis.process.env;
 const API_KEY = env["SPEECH_API_KEY"] ?? env["OPENAI_API_KEY"] ?? "";
 const BASE_URL = (env["SPEECH_BASE_URL"] ?? env["AGENT_BASE_URL"] ?? "https://api.openai.com/v1").replace(/\/+$/, "");
 
-/**
- * whisper-1 is the safe default, and the reason is specific rather than
- * conservative: interleaving two tracks needs per-segment start times, and
- * `whisper-1` + `verbose_json` is the documented, stable way to get them — it
- * is already this repo's transcription default at convex/voice.ts:27. Whether
- * the newer `gpt-4o-transcribe` / `gpt-transcribe` family returns segment
- * timestamps at all is **unverified here**; that family historically offered
- * only `json` and `text`. Without timestamps this file has no merge order and
- * silently files a call as two monologues. Move this env var only after
- * actually running the probe in docs/call-notes.md:179-190.
- */
-const MODEL = env["CALL_TRANSCRIBE_MODEL"] ?? "whisper-1";
+/* whisper-1 was the default here and is NOT available on every OpenAI
+   project — including the one this was built against, where it 404s. The
+   models that do exist there answer plain `json` only, which transcribe()
+   now handles. Set CALL_TRANSCRIBE_MODEL to whisper-1 where it IS available:
+   it is the only one of these that returns segment timestamps. */
+const MODEL = env["CALL_TRANSCRIBE_MODEL"] ?? "gpt-transcribe";
 
 /**
  * Turns per mutation. Smaller than ingest's BATCH_LIMIT of 200
@@ -74,6 +68,9 @@ interface Segment {
   startMs: number;
   endMs: number;
   text: string;
+  /** True when the model gave no timestamps and this is a whole-track turn.
+   *  The words are exact; only the timing inside the track is unknown. */
+  coarse?: boolean;
 }
 
 interface Turn {
@@ -96,33 +93,61 @@ interface Verbose {
  * this feature cannot work without: `verbose_json` and segment granularity.
  */
 async function transcribe(blob: Blob, t0: number, label: Track): Promise<Segment[]> {
-  const form = new FormData();
-  form.append("file", new Blob([await blob.arrayBuffer()], { type: "audio/webm" }), `${label}.webm`);
-  form.append("model", MODEL);
-  form.append("response_format", "verbose_json");
-  form.append("timestamp_granularities[]", "segment");
+  const bytes = await blob.arrayBuffer();
 
-  const res = await fetch(`${BASE_URL}/audio/transcriptions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${API_KEY}` },
-    body: form,
-  });
+  const post = async (format: "verbose_json" | "json"): Promise<Response> => {
+    const form = new FormData();
+    form.append("file", new Blob([bytes], { type: "audio/webm" }), `${label}.webm`);
+    form.append("model", MODEL);
+    form.append("response_format", format);
+    if (format === "verbose_json") form.append("timestamp_granularities[]", "segment");
+    return fetch(`${BASE_URL}/audio/transcriptions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${API_KEY}` },
+      body: form,
+    });
+  };
+
+  /* Ask for timestamps; accept being told no.
+     ── measured, not assumed ──────────────────────────────────────────────
+     `whisper-1` supports verbose_json with segment granularity and was this
+     file's default. It is not available on every OpenAI project — it was not
+     available on the one this was built against — and `gpt-transcribe`, which
+     was, answers verbose_json with
+        "response_format 'verbose_json' is not compatible with model
+         'gpt-transcribe-api-ev3'. Use 'json' or 'text' instead."
+     So the model that exists and the format this wanted do not intersect, and
+     an earlier version of this function simply threw on every real call. */
+  let res = await post("verbose_json");
+  let coarse = false;
   if (!res.ok) {
-    throw new Error(`transcription (${label}) ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const why = (await res.text()).slice(0, 300);
+    const rejectedFormat = res.status === 400 && why.includes("response_format");
+    if (!rejectedFormat) {
+      throw new Error(`transcription (${label}) ${res.status}: ${why}`);
+    }
+    coarse = true;
+    res = await post("json");
+    if (!res.ok) {
+      throw new Error(`transcription (${label}) ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    }
   }
 
   const body = (await res.json()) as Verbose;
   const segments = body.segments ?? [];
+  const whole = (body.text ?? "").trim();
 
-  /* A model that returned text but no segments has silently removed the only
-     ordering information there is. Filing that as one giant turn at t0 would
-     put a whole side of the conversation in a single bubble at the wrong time,
-     which reads like a transcript and is not one. Refuse instead. */
-  if (segments.length === 0 && (body.text ?? "").trim() !== "") {
-    throw new Error(
-      `${MODEL} returned a transcript for the ${label} track with no segment timestamps; ` +
-        "interleaving two tracks is impossible without them. See docs/call-notes.md:179.",
-    );
+  /* Without segments the only honest output is ONE turn per track, anchored at
+     that track's own t0 and running to the end of what it recorded.
+     Deliberately not split into sentences with invented offsets: the words are
+     real and the fine timing is not knowable, so the timing is left coarse
+     rather than fabricated to look like a transcript.
+     What survives is the part this feature exists for — which side said what.
+     That is structural here, because the two speakers were recorded on
+     separate tracks, and it does not depend on the model at all. */
+  if (segments.length === 0) {
+    if (whole === "") return [];
+    return [{ startMs: t0, endMs: t0 + Math.max(1000, blob.size / 3), text: whole, coarse: true }];
   }
 
   const out: Segment[] = [];
@@ -133,7 +158,7 @@ async function transcribe(blob: Blob, t0: number, label: Track): Promise<Segment
     const end = typeof s.end === "number" ? s.end : start;
     // Absolute time of a segment = this track's own t0 + its offset. The two
     // recorders did not start together, so t0 is per track and not per call.
-    out.push({ startMs: t0 + start * 1000, endMs: t0 + end * 1000, text });
+    out.push({ startMs: t0 + start * 1000, endMs: t0 + end * 1000, text, coarse });
   }
   return out;
 }
