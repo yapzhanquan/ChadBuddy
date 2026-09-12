@@ -276,10 +276,18 @@ export default defineSchema({
     claim: v.string(),
     sourceId: v.string(),
     quote: v.string(),
+    /* Mirrors RejectReason in convex/verbatim.ts. Keep the two in step —
+       a literal that exists there and not here fails the write, which is the
+       correct direction for a table whose whole job is to not lose things.
+
+       "not-the-client" is the odd one out and is explained at its definition:
+       the quote was real, but it came from a message the advisor wrote, and a
+       note is a fact about the PERSON. */
     reason: v.union(
       v.literal("no-such-message"),
       v.literal("quote-not-verbatim"),
       v.literal("no-surviving-cites"),
+      v.literal("not-the-client"),
     ),
     ts: v.number(),
     model: v.string(),

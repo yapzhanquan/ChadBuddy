@@ -119,6 +119,19 @@
     diag("no endpoint/token baked in - recording disabled");
     return;
   }
+
+  /* The kill switch, and the reason it is worth its handful of lines: this
+     script installs hooks into somebody else's calling code. If those hooks
+     ever start interfering with the call itself, the advisor needs calling
+     back NOW, not after a debugging session. Setting CALL_RECORD=0 makes this
+     file a no-op — no getUserMedia patch, no RTCPeerConnection proxy, nothing
+     between Telegram and its own audio — while leaving every other setting in
+     place. */
+  if ("__CB_ENABLED__" === "0") {
+    diag("CALL_RECORD=0 - capture disabled, no hooks installed");
+    return;
+  }
+
   diag("armed on " + location.hash);
 
   var ctx = null;
@@ -155,15 +168,23 @@
    * so there is no race between attaching and starting.
    */
   Side.prototype.attach = function (stream) {
-    var c = audioCtx();
-    if (!this.dest) this.dest = c.createMediaStreamDestination();
+    /* EVERYTHING in here is inside the try, including creating the
+       AudioContext. This function runs inside the getUserMedia interceptor,
+       so anything it throws rejects the promise Telegram is waiting on — and
+       a rejected getUserMedia means no microphone, which means the call never
+       establishes and the person on the other end cannot get through.
+       An earlier version left `new AudioContext()` and
+       createMediaStreamDestination() outside the guard. A recorder that can
+       break the call it is recording is worse than no recorder. */
     try {
+      var c = audioCtx();
+      if (!this.dest) this.dest = c.createMediaStreamDestination();
       var src = c.createMediaStreamSource(stream);
       src.connect(this.dest);
       this.srcs.push(src);
       diag(this.name + " attached (" + this.srcs.length + " source(s))");
     } catch (e) {
-      diag(this.name + " attach failed: " + e);
+      diag(this.name + " attach failed (call unaffected): " + e);
     }
   };
 
@@ -383,34 +404,54 @@
     origGUM = md.getUserMedia.bind(md);
     var realGUM = origGUM;
     md.getUserMedia = function (constraints) {
+      /* Rule for this whole function: Telegram must end up with exactly the
+         stream it would have got if this script did not exist. Every line
+         that is ours is guarded, and the real promise is what is returned.
+
+         The constraint rewrite is NOT forced any more. Overriding what a
+         caller asked the microphone for can produce OverconstrainedError —
+         and a getUserMedia that rejects is a call that never starts. Echo is
+         a transcript-quality problem; a failed call is a product that does
+         not work. The echo defence that survives is the similarity filter in
+         convex/calltalk.ts, which cannot break anything. */
       var c = constraints || {};
-      if (c.audio) {
-        /* Forced, not requested. If Telegram asks for echoCancellation:false
-           — which real clients do when they run their own AEC on the encoded
-           path — then on speakers the advisor's mic carries the client's
-           voice, and the client's words end up attributed to the advisor. */
-        var a = typeof c.audio === "object" ? c.audio : {};
-        a.echoCancellation = true;
-        a.noiseSuppression = true;
-        a.autoGainControl = true;
-        c = Object.assign({}, c, { audio: a });
-      }
-      diag("getUserMedia intercepted");
-      return realGUM(c).then(function (stream) {
-        var tracks = stream.getAudioTracks();
-        if (tracks.length) {
-          advisor.attach(stream);
-          if (tracks[0].muted) tracks[0].onunmute = beginIfReady;
-          else beginIfReady();
-          /* The most reliable end-of-call signal there is. Measured: a real
-             call recorded both tracks and then uploaded nothing, because
-             finish() hung off connectionstatechange and Telegram tore the
-             call down without that ever reaching "closed". Stopping the
-             microphone is something it cannot avoid doing. */
-          tracks[0].addEventListener("ended", function () {
-            finish("mic track ended");
+      try {
+        if (c.audio && typeof c.audio === "object" && c.audio.echoCancellation === undefined) {
+          // Only fill in a preference the caller expressed no opinion about.
+          c = Object.assign({}, c, {
+            audio: Object.assign({}, c.audio, { echoCancellation: true }),
           });
         }
+      } catch (e) {
+        c = constraints || {};
+      }
+
+      try {
+        diag("getUserMedia intercepted");
+      } catch (e) {}
+
+      return realGUM(c).then(function (stream) {
+        try {
+          var tracks = stream.getAudioTracks();
+          if (tracks.length) {
+            advisor.attach(stream);
+            if (tracks[0].muted) tracks[0].onunmute = beginIfReady;
+            else beginIfReady();
+            /* The most reliable end-of-call signal there is. Measured: a real
+               call recorded both tracks and then uploaded nothing, because
+               finish() hung off connectionstatechange and Telegram tore the
+               call down without that ever reaching "closed". Stopping the
+               microphone is something it cannot avoid doing. */
+            tracks[0].addEventListener("ended", function () {
+              finish("mic track ended");
+            });
+          }
+        } catch (e) {
+          try {
+            diag("advisor hook failed (call unaffected): " + e);
+          } catch (e2) {}
+        }
+        // Returned no matter what happened above.
         return stream;
       });
     };
@@ -425,7 +466,22 @@
     window.RTCPeerConnection = new Proxy(RealPC, {
       construct: function (Target, args) {
         var pc = new Target(...args);
-        pc.addEventListener("track", function (ev) {
+        /* The peer connection is handed back whatever happens below. If our
+           listeners cannot be attached, the recording is lost and the CALL
+           still works — never the other way round. */
+        try {
+          wire(pc);
+        } catch (e) {
+          try {
+            diag("pc hook failed (call unaffected): " + e);
+          } catch (e2) {}
+        }
+        return pc;
+      },
+    });
+
+    function wire(pc) {
+      pc.addEventListener("track", function (ev) {
           if (!ev.track || ev.track.kind !== "audio") return;
           var stream =
             ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
@@ -461,9 +517,7 @@
           if (st === "connected") beginIfReady();
           if (st === "disconnected" || st === "failed" || st === "closed") finish(st);
         });
-        return pc;
-      },
-    });
+    }
   }
 
   /* Last resort. If the document is going away with a recording still open the

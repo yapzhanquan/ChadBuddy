@@ -176,10 +176,13 @@ export const recordAnalysis = internalMutation({
         claim: v.string(),
         sourceId: v.string(),
         quote: v.string(),
+        /* Mirrors RejectReason in convex/verbatim.ts and the `rejected` table
+           in convex/schema.ts. All three move together. */
         reason: v.union(
           v.literal("no-such-message"),
           v.literal("quote-not-verbatim"),
           v.literal("no-surviving-cites"),
+          v.literal("not-the-client"),
         ),
       }),
     ),

@@ -163,6 +163,17 @@ fn capture_script() -> String {
     let max_minutes = cfg("CALL_MAX_MINUTES", option_env!("CALL_MAX_MINUTES"));
     let bitrate = cfg("CALL_AUDIO_BITRATE", option_env!("CALL_AUDIO_BITRATE"));
 
+    /* CALL_RECORD=0 turns the injected script into a no-op. It exists because
+       this script patches Telegram's own calling code, and if that ever gets
+       in the way of placing a call the advisor needs the phone back
+       immediately — not after someone reads a log. Anything other than "0"
+       leaves capture on, so the switch cannot be tripped by a typo. */
+    let enabled = if cfg("CALL_RECORD", option_env!("CALL_RECORD")) == "0" {
+        "0"
+    } else {
+        "1"
+    };
+
     include_str!("capture.js")
         .replace("__CB_ENDPOINT__", &endpoint)
         .replace("__CB_TOKEN__", &token)
@@ -174,6 +185,7 @@ fn capture_script() -> String {
             "__CB_BITRATE__",
             if bitrate.is_empty() { "24000" } else { &bitrate },
         )
+        .replace("__CB_ENABLED__", enabled)
 }
 
 #[tauri::command]

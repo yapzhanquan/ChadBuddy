@@ -13,7 +13,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { flatten, gate, isVerbatim, type Claim } from "../../convex/verbatim.ts";
+import { flatten, gate, gateNotes, isVerbatim, type Claim } from "../../convex/verbatim.ts";
 
 const A1 = "Sorry been quiet, quarter end has been brutal.";
 const A2 = "Park it for now,\nI'll come back to you.";
@@ -133,5 +133,94 @@ describe("known limitation", () => {
       quote: "Park it for now",
     };
     expect(gate([unsupported], messages).kept).toHaveLength(1);
+  });
+});
+
+/**
+ * The notes gate, and the bug it was written for.
+ *
+ * Live in the database, for client I: the note "Daughter starts secondary
+ * school in January." cited I-019 — a message the ADVISOR wrote, beginning
+ * "Thanks for explaining. With your daughter starting secondary school in
+ * January…". Hansen never said it. The quote was real and exact, so `gate`
+ * passed it, correctly: `gate` proves a quote is real and says nothing about
+ * who said it.
+ *
+ * These cases use that exact pair of messages rather than invented ones,
+ * because the failure was not hypothetical and the regression test should look
+ * like the thing that happened.
+ */
+describe("gateNotes", () => {
+  const I19 =
+    "Thanks for explaining. With your daughter starting secondary school in January, I understand that keeping this money safe until then is the priority.";
+  const I26 = "I'm going back on 19th September. I want to exchange some Japanese yen.";
+
+  /** The whole thread, as ideas see it. */
+  const all = new Map<string, string>([
+    ["I-019", I19],
+    ["I-026", I26],
+  ]);
+  /** The client's half, as notes see it. */
+  const fromClient = new Map<string, string>([["I-026", I26]]);
+
+  const note = (sourceId: string, quote: string): Claim => ({
+    statement: "n",
+    sourceId,
+    quote,
+  });
+
+  test("a note quoting the advisor is rejected, verbatim or not", () => {
+    const { kept, rejected } = gateNotes(
+      [note("I-019", "your daughter starting secondary school in January")],
+      all,
+      fromClient,
+    );
+    expect(kept).toHaveLength(0);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]!.reason).toBe("not-the-client");
+  });
+
+  /* The distinction the reason literal exists to preserve. "no-such-message"
+     would say the model invented a citation; it did not. It quoted a real
+     message belonging to the wrong person, which is a different regression
+     with a different fix, and collapsing the two would hide it. */
+  test("wrong mouth is reported as wrong mouth, not as a missing message", () => {
+    const { rejected } = gateNotes([note("I-019", "nowhere in this message")], all, fromClient);
+    expect(rejected[0]!.reason).toBe("not-the-client");
+  });
+
+  test("a note quoting the client survives", () => {
+    const { kept, rejected } = gateNotes(
+      [note("I-026", "I want to exchange some Japanese yen")],
+      all,
+      fromClient,
+    );
+    expect(kept).toHaveLength(1);
+    expect(rejected).toHaveLength(0);
+  });
+
+  test("an id in no half of the thread is still a missing message", () => {
+    const { rejected } = gateNotes([note("I-404", "anything")], all, fromClient);
+    expect(rejected[0]!.reason).toBe("no-such-message");
+  });
+
+  test("a misquoted client message is still a misquote", () => {
+    const { rejected } = gateNotes([note("I-026", "I want to exchange some Korean won")], all, fromClient);
+    expect(rejected[0]!.reason).toBe("quote-not-verbatim");
+  });
+
+  /* The asymmetry, asserted. Every note either survives or is counted; none is
+     dropped on the floor. `rejected` is the rate the product's honesty is read
+     from, and a failure mode filtered out upstream of it is one that has been
+     hidden rather than fixed. */
+  test("nothing is dropped silently — every note is kept or counted", () => {
+    const notes = [
+      note("I-019", "your daughter starting secondary school in January"),
+      note("I-026", "I want to exchange some Japanese yen"),
+      note("I-404", "anything"),
+      note("I-026", "paraphrased entirely"),
+    ];
+    const { kept, rejected } = gateNotes(notes, all, fromClient);
+    expect(kept.length + rejected.length).toBe(notes.length);
   });
 });
