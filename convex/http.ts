@@ -315,10 +315,31 @@ http.route({
     const expected = process.env["CALL_INGEST_TOKEN"] ?? "";
     if (expected === "" || token !== expected) return callReply("no", 401);
 
-    const peer = (url.searchParams.get("peer") ?? "").trim();
-    if (peer === "") return callReply("need peer", 400);
+    /* The page's best guess, which is often nothing. An incoming call can
+       arrive while the Telegram window sits on the chat list, and the hash
+       then names nobody at all — the case that made every client-initiated
+       call record silence. */
+    let peer = (url.searchParams.get("peer") ?? "").trim();
 
-    const client = await ctx.runQuery(internal.ingest.clientForSource, { sourceId: peer });
+    let client = peer === ""
+      ? null
+      : await ctx.runQuery(internal.ingest.clientForSource, { sourceId: peer });
+
+    if (!client) {
+      /* Ask who is ringing. The bridge writes this row from Telegram's own
+         PhoneCallRequested the moment a call comes in, so for exactly the case
+         the page cannot answer — someone calling US — the server already knows
+         precisely who, and knew before the page did. */
+      const ringing = (await ctx.runQuery(api.calls.ringingNow, {})) as Array<{
+        sourceId: string;
+      }>;
+      const caller = ringing[0]?.sourceId ?? "";
+      if (caller !== "") {
+        peer = caller;
+        client = await ctx.runQuery(internal.ingest.clientForSource, { sourceId: caller });
+      }
+    }
+
     if (!client) {
       // A stranger, or a chat never promoted to a client. Nothing to consent
       // to and nowhere to file a transcript, so the honest answer is no.

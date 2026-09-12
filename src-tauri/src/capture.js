@@ -66,7 +66,13 @@
      knows nothing about, and only arrives when ChadBuddy did the navigating. */
   function peerFromUrl() {
     var h = (location.hash || "").replace(/^#/, "");
-    return /^\d+$/.test(h) ? h : "";
+    /* Tolerant on purpose. The A client writes more than a bare id into the
+       hash as you move around — a message anchor after an underscore, a minus
+       sign for groups — and an exact /^\d+$/ match silently failed on all of
+       them. Take the leading id and ignore the rest. An empty answer is fine:
+       the server falls back to whoever is ringing. */
+    var m = /^-?\d+/.exec(h);
+    return m ? m[0] : "";
   }
 
   function diag(m) {
@@ -200,12 +206,11 @@
   function askConsent() {
     if (allowed !== null) return;
     allowed = "pending";
+    /* An empty peer is not a failure any more. An incoming call can arrive
+       while this window sits on the chat list, and the hash then names nobody
+       — but ChadBuddy's bridge already knows exactly who is ringing, because
+       Telegram told it. The server resolves that; the page does not have to. */
     var peer = peerFromUrl();
-    if (!peer) {
-      allowed = false;
-      diag("no peer in url - not recording");
-      return;
-    }
     fetch(
       ENDPOINT.replace(/\/audio$/, "/consent") +
         "?token=" + encodeURIComponent(TOKEN) +
