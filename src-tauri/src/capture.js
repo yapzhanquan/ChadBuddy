@@ -255,6 +255,12 @@
   /* Kept so finish() can put the originals back. Declared here rather than in
      the patch blocks below so the teardown cannot reference a binding that
      only exists on some code paths. */
+  /* Which call the current state belongs to. Anything asynchronous captures
+     this and refuses to act if it has moved on. */
+  var gen = 0;
+  /** This call is over; nothing may start recording on it any more. */
+  var ended = false;
+
   var origGUM = null;
   var RealPC = window.RTCPeerConnection || null;
 
@@ -273,6 +279,7 @@
    */
   function askConsent() {
     if (allowed !== null) return;
+    var myGen = gen;
     allowed = "pending";
     /* An empty peer is not a failure any more. An incoming call can arrive
        while this window sits on the chat list, and the hash then names nobody
@@ -288,6 +295,7 @@
         return r.ok ? r.json() : { granted: false, reason: "http " + r.status };
       })
       .then(function (a) {
+        if (myGen !== gen) return; // a different call owns the state now
         allowed = a && a.granted === true;
         if (a && a.clientKey) CLIENT_KEY = a.clientKey;
         diag("consent for peer " + peer + ": " + (allowed ? "granted" : "no (" + (a && a.reason ? a.reason : "declined") + ")"));
@@ -296,12 +304,48 @@
         if (allowed) beginIfReady();
       })
       .catch(function (e) {
+        if (myGen !== gen) return;
         allowed = false;
         diag("consent check FAILED, not recording: " + e);
       });
   }
 
+  /**
+   * Put the per-call state back to how it was before the first call.
+   *
+   * Everything here is per-CALL; the hooks and the config are per-DOCUMENT and
+   * deliberately survive. Consent is re-asked rather than remembered, because
+   * it can be revoked between two calls in the same sitting and a stale "yes"
+   * is the one answer this must never cache.
+   */
+  function resetForNextCall() {
+    /* Bumping the generation is what makes this safe against slow answers.
+       A consent check or a recorder callback from the PREVIOUS call can land
+       after this point, and without a generation it would write its answer
+       into the new call's state — which is how a late "granted" ended up
+       starting recorders on a call that had already hung up. */
+    gen++;
+    advisor = new Side("advisor");
+    client = new Side("client");
+    startedTs = 0;
+    sent = false;
+    ended = false;
+    allowed = null;
+    if (capTimer) {
+      clearTimeout(capTimer);
+      capTimer = null;
+    }
+  }
+
   function beginIfReady() {
+    /* A hung-up call cannot start recording, however late the permission to do
+       so arrives. */
+    if (ended) return;
+    /* The previous call finished and this is a new one. Re-arming here rather
+       than only in finish() means the recorder recovers even when the last
+       call ended by a route that never reached finish() at all. */
+    if (sent) resetForNextCall();
+
     /* Silence is not consent, including the network's: an unanswered or failed
        check records nothing. The cost of being wrong this way is a missing
        transcript; the cost of the other way is recording someone who said no. */
@@ -324,11 +368,15 @@
 
   async function finish(why) {
     if (sent) return;
-    /* Nothing ever started, so there is nothing to end — and crucially, not
-       marking this document as spent. A first call that consent declined must
-       not stop a second call on the same page from recording once it is
-       granted. */
-    if (!startedTs) return;
+    ended = true;
+    /* Nothing ever started, so there is nothing to upload — but the state still
+       has to be re-armed, or a call that ended before recording began would
+       leave the next one wired to a spent session. This is the path the
+       "it only works once" bug came back through. */
+    if (!startedTs) {
+      resetForNextCall();
+      return;
+    }
     sent = true;
     if (capTimer) clearTimeout(capTimer);
     diag("finishing (" + why + ")");
@@ -349,12 +397,17 @@
         ctx = null;
       }
     } catch (e) {}
-    /* Stop interposing. A patched getUserMedia left in place across a call
-       that has already been captured is pure risk: it can only tee a stream
-       into objects we have just thrown away. */
-    if (origGUM && navigator.mediaDevices) navigator.mediaDevices.getUserMedia = origGUM;
-    if (RealPC) window.RTCPeerConnection = RealPC;
-    diag("released audio + restored hooks");
+    /* The hooks STAY. An earlier version put the originals back here, on the
+       reasoning that a patched getUserMedia outlived its usefulness once the
+       call was captured. That reasoning forgot the window: tgweb is built once
+       at startup and never destroyed, so restoring the originals uninstalled
+       the recorder from a document that goes on living. The first call of a
+       session recorded and every call after it silently did not.
+       What gets released is the audio — nodes and context — because THAT is
+       what leaves the document looking like a live audio session to Telegram.
+       The hooks cost nothing while idle. */
+    resetForNextCall();
+    diag("released audio, re-armed for the next call");
 
     /* An empty track is a FAILURE, not an empty conversation. Say so loudly:
        a hook that silently records nothing is indistinguishable from a quiet

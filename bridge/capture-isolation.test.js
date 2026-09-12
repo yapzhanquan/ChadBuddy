@@ -34,8 +34,11 @@ function build(enabled) {
     .replace(/__CB_ENABLED__/g, enabled);
 }
 
+function fakeTrack() {
+  return { kind: "audio", muted: false, addEventListener() {}, stop() {} };
+}
 function fakeStream(tag) {
-  const track = { kind: "audio", muted: false, addEventListener() {}, stop() {} };
+  const track = fakeTrack();
   return { tag, getAudioTracks: () => [track], getTracks: () => [track] };
 }
 
@@ -84,12 +87,33 @@ function load(opts = {}) {
       }
       start() {
         this.state = "recording";
+        sandbox.__starts++;
       }
-      stop() {}
+      stop() {
+        this.state = "inactive";
+        if (this.onstop) this.onstop();
+      }
     },
-    fetch: () => Promise.resolve({ ok: true, status: 204, json: () => Promise.resolve({}) }),
+    /* The consent endpoint must answer like the real one, or nothing ever
+       records and every recording assertion below is vacuously true. */
+    fetch: (u) => {
+      const url = String(u);
+      if (url.includes("/call/diag")) sandbox.__diag.push(decodeURIComponent((url.split("&m=")[1] || "")));
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve(
+            String(u).includes("/call/consent")
+              ? { granted: true, clientKey: "I" }
+              : {},
+          ),
+      });
+    },
     addEventListener() {},
   };
+  sandbox.__starts = 0;
+  sandbox.__diag = [];
   sandbox.window = sandbox;
   sandbox.self = sandbox;
   sandbox.location = { origin: "https://web.telegram.org", search: "", hash: "#7834659469" };
@@ -119,9 +143,21 @@ function load(opts = {}) {
     constructor() {
       this.connectionState = "new";
       this.iceConnectionState = "new";
+      this._l = {};
     }
-    addEventListener(type) {
+    addEventListener(type, fn) {
       if (opts.breakAudio && type === "track") throw new Error("listener blew up");
+      (this._l[type] ??= []).push(fn);
+    }
+    /** Drive a call: remote audio arrives, connects, then the far end hangs up. */
+    _call(remoteTrack) {
+      for (const f of this._l.track ?? []) f({ track: remoteTrack, streams: [] });
+      this.connectionState = "connected";
+      for (const f of this._l.connectionstatechange ?? []) f();
+    }
+    _hangup() {
+      this.connectionState = "closed";
+      for (const f of this._l.connectionstatechange ?? []) f();
     }
   };
 
@@ -162,6 +198,48 @@ describe("capture.js never breaks the call", () => {
     await sandbox.navigator.mediaDevices.getUserMedia({ audio: { sampleRate: 48000 } });
     expect(seen.at(-1).audio.echoCancellation).toBe(true);
     expect(seen.at(-1).audio.sampleRate).toBe(48000);
+  });
+
+  test("a SECOND call in the same document still records", async () => {
+    /* The tgweb window is built once and never destroyed, so two calls share
+       one document. finish() used to restore the original getUserMedia and
+       RTCPeerConnection, which uninstalled the recorder — the first call of a
+       session recorded and every one after it silently did not. */
+    const { sandbox } = load();
+    const patchedGUM = sandbox.navigator.mediaDevices.getUserMedia;
+    const patchedPC = sandbox.RTCPeerConnection;
+
+    /* Consent is a round trip, so a real call is connected for a while before
+       recording begins. Waiting for that rather than hanging up immediately is
+       what makes this a test of the second call and not of a race. */
+    const untilRecording = async (from) => {
+      for (let i = 0; i < 50 && sandbox.__starts <= from; i++) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+    };
+
+    // ── call 1 ──
+    await sandbox.navigator.mediaDevices.getUserMedia({ audio: true });
+    const pc1 = new sandbox.RTCPeerConnection();
+    pc1._call(fakeTrack());
+    await untilRecording(0);
+    const afterFirst = sandbox.__starts;
+    if (afterFirst === 0) console.log("DIAG call1: " + sandbox.__diag.join(" | "));
+    expect(afterFirst).toBeGreaterThan(0);
+    pc1._hangup();
+    await new Promise((r) => setTimeout(r, 40));
+
+    // the hooks must still be ours after the first call ends
+    expect(sandbox.navigator.mediaDevices.getUserMedia).toBe(patchedGUM);
+    expect(sandbox.RTCPeerConnection).toBe(patchedPC);
+
+    // ── call 2: must actually START RECORDING again ──
+    await sandbox.navigator.mediaDevices.getUserMedia({ audio: true });
+    const pc2 = new sandbox.RTCPeerConnection();
+    pc2._call(fakeTrack());
+    await untilRecording(afterFirst);
+    if (sandbox.__starts <= afterFirst) console.log("DIAG call2: " + sandbox.__diag.join(" | "));
+    expect(sandbox.__starts).toBeGreaterThan(afterFirst);
   });
 
   test("CALL_RECORD=0 installs no hooks at all", async () => {
