@@ -3546,10 +3546,39 @@ function dialClient(key: ClientKey, record: boolean, dial = true): void {
   if (!meta || meta.sourceId === "" || meta.sourceId.startsWith("seed:")) return;
   const id = meta.sourceId;
   if (record) beginCapture(key);
-  void openTelegram(id, dial, record, key).catch(() => {
+  void openTelegram(id, dial, record, key).catch((err: unknown) => {
+    /* Say what went wrong. This catch used to discard the error and fall
+       straight through to the deep link, which made every possible failure —
+       a stale binary that does not know the `record` argument, a window that
+       was never created, a peer the validator rejected — look identical from
+       the outside: the Call button doing nothing at all.
+
+       The commonest cause by far is a shell built before the arguments
+       changed, because `tauri dev` only rebuilds Rust when it notices the
+       crate change. It costs one line to name that rather than have someone
+       re-debug the frontend. */
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[chadbuddy] open_telegram failed: ${msg}`);
+
     // The window never opened, so nothing is recording — say so before
     // falling back, or the pill claims a capture that does not exist.
     if (record) endCapture();
+
+    showNotif({
+      kind: "message",
+      client: key,
+      title: "Telegram window",
+      body: msg.includes("not in tauri")
+        ? "Only the desktop app can place calls."
+        : `Could not open it — ${msg.slice(0, 60)}`,
+      meta: "opening Telegram directly instead",
+      tag: "CALL",
+      tone: "critical",
+      initials: "!",
+      mode: "record",
+      dwell: 7000,
+    });
+
     openExternal(`tg://user?id=${id}`);
     render();
   });
