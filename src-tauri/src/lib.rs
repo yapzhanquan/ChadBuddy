@@ -124,10 +124,77 @@ fn tg_diag(msg: String) {
     println!("[tgweb][js] {msg}");
 }
 
+/// The call-capture script, with its configuration substituted in.
+///
+/// This is installed as an `initialization_script`, which is the entire reason
+/// it can work: Tauri hands that to WebView2 as
+/// `AddScriptToExecuteOnDocumentCreated`, which runs after the global object
+/// exists but before the document is parsed and before any page script. The
+/// existing `on_page_load(Finished)` handler below fires far too late — by then
+/// Telegram already holds the microphone and a hook installed there tees
+/// nothing.
+///
+/// Configuration is read at runtime first (that is how `bun run dev` supplies
+/// it, since scripts/dev.ts passes the environment straight through) and falls
+/// back to compile time, so a bundled `tauri build` still carries its endpoint.
+///
+/// Both values empty is the normal, safe state: the script checks them and
+/// refuses to record rather than posting audio at nothing.
+fn capture_script() -> String {
+    fn cfg(name: &str, compiled: Option<&str>) -> String {
+        std::env::var(name)
+            .ok()
+            .filter(|v| !v.is_empty())
+            .or_else(|| compiled.map(String::from))
+            .unwrap_or_default()
+    }
+
+    let site = cfg("CONVEX_SITE_URL", option_env!("CONVEX_SITE_URL"));
+    let token = cfg("CALL_INGEST_TOKEN", option_env!("CALL_INGEST_TOKEN"));
+
+    // An empty site must stay empty rather than becoming a bare "/call/audio",
+    // which the script would read as configured and try to post to.
+    let endpoint = if site.is_empty() {
+        String::new()
+    } else {
+        format!("{}/call/audio", site.trim_end_matches('/'))
+    };
+
+    let max_minutes = cfg("CALL_MAX_MINUTES", option_env!("CALL_MAX_MINUTES"));
+    let bitrate = cfg("CALL_AUDIO_BITRATE", option_env!("CALL_AUDIO_BITRATE"));
+
+    include_str!("capture.js")
+        .replace("__CB_ENDPOINT__", &endpoint)
+        .replace("__CB_TOKEN__", &token)
+        .replace(
+            "__CB_MAX_MINUTES__",
+            if max_minutes.is_empty() { "45" } else { &max_minutes },
+        )
+        .replace(
+            "__CB_BITRATE__",
+            if bitrate.is_empty() { "24000" } else { &bitrate },
+        )
+}
+
 #[tauri::command]
-fn open_telegram(app: AppHandle, peer: String, dial: Option<bool>) -> Result<(), String> {
+fn open_telegram(
+    app: AppHandle,
+    peer: String,
+    dial: Option<bool>,
+    record: Option<bool>,
+    key: Option<String>,
+) -> Result<(), String> {
     if peer.is_empty() || !peer.chars().all(|c| c.is_ascii_digit()) {
         return Err(format!("not a telegram peer id: {peer}"));
+    }
+
+    /* The citation key rides the URL so the capture script knows whose call
+       this is without an IPC channel it does not have. Validated to the same
+       standard as the peer: it is interpolated into a URL, so anything that
+       is not a plain key has no business being there. */
+    let client_key = key.unwrap_or_default();
+    if !client_key.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(format!("not a client key: {client_key}"));
     }
 
     println!("[tgweb] open requested for peer {peer}");
@@ -156,16 +223,45 @@ fn open_telegram(app: AppHandle, peer: String, dial: Option<bool>) -> Result<(),
        the call button mid-ring would dial out over the incoming call. The
        accept overlay is Telegram's own UI, already on screen. */
     let with_dial = dial.unwrap_or(true);
-    let url_str = if with_dial {
-        format!("https://web.telegram.org/a/?cbcall=1#{peer}")
+    let recording = record.unwrap_or(false);
+
+    /* Everything the page needs to know rides the URL, because nothing else
+       reaches it: __TAURI_INTERNALS__'s transport does not survive a remote
+       origin, so there is no invoke to call and no argument to pass. The
+       capture script reads these at document-start — before the page-load
+       handler below strips the query — and treats their absence as "do not
+       record", which is why a load with no marker is inert rather than
+       opt-out.
+
+       `cbrec` is set by the dashboard only after it has seen a consent row.
+       That is a convenience, not the control: convex/http.ts re-checks consent
+       server-side and refuses the upload, because a gate inside a page the
+       user controls is a button. */
+    let mut params: Vec<String> = Vec::new();
+    if with_dial {
+        params.push("cbcall=1".to_string());
+    }
+    if recording {
+        params.push("cbrec=1".to_string());
+        if !client_key.is_empty() {
+            params.push(format!("cbkey={client_key}"));
+        }
+    }
+    let query = if params.is_empty() {
+        String::new()
     } else {
-        format!("https://web.telegram.org/a/#{peer}")
+        format!("?{}", params.join("&"))
     };
+    let url_str = format!("https://web.telegram.org/a/{query}#{peer}");
     let url: tauri::Url = url_str.parse().map_err(|e| format!("{e}"))?;
     match w.navigate(url) {
         Ok(()) => println!(
-            "[tgweb] rust-navigate to peer {peer} ({})",
-            if with_dial { "call intent" } else { "answer" }
+            "[tgweb] rust-navigate to peer {peer} ({}, {})",
+            if with_dial { "call intent" } else { "answer" },
+            // Whether this load records is worth one word in the log: "the
+            // recording is missing" and "it was never armed" look identical
+            // from the outside, and only one of them is a bug.
+            if recording { "recording" } else { "not recording" }
         ),
         Err(e) => {
             println!("[tgweb] rust-navigate failed ({e}); falling back to eval");
@@ -274,6 +370,12 @@ pub fn run() {
                 .inner_size(440.0, 720.0)
                 .visible(false)
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+                /* Call capture, armed per-navigation by the ?cbrec marker and
+                   inert on every load without it. This has to be an
+                   initialization script rather than another on_page_load eval:
+                   the hooks must be in place before Telegram's bundle asks for
+                   the microphone, and Finished fires long after that. */
+                .initialization_script(&capture_script())
                 .on_navigation(|url| {
                     println!("[tgweb] navigating: {url}");
                     true

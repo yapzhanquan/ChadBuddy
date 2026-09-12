@@ -11,10 +11,16 @@
  * reader ("Thursday 4pm works" said aloud books the same tentative slot it
  * would typed), the notes pass, the citations.
  *
- * What this deliberately does NOT do: listen to calls. Telegram calls are
- * end-to-end encrypted peer-to-peer audio; no bridge can hear them, and a
- * feature that pretended to would be inventing a conversation. Calls get an
- * honest metadata line in the thread from convex/calls.ts instead.
+ * What this file does NOT do is listen to calls, and the reason is narrower
+ * than it used to be. Telegram call audio is end-to-end encrypted between the
+ * endpoints, so THE BRIDGE genuinely cannot hear it: a second MTProto session
+ * on the same account sees call signalling and nothing else. That limit is
+ * real and permanent, and it is why calls.ts files metadata rather than words.
+ *
+ * The call itself, however, runs in the tgweb window this app builds — where
+ * the audio is decrypted at the endpoint by design, the same way it is for
+ * anyone on the call. convex/calltalk.ts records it there, with consent that
+ * is checked server-side before a byte is stored. See docs/call-notes.md.
  */
 
 import { v } from "convex/values";

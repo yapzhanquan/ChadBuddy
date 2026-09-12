@@ -58,6 +58,12 @@ export type AutoKind =
   | "suggestion"
   | "voice"
   | "call"
+  /* A turn of a recorded call, transcribed. The union entry and its glyph land
+     now so the ledger can render these rows the moment they exist; the merge
+     loop below deliberately does not mint them yet — that belongs to another
+     workstream, and a kind with no producer is safer than a producer with no
+     kind. */
+  | "spoken"
   | "email-capture"
   | "key-fact"
   | "proposal";
@@ -88,6 +94,8 @@ const GLYPH: Record<AutoKind, string> = {
   suggestion: "?",
   voice: "♪",
   call: "☎",
+  /* Open quote: these rows are somebody's actual words, not a log line. */
+  spoken: "❝",
   "email-capture": "@",
   "key-fact": "✎",
   proposal: "◔",

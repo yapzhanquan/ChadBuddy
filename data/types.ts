@@ -35,8 +35,21 @@ export interface SeedMessage {
   /** ISO 8601 with the +08:00 offset these conversations actually happened in. */
   at: string;
   text: string;
-  /** "voice" = transcribed note; "call" = advisor-only log; "email" = inbound mail. */
-  via?: "voice" | "call" | "email";
+  /**
+   * How the message reached us, when it was not typed into the chat.
+   *   "voice"  = a transcribed voice note. The client's own words.
+   *   "call"   = an advisor-only log line (call metadata, voice-note digests)
+   *              minted by convex/ingest.ts. Not client activity.
+   *   "email"  = captured from the mail thread.
+   *   "spoken" = one turn of a recorded, transcribed phone call. Also the real
+   *              words of whoever `from` says spoke them.
+   *
+   * This union mirrors convex/schema.ts and must be widened in lockstep with
+   * it. Widening it is never the whole job: src/signals.ts keeps an explicit
+   * allowlist of the values that count as relationship activity, and a new
+   * literal has to be decided on there too.
+   */
+  via?: "voice" | "call" | "email" | "spoken";
 }
 
 export interface SeedThread {

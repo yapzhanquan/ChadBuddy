@@ -273,8 +273,12 @@ export interface RecMessage {
   id: string;
   who: "advisor" | "client";
   text: string;
-  /** "voice" = transcribed note; "call" = advisor-only log; "email" = inbound mail. */
-  via?: "voice" | "call" | "email";
+  /**
+   * "voice" = transcribed note; "call" = advisor-only log; "email" = inbound
+   * mail; "spoken" = one turn of a recorded, transcribed call. Mirrors the
+   * `via` union on SeedMessage and, through it, convex/schema.ts.
+   */
+  via?: "voice" | "call" | "email" | "spoken";
   time: string;
   /** Divider above the bubble, when the delay is worth naming. */
   gap: string;

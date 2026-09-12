@@ -143,4 +143,147 @@ http.route({
   }),
 });
 
+/**
+ * Two recorded call tracks, arriving from the Telegram web view.
+ *
+ * The call happens in a WebView2 window this app builds itself, so the audio is
+ * already decrypted at the endpoint and both directions are separate MediaStream
+ * objects. They are POSTed here as two files rather than one mixed track, which
+ * is what makes speaker attribution structural instead of a diarization guess.
+ *
+ * Three rules this route exists to enforce, in order:
+ *
+ *   1. **The token, same as /phone/call above.** The URL is public by
+ *      construction, so the shared secret is the entire difference between this
+ *      advisor's laptop and anyone who guesses the address. Empty expected value
+ *      fails closed: an unset `CALL_INGEST_TOKEN` must mean "nobody may upload",
+ *      never "everybody may".
+ *
+ *   2. **Consent is re-checked here, server-side.** The page also checks before
+ *      it records, and that check is worth nothing on its own — it runs in a
+ *      renderer. A refusal is written to `callSessions` rather than dropped,
+ *      because "a call was refused for want of consent" is the single most
+ *      useful row this feature can leave behind.
+ *
+ *   3. **Store, do not transcribe.** Two 20-minute tracks are minutes of STT.
+ *      An httpAction holding that request open would time out and take the only
+ *      copy of the audio with it, since the blobs die with the page. Storing and
+ *      handing off to the scheduler makes the upload survivable in one hop.
+ *
+ * FormData, not a raw Blob: multipart/form-data is a CORS-safelisted content
+ * type, so the browser sends it without a preflight. The token rides in the
+ * query string for the same reason — a custom header would force one.
+ */
+
+/** So the Telegram page can read the response and know the upload landed. */
+const CALL_CORS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "https://web.telegram.org",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Max-Age": "86400",
+};
+
+const callReply = (body: string, status: number) =>
+  new Response(body, { status, headers: { ...CALL_CORS, "content-type": "text/plain" } });
+
+http.route({
+  path: "/call/audio",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const token = new URL(request.url).searchParams.get("token") ?? request.headers.get("x-call-token") ?? "";
+    const expected = process.env["CALL_INGEST_TOKEN"] ?? "";
+    if (expected === "" || token !== expected) return callReply("no", 401);
+
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return callReply("bad multipart", 400);
+    }
+
+    const str = (name: string): string => {
+      const raw = form.get(name);
+      return typeof raw === "string" ? raw.trim() : "";
+    };
+    const num = (name: string, fallback: number): number => {
+      const n = Number(str(name));
+      return Number.isFinite(n) ? n : fallback;
+    };
+
+    const callId = str("callId");
+    const clientKey = str("clientKey");
+    if (callId === "" || clientKey === "") return callReply("need callId and clientKey", 400);
+
+    const startedTs = num("startedTs", Date.now());
+    const durationSec = Math.max(0, Math.round(num("durationSec", 0)));
+    // t0 is each recorder's own first-sample wall clock. The two differ — the
+    // remote recorder starts on track.onunmute, which is later — and that
+    // difference is exactly what the interleave in calltalk.ts corrects for.
+    const advisorT0 = num("advisorT0", startedTs);
+    const clientT0 = num("clientT0", startedTs);
+
+    const consent = await ctx.runQuery(internal.consent.isGranted, { clientKey });
+    if (!consent.granted) {
+      /* Refused before a byte is stored. The row is the point: without it a
+         refusal is indistinguishable from a call that never happened, and the
+         advisor has no way to see that the feature declined on purpose. */
+      await ctx.runMutation(internal.ingest.openCallSession, {
+        callId,
+        clientKey,
+        startedTs,
+        durationSec,
+        state: "refused",
+        reason: "no standing consent for this client",
+      });
+      return callReply("no consent on file for this client", 403);
+    }
+
+    const advisor = form.get("advisor");
+    const client = form.get("client");
+    if (!(advisor instanceof Blob) || !(client instanceof Blob)) {
+      return callReply("need both advisor and client audio parts", 400);
+    }
+
+    const advisorAudio = await ctx.storage.store(advisor);
+    const clientAudio = await ctx.storage.store(client);
+
+    await ctx.runMutation(internal.ingest.openCallSession, {
+      callId,
+      clientKey,
+      startedTs,
+      durationSec,
+      state: "received",
+      ...(consent.bypassed ? { reason: "CALL_CONSENT_REQUIRED=0 — consent check bypassed" } : {}),
+    });
+
+    await ctx.scheduler.runAfter(0, internal.calltalk.process, {
+      callId,
+      clientKey,
+      advisorAudio,
+      clientAudio,
+      advisorT0,
+      clientT0,
+    });
+
+    // 202, not 200: the work has been accepted, not done. The page's job ends
+    // here, and it can navigate away the moment it reads this.
+    return callReply("accepted", 202);
+  }),
+});
+
+/**
+ * The preflight sibling.
+ *
+ * Sending FormData with the token in the query string should never trigger one,
+ * which is the whole reason it is shaped that way — but a browser that decides
+ * otherwise (a header added later, a fetch mode change) would otherwise fail the
+ * upload with no server-side trace at all. This route costs nothing and removes
+ * an entire class of silent loss.
+ */
+http.route({
+  path: "/call/audio",
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: CALL_CORS })),
+});
+
 export default http;

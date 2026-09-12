@@ -93,8 +93,15 @@ export const fromTelegram = mutation({
 
     /* The call also lands in the chat log as an advisor-only line, so the
        thread reads as the relationship actually happened — texts and calls
-       interleaved. Metadata only: call audio is end-to-end encrypted and
-       this system does not pretend otherwise. */
+       interleaved.
+
+       Metadata only, HERE. This row is minted from the service message the
+       bridge sees, and the bridge cannot hear call audio — it is encrypted
+       between the endpoints. What was actually said arrives by a different
+       road when recording is on: convex/calltalk.ts files it as `via:"spoken"`
+       turns from the tgweb window, which is an endpoint and therefore holds
+       the decrypted stream. A call may leave both kinds of row behind, and
+       this one stands alone when it does not. */
     if (client) {
       const logSource = `calllog:${a.ts}`;
       const dupeLog = await ctx.db

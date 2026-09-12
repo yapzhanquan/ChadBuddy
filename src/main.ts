@@ -27,7 +27,8 @@ import { funnelElement } from "./funnel.tsx";
 import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
-import { acceptProposal, askAgent, clientMeta, declineProposal, initLive, liveHoldings, liveNotes, queueSend, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
+import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, liveHoldings, liveNotes, queueSend, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
+import { consentFor, hasConsent } from "./callconsent.ts";
 import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
@@ -181,6 +182,29 @@ interface State {
   /** The edited text, held apart so cancelling restores the agent's original. */
   editText: string;
   /**
+   * Which client's recording prompt is open, or null.
+   *
+   * Held in state rather than dropped into the DOM by hand because every other
+   * panel on this screen survives a re-render by being re-rendered, and a
+   * subscription can fire mid-sentence. A prompt that vanishes because a
+   * message arrived would be a prompt the advisor answers twice.
+   */
+  consentAsk: ClientKey | null;
+  /**
+   * A capture the advisor believes is running right now, or null.
+   *
+   * This exists because Rust cannot tell us. The recorders live inside the
+   * tgweb window's renderer, and the blobs only leave it when the recorder
+   * stops — so re-navigating that window mid-call destroys the document, and
+   * the audio with it, silently. The shell has no way to know a call is in
+   * progress; the dashboard is the only place that knows it asked for one.
+   *
+   * So the Call button is disabled for as long as this is set — for every
+   * client, not just this one, because there is a single tgweb window and
+   * dialling anyone re-navigates it.
+   */
+  capture: { key: ClientKey; since: number } | null;
+  /**
    * Whether the shell reports the window as hidden from screen capture.
    * Set from Rust's answer, never from the request — see setContentProtected.
    */
@@ -240,6 +264,8 @@ const state: State = {
   replyVia: "tg",
   replyDraft: "",
   editText: "",
+  consentAsk: null,
+  capture: null,
   // Off by default: the island should be visible in a screen recording made
   // deliberately, and hidden only when the advisor says so.
   hidden: false,
@@ -3438,19 +3464,188 @@ function keyInfoTile(c: ClientView): string {
 }
 
 /**
+ * The sentence, written down once so it is the same sentence every time.
+ *
+ * Kept short and in the first person because it has to be said out loud, on a
+ * call, by someone who is about to talk about money. An advisor reading a
+ * paragraph off a screen sounds like they are reading a paragraph off a
+ * screen, and the client hears a legal notice rather than a colleague being
+ * straight with them.
+ */
+const CONSENT_LINE =
+  "I take notes with an assistant — it records our calls so I don’t miss anything. Is that OK?";
+
+/** The longest a capture is allowed to be assumed live. See state.capture. */
+const CAPTURE_MAX_MS = 45 * 60_000;
+
+let captureTimer = 0;
+
+/**
+ * Mark a capture as running, and arrange for that belief to expire.
+ *
+ * The expiry is the important half. Nothing tells this page that a call ended
+ * — the recorder is in another window's renderer and posts its audio straight
+ * to Convex — so a flag set here and never cleared would leave the Call button
+ * dead until the app restarts. A wrong "recording" is recoverable; a Call
+ * button that stopped working for no visible reason is the kind of bug an
+ * advisor works around by quitting the product.
+ *
+ * 45 minutes matches the hard cap the capture script itself honours, so the
+ * two beliefs cannot drift apart in the direction that loses audio.
+ */
+function beginCapture(key: ClientKey): void {
+  state.capture = { key, since: Date.now() };
+  window.clearTimeout(captureTimer);
+  captureTimer = window.setTimeout(() => {
+    state.capture = null;
+    render();
+  }, CAPTURE_MAX_MS);
+}
+
+function endCapture(): void {
+  window.clearTimeout(captureTimer);
+  state.capture = null;
+}
+
+/**
+ * Open the Telegram window on a client, with the recorder armed or not.
+ *
+ * One function so the four ways into a call — the button, the two answers to
+ * the prompt, and the ring — cannot disagree about what gets recorded. The OS
+ * deep link stays the fallback for a window that will not open; it carries no
+ * record flag because there is nothing of ours running inside the Telegram
+ * desktop app to carry one.
+ */
+function dialClient(key: ClientKey, record: boolean, dial = true): void {
+  const meta = clientMeta(key);
+  if (!meta || meta.sourceId === "" || meta.sourceId.startsWith("seed:")) return;
+  const id = meta.sourceId;
+  if (record) beginCapture(key);
+  void openTelegram(id, dial, record, key).catch(() => {
+    // The window never opened, so nothing is recording — say so before
+    // falling back, or the pill claims a capture that does not exist.
+    if (record) endCapture();
+    openExternal(`tg://user?id=${id}`);
+    render();
+  });
+}
+
+/**
+ * The client behind a Telegram peer id, or null for a stranger.
+ *
+ * An inbound ring arrives as a source id and a name, because the bridge sees
+ * signalling and nothing else — but consent is filed per client key, so the
+ * answer path has to walk back. Linear over the book on purpose: it runs once
+ * per ring, and a second index would be a second thing to keep in step with
+ * live.ts's meta map for no measurable gain.
+ */
+function keyForSource(src: string): ClientKey | null {
+  if (src === "") return null;
+  for (const c of clients) {
+    if (clientMeta(c.key)?.sourceId === src) return c.key;
+  }
+  return null;
+}
+
+/**
+ * Consent, visible without being asked for.
+ *
+ * A small chip next to the Call button, because the advisor needs to know what
+ * the button is about to do *before* they press it — and because a permission
+ * you cannot see is a permission you cannot withdraw. Revoking is one click
+ * from the same place, on purpose.
+ */
+function consentChip(c: ClientView): string {
+  const row = consentFor(c.key);
+  if (row?.granted === true) {
+    return `<button class="viachip vv" data-act="consent-revoke" data-client="${c.key}" style="margin:0;cursor:pointer"
+      title="Recorded with their consent since ${e(dateShort.format(row.grantedTs))} — click to withdraw it"
+      >● recording ok · revoke</button>`;
+  }
+  return `<span class="viachip vc" style="margin:0" title="Calls to this client are not recorded">○ not recorded</span>`;
+}
+
+/**
  * Call them, without leaving to find them.
  *
  * Honest about what it is: Telegram voice runs on MTProto's own call stack,
- * which a webview cannot host — so this deep-links straight into the Telegram
- * app's call screen for this exact person. One click here, one click there.
- * The button only exists when there is a real Telegram peer behind the card:
- * seeded clients have nobody to ring.
+ * which a webview cannot host — so this opens Telegram Web in ChadBuddy's own
+ * window, on this exact person's chat. The button only exists when there is a
+ * real Telegram peer behind the card: seeded clients have nobody to ring.
+ *
+ * Two things gate it now. Consent decides whether the recorder is armed — no
+ * row means the click opens the prompt first, not the call. And a capture
+ * already running disables it outright: there is one tgweb window, so dialling
+ * anyone re-navigates the document the recorders live in and the audio of the
+ * call in progress is gone with no error anywhere. That is the one failure in
+ * this feature with no recovery, so it is the one the UI refuses to allow.
  */
 function callButton(c: ClientView): string {
   const meta = clientMeta(c.key);
   if (!isTauri || !meta || meta.sourceId === "" || meta.sourceId.startsWith("seed:")) return "";
-  return `<button class="btn callbtn" data-act="call-tg" data-client="${c.key}"
-    title="Opens the call screen in Telegram">☏ Call</button>`;
+
+  const busy = state.capture !== null;
+  const armed = hasConsent(c.key);
+
+  /* While a capture is live the button becomes the place the advisor tells us
+     the call ended — the only signal this page can ever get, since the audio
+     leaves from the other window. */
+  const control = busy
+    ? `<button class="btn" data-act="call-tg" data-client="${c.key}" disabled
+        title="A call is being recorded — opening another chat would destroy the recording">☏ Call</button>
+       <button class="btn sm" data-act="capture-done"
+        title="Re-enables calling. Press this once the recorded call has ended.">Call ended</button>`
+    : `<button class="btn" data-act="${armed ? "call-tg" : "consent-ask"}" data-client="${c.key}"
+        title="${armed ? "Opens the call screen in Telegram and records it" : "Opens the call screen in Telegram — asks about recording first"}"
+        >☏ Call${armed ? " & record" : ""}</button>`;
+
+  /* Whose call is being recorded matters: the button is disabled on every
+     client while any capture runs, so a chip that said "recording" on all of
+     them would be telling four people's pages the same lie. */
+  const mine = state.capture?.key === c.key;
+  // Matched on key, not id: findClient indexes by id and falls back to a
+  // stranger, and naming the wrong person on a recording chip is worse than
+  // naming nobody.
+  const other = clients.find((x) => x.key === state.capture?.key)?.name ?? "another client";
+  const badge = busy
+    ? `<span class="viachip ${mine ? "vv" : "vc"}" style="margin:0"
+        title="Started ${e(stamp.format(state.capture?.since ?? Date.now()))}${mine ? "" : ` with ${e(other)}`}"
+        >● ${mine ? "recording" : "call in progress"}</span>`
+    : consentChip(c);
+
+  return `<span class="callbtn" style="display:flex;align-items:center;gap:7px">
+    ${badge}
+    ${control}
+  </span>`;
+}
+
+/**
+ * The ask, with the words already written.
+ *
+ * Deliberately not a modal. It sits in the flow of the page under the header,
+ * so it can be ignored — and so the advisor can read the sentence off it while
+ * the client is already on the line, which is when this actually gets used.
+ *
+ * "Not now" still dials. That is the whole design of this panel: declining to
+ * be recorded is not declining the call, and a consent prompt that quietly
+ * takes the call hostage teaches advisors to click whichever button makes it
+ * go away. The only thing the two buttons change is whether a recorder starts.
+ */
+function consentPrompt(c: ClientView): string {
+  if (state.consentAsk !== c.key) return "";
+  return `
+    <div class="tile consentask" style="gap:8px;flex:none">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="lbl">Before recording</span>
+        <span class="mt" style="margin-left:auto">Say this to ${e(c.name.split(" ")[0]!)}, then answer below</span>
+      </div>
+      <p class="cite" style="font-family:inherit;font-size:12.5px;line-height:1.55;letter-spacing:0">${e(CONSENT_LINE)}</p>
+      <div style="display:flex;align-items:center;gap:7px">
+        <button class="btn acc" data-act="consent-grant" data-client="${c.key}">They agreed — start recording</button>
+        <button class="btn" data-act="consent-decline" data-client="${c.key}">Not now</button>
+        <span class="mt" style="margin-left:auto;font-size:9.5px">Either way the call goes through — “Not now” just doesn’t record it.</span>
+      </div>
+    </div>`;
 }
 
 /**
@@ -3514,6 +3709,8 @@ function clientDetail(c: ClientView): string {
         ${pulse(c)}
         ${callButton(c)}
       </div>
+
+      ${consentPrompt(c)}
 
       <div class="dcols">
         <!-- who they are -->
@@ -4822,14 +5019,91 @@ island.addEventListener("click", (ev) => {
        OS deep link survives only as the fallback for when the window cannot
        be created. */
     case "call-tg": {
-      const who = hit.dataset.client;
-      const meta2 = who ? clientMeta(who) : null;
-      if (meta2 && meta2.sourceId !== "" && !meta2.sourceId.startsWith("seed:")) {
-        const id = meta2.sourceId;
-        void openTelegram(id).catch(() => openExternal(`tg://user?id=${id}`));
-      }
+      // Only reachable when consent is already on file — without it the button
+      // carries consent-ask instead, and the recorder is never armed by
+      // accident. The `busy` case renders the button disabled, so a capture in
+      // progress cannot be re-navigated over from here either.
+      if (!key || state.capture !== null) return;
+      dialClient(key, hasConsent(key));
+      state.consentAsk = null;
+      render();
       return;
     }
+
+    /* Nobody has asked this client yet. The click opens the sentence rather
+       than the call: the prompt is the thing that makes the recording a
+       decision the other person took part in, and a prompt shown after the
+       recorder starts is a recording taken without asking. */
+    case "consent-ask":
+      if (key) state.consentAsk = key;
+      render();
+      return;
+
+    /* They said yes, out loud, on the line. Written down before the window
+       opens — the httpAction re-reads this table when the audio arrives, so a
+       recording armed ahead of the row is a recording thrown away on landing.
+       If the write fails the call still happens, unrecorded: losing a call
+       because the consent ledger was unreachable would be the wrong trade. */
+    case "consent-grant": {
+      if (!key) return;
+      const btn = hit as HTMLButtonElement;
+      btn.disabled = true;
+      btn.textContent = "Saving…";
+      void grantConsent(key, "spoken-on-call")
+        .then(() => {
+          state.consentAsk = null;
+          dialClient(key, true);
+          render();
+        })
+        .catch((err: unknown) => {
+          console.error("[chadbuddy] consent not recorded", err);
+          btn.disabled = false;
+          btn.textContent = "They agreed — start recording";
+          showNotif({
+            kind: "reminder", client: null, title: "Consent not saved",
+            body: "The call will go through without recording.",
+            meta: "", tag: "CALL", tone: "critical", dwell: 6000,
+          });
+          state.consentAsk = null;
+          dialClient(key, false);
+          render();
+        });
+      return;
+    }
+
+    /* "Not now" still dials. A declined consent is a declined recording, not a
+       declined call — and the moment this button starts blocking calls is the
+       moment advisors learn to press the other one regardless of the answer
+       they actually got. */
+    case "consent-decline":
+      if (!key) return;
+      state.consentAsk = null;
+      dialClient(key, false);
+      render();
+      return;
+
+    /* Withdrawing it. A tombstone server-side rather than a delete, so the
+       record still shows that consent existed and when it stopped. */
+    case "consent-revoke": {
+      if (!key) return;
+      const btn = hit as HTMLButtonElement;
+      btn.disabled = true;
+      void revokeConsent(key)
+        .then(() => render())
+        .catch((err: unknown) => {
+          btn.disabled = false;
+          console.error("[chadbuddy] consent not revoked", err);
+        });
+      return;
+    }
+
+    /* The advisor telling us the recorded call is over. Rust cannot know — the
+       recorders are in the tgweb window's renderer — so this is the only
+       signal that exists, short of the 45-minute expiry that backs it up. */
+    case "capture-done":
+      endCapture();
+      render();
+      return;
 
     case "email-save": {
       const who = hit.dataset.client;
@@ -5345,11 +5619,22 @@ island.addEventListener("click", (ev) => {
     case "ask-preset":
       ask(clientById(state.sel.toLowerCase()), hit.dataset.q ?? "");
       return;
-    /* Answer: open the owned Telegram window on the caller, no dial intent. */
+    /* Answer: open the owned Telegram window on the caller, no dial intent.
+       An inbound call is recorded on exactly the same terms as an outbound
+       one — consent already on file, or nothing. There is no prompt here on
+       purpose: the phone is ringing, the pill is one button, and a consent
+       question the advisor answers on the client's behalf while trying to pick
+       up is not consent. An unknown caller records nothing. */
     case "ring-answer": {
       const src = hit.dataset.source ?? "";
       if (src !== "") {
-        void openTelegram(src, false).catch(() => openExternal(`tg://user?id=${src}`));
+        const who = keyForSource(src);
+        const rec = who !== null && hasConsent(who) && state.capture === null;
+        if (who !== null) {
+          dialClient(who, rec, false);
+        } else {
+          void openTelegram(src, false).catch(() => openExternal(`tg://user?id=${src}`));
+        }
       }
       setState("idle");
       return;

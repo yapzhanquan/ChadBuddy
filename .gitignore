@@ -6,10 +6,15 @@ dist
 out
 *.tgz
 
-# env
+# env. The glob is deliberately wide: a .env.local.bak or .env.local.old left
+# by an editor or a script is a full set of live credentials, and none of the
+# narrower patterns above it would have caught one.
 .env
 .env.local
 .env.*.local
+.env*.bak
+.env*.old
+.env*.backup
 
 # caches
 .cache

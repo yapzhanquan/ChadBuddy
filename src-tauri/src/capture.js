@@ -1,0 +1,280 @@
+/*
+ * Call capture, injected into the Telegram window before Telegram's own code.
+ *
+ * This runs as a Tauri `initialization_script`, which reaches WebView2 as
+ * AddScriptToExecuteOnDocumentCreated: after the global object exists, before
+ * the document is parsed, before any page script. That ordering is the whole
+ * reason this file can work — by the time `on_page_load(Finished)` fires,
+ * Telegram has long since taken the microphone, and a hook installed then
+ * would tee nothing.
+ *
+ * ── what this is, and what it is not ────────────────────────────────────────
+ *
+ * A Telegram call is encrypted in transit and decrypted at the endpoint, which
+ * is this renderer. Recording it here is what any call recorder does; nothing
+ * in this file touches a key or weakens a transport. The constraint that
+ * matters is the other person's consent, and that is enforced server-side in
+ * convex/http.ts before a single byte is stored — never here, because a gate
+ * living in a page the user controls is a button, not a gate.
+ *
+ * Recording is off unless this load was explicitly armed: the window must be
+ * opened with ?cbrec=1, which src-tauri/src/lib.rs only sets after the
+ * dashboard has confirmed a consent row exists.
+ *
+ * ── the three things that are easy to get wrong ─────────────────────────────
+ *
+ * 1. NEVER put a MediaRecorder directly on a WebRTC track. Opus DTX sends
+ *    nothing during silence, so a file recorded straight off the remote track
+ *    is SHORTER than wall-clock by a variable amount. Every timestamp derived
+ *    from it then drifts, the two speakers interleave wrongly, and it happens
+ *    silently. Routing through a MediaStreamAudioDestinationNode materialises
+ *    that silence as real samples, so both files advance at wall-clock rate
+ *    and `t0 + segment.start` stays true.
+ *
+ * 2. A remote track is `muted` when `ontrack` fires. Starting there records
+ *    leading silence of unpredictable length. Wait for unmute.
+ *
+ * 3. Echo. If the advisor is on speakers and Telegram asked for
+ *    echoCancellation:false, the advisor's microphone carries the client's
+ *    voice — and the client's sentences get filed as the advisor's words.
+ *    That is a fabricated attribution that would pass every gate in this
+ *    system, so the constraint is forced below and a similarity filter runs
+ *    server-side as a second line of defence.
+ */
+(function () {
+  "use strict";
+
+  /* Injected into every frame and every navigation on this webview, including
+     Telegram's auth and redirect pages. */
+  if (location.origin !== "https://web.telegram.org") return;
+  if (window.__cbCapture) return;
+  window.__cbCapture = true;
+
+  var ENDPOINT = "__CB_ENDPOINT__";
+  var TOKEN = "__CB_TOKEN__";
+  var MAX_MS = parseInt("__CB_MAX_MINUTES__", 10) * 60000;
+  var BITRATE = parseInt("__CB_BITRATE__", 10);
+
+  /* Read the markers NOW. The page-load handler in lib.rs strips the query
+     with history.replaceState the moment it arms, so anything read later is
+     reading a URL this script was supposed to have consumed already. */
+  var q = new URLSearchParams(location.search);
+  var ARMED = q.get("cbrec") === "1";
+  var CLIENT_KEY = q.get("cbkey") || "";
+
+  function diag(m) {
+    try {
+      fetch("http://localhost:4321/__diag?m=" + encodeURIComponent("[capture] " + m), {
+        mode: "no-cors",
+      });
+    } catch (e) {}
+  }
+
+  if (!ARMED) return;
+  if (!ENDPOINT || !TOKEN) {
+    diag("armed but no endpoint/token baked in - refusing to record");
+    return;
+  }
+  diag("armed for client " + CLIENT_KEY);
+
+  var ctx = null;
+  function audioCtx() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    return ctx;
+  }
+
+  /* One recorded side. `t0` is wall-clock at the moment recording actually
+     began; every transcript segment offset is added to it server-side, so it
+     has to be captured at start() and nowhere else. */
+  function Side(name) {
+    this.name = name;
+    this.chunks = [];
+    this.rec = null;
+    this.t0 = 0;
+    this.dest = null;
+  }
+
+  Side.prototype.attach = function (stream) {
+    if (this.dest) return;
+    var c = audioCtx();
+    this.dest = c.createMediaStreamDestination();
+    c.createMediaStreamSource(stream).connect(this.dest);
+    diag(this.name + " attached");
+  };
+
+  Side.prototype.start = function () {
+    if (this.rec || !this.dest) return;
+    try {
+      this.rec = new MediaRecorder(this.dest.stream, {
+        mimeType: "audio/webm;codecs=opus",
+        audioBitsPerSecond: BITRATE,
+      });
+    } catch (e) {
+      try {
+        this.rec = new MediaRecorder(this.dest.stream);
+      } catch (e2) {
+        diag(this.name + " MediaRecorder failed: " + e2);
+        return;
+      }
+    }
+    var self = this;
+    this.rec.ondataavailable = function (ev) {
+      if (ev.data && ev.data.size > 0) self.chunks.push(ev.data);
+    };
+    this.t0 = Date.now();
+    this.rec.start(1000);
+    diag(this.name + " recording");
+  };
+
+  Side.prototype.stop = function () {
+    var self = this;
+    return new Promise(function (resolve) {
+      if (!self.rec || self.rec.state === "inactive") return resolve(null);
+      self.rec.onstop = function () {
+        resolve(new Blob(self.chunks, { type: "audio/webm" }));
+      };
+      try {
+        self.rec.stop();
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  };
+
+  var advisor = new Side("advisor");
+  var client = new Side("client");
+  var startedTs = 0;
+  var sent = false;
+  var capTimer = null;
+
+  function beginIfReady() {
+    if (!startedTs) startedTs = Date.now();
+    advisor.start();
+    client.start();
+    if (!capTimer) {
+      /* A call left connected must not record forever: the upload has a size
+         ceiling, and a recording nobody ended is not evidence of anything. */
+      capTimer = setTimeout(function () {
+        diag("max duration reached");
+        finish("cap");
+      }, MAX_MS);
+    }
+  }
+
+  async function finish(why) {
+    if (sent) return;
+    sent = true;
+    if (capTimer) clearTimeout(capTimer);
+    diag("finishing (" + why + ")");
+
+    var a = await advisor.stop();
+    var c = await client.stop();
+
+    /* An empty track is a FAILURE, not an empty conversation. Say so loudly:
+       a hook that silently records nothing is indistinguishable from a quiet
+       call, and that confusion is exactly what this reports out of. */
+    var empty = [];
+    if (!a || a.size < 1024) empty.push("advisor");
+    if (!c || c.size < 1024) empty.push("client");
+    if (empty.length === 2) {
+      diag("BOTH tracks empty - nothing uploaded");
+      return;
+    }
+    if (empty.length) diag("EMPTY TRACK: " + empty.join(","));
+
+    var fd = new FormData();
+    fd.append("callId", "call_" + startedTs + "_" + Math.random().toString(36).slice(2, 8));
+    fd.append("clientKey", CLIENT_KEY);
+    fd.append("startedTs", String(startedTs));
+    fd.append("durationSec", String(Math.round((Date.now() - startedTs) / 1000)));
+    fd.append("advisorT0", String(advisor.t0));
+    fd.append("clientT0", String(client.t0));
+    fd.append("emptyTracks", empty.join(","));
+    if (a) fd.append("advisor", a, "advisor.webm");
+    if (c) fd.append("client", c, "client.webm");
+
+    /* FormData on purpose: multipart/form-data is a CORS-safelisted content
+       type, so this is a simple request with no preflight. A raw Blob would
+       carry audio/webm, which is not safelisted, and the fetch would throw.
+
+       Posted the instant the recorders stop. If the SPA navigates — and
+       answering or re-dialling is a real navigation — this document dies and
+       the audio dies with it. sendBeacon is not a fallback: it caps well
+       below one megabyte. */
+    try {
+      var res = await fetch(ENDPOINT + "?token=" + encodeURIComponent(TOKEN), {
+        method: "POST",
+        body: fd,
+      });
+      diag("uploaded: " + res.status);
+    } catch (e) {
+      diag("UPLOAD FAILED: " + e);
+    }
+  }
+
+  /* ── the near side: this advisor's microphone ─────────────────────────── */
+  var md = navigator.mediaDevices;
+  if (md && md.getUserMedia) {
+    var realGUM = md.getUserMedia.bind(md);
+    md.getUserMedia = function (constraints) {
+      var c = constraints || {};
+      if (c.audio) {
+        /* Forced, not requested. If Telegram asks for echoCancellation:false
+           — which real clients do when they run their own AEC on the encoded
+           path — then on speakers the advisor's mic carries the client's
+           voice, and the client's words end up attributed to the advisor. */
+        var a = typeof c.audio === "object" ? c.audio : {};
+        a.echoCancellation = true;
+        a.noiseSuppression = true;
+        a.autoGainControl = true;
+        c = Object.assign({}, c, { audio: a });
+      }
+      return realGUM(c).then(function (stream) {
+        var tracks = stream.getAudioTracks();
+        if (tracks.length) {
+          advisor.attach(stream);
+          if (tracks[0].muted) tracks[0].onunmute = beginIfReady;
+          else beginIfReady();
+        }
+        return stream;
+      });
+    };
+  }
+
+  /* ── the far side: whoever is on the call ─────────────────────────────── */
+  var RealPC = window.RTCPeerConnection;
+  if (RealPC) {
+    /* A Proxy on construct, not a wrapper function. Telegram's bundle does
+       prototype and instanceof checks, and a plain `function(){}` wrapper
+       breaks both — the call then fails in a way that looks nothing like a
+       recording bug, which is the worst kind of failure to debug. */
+    window.RTCPeerConnection = new Proxy(RealPC, {
+      construct: function (Target, args) {
+        var pc = new Target(...args);
+        pc.addEventListener("track", function (ev) {
+          if (!ev.track || ev.track.kind !== "audio") return;
+          var stream =
+            ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+          client.attach(stream);
+          /* Wait for unmute: a remote track is muted at ontrack, and starting
+             here records leading silence of unpredictable length. */
+          if (ev.track.muted) ev.track.onunmute = beginIfReady;
+          else beginIfReady();
+        });
+        pc.addEventListener("connectionstatechange", function () {
+          var st = pc.connectionState;
+          if (st === "connected") beginIfReady();
+          if (st === "disconnected" || st === "failed" || st === "closed") finish(st);
+        });
+        return pc;
+      },
+    });
+  }
+
+  /* Last resort. If the document is going away with a recording still open the
+     upload is already lost — but this line is how that shows up as a known
+     failure rather than a call that mysteriously produced nothing. */
+  window.addEventListener("pagehide", function () {
+    if (!sent && startedTs) diag("pagehide with recording open");
+  });
+})();
