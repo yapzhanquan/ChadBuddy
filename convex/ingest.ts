@@ -488,6 +488,27 @@ export const updateCallSession = internalMutation({
   },
 });
 
+/**
+ * One line from the capture script, kept so a failed recording can be read
+ * back instead of reasoned about. Trims itself so it cannot grow without
+ * bound; this is a debugging aid, not a log service.
+ */
+export const captureLog = internalMutation({
+  args: { line: v.string(), peer: v.optional(v.string()) },
+  handler: async (ctx, { line, peer }) => {
+    await ctx.db.insert("captureLog", {
+      ts: Date.now(),
+      line,
+      ...(peer ? { peer } : {}),
+    });
+    const old = await ctx.db
+      .query("captureLog")
+      .withIndex("by_ts", (q) => q.lt("ts", Date.now() - 24 * 60 * 60_000))
+      .take(50);
+    for (const row of old) await ctx.db.delete(row._id);
+  },
+});
+
 /** An advisor-only line in the thread: call logs, voice-note digests. */
 export const noteInThread = internalMutation({
   args: { clientId: v.id("clients"), sourceId: v.string(), ts: v.number(), text: v.string() },

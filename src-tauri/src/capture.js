@@ -75,11 +75,35 @@
     return m ? m[0] : "";
   }
 
+  /**
+   * Say what just happened, to two places.
+   *
+   * The dev server is convenient and useless after the fact: it only exists
+   * under `bun run dev`, and its output is gone as soon as the terminal
+   * scrolls. Convex keeps the line, which is what lets "the recording did not
+   * happen" be answered by a query instead of by reasoning about the code —
+   * three rounds of this feature were debugged the second way and each shipped
+   * a fix for the wrong cause.
+   *
+   * Never carries transcript text. It records what the script DID, not what
+   * anybody said.
+   */
   function diag(m) {
     try {
       fetch("http://localhost:4321/__diag?m=" + encodeURIComponent("[capture] " + m), {
         mode: "no-cors",
       });
+    } catch (e) {}
+    try {
+      if (ENDPOINT && TOKEN) {
+        fetch(
+          ENDPOINT.replace(/\/audio$/, "/diag") +
+            "?token=" + encodeURIComponent(TOKEN) +
+            "&peer=" + encodeURIComponent(peerFromUrl()) +
+            "&m=" + encodeURIComponent(m),
+          { mode: "no-cors" },
+        );
+      }
     } catch (e) {}
   }
 
@@ -348,6 +372,7 @@
         a.autoGainControl = true;
         c = Object.assign({}, c, { audio: a });
       }
+      diag("getUserMedia intercepted");
       return realGUM(c).then(function (stream) {
         var tracks = stream.getAudioTracks();
         if (tracks.length) {
@@ -381,6 +406,11 @@
         });
         pc.addEventListener("connectionstatechange", function () {
           var st = pc.connectionState;
+          /* The single most useful line in this file. If a call happens and
+             this never appears, the call is not running in this document at
+             all — answered on a phone, or in the Telegram desktop app — and no
+             amount of fixing the recorder will help. */
+          diag("pc state: " + st);
           if (st === "connected") beginIfReady();
           if (st === "disconnected" || st === "failed" || st === "closed") finish(st);
         });

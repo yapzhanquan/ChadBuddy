@@ -367,4 +367,33 @@ http.route({
   handler: httpAction(async () => new Response(null, { status: 204, headers: CALL_CORS })),
 });
 
+/**
+ * The capture script, saying what it just did.
+ *
+ * A GET with the line in the query string, so it works under `no-cors` and
+ * cannot itself become a reason the recording fails. Fire-and-forget: the
+ * script never waits for this and never checks the answer.
+ *
+ * This exists so "the recording did not happen" can be answered by querying
+ * the database instead of asking someone to catch a log line scrolling past.
+ */
+http.route({
+  path: "/call/diag",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const url = new URL(request.url);
+    if ((process.env["CALL_INGEST_TOKEN"] ?? "") !== (url.searchParams.get("token") ?? "")) {
+      return new Response(null, { status: 204, headers: CALL_CORS });
+    }
+    const line = (url.searchParams.get("m") ?? "").slice(0, 300);
+    if (line !== "") {
+      await ctx.runMutation(internal.ingest.captureLog, {
+        line,
+        peer: url.searchParams.get("peer") ?? "",
+      });
+    }
+    return new Response(null, { status: 204, headers: CALL_CORS });
+  }),
+});
+
 export default http;

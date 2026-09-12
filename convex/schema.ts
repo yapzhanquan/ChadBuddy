@@ -590,6 +590,25 @@ export default defineSchema({
     .index("by_client", ["clientKey"])
     .index("by_started", ["startedTs"]),
 
+  /**
+   * What the capture script saw, in order.
+   *
+   * Exists because three rounds of this feature were debugged by reasoning
+   * about code instead of reading evidence, and each round shipped a fix for
+   * the wrong cause. The script's own diagnostics went to the dev server's
+   * stdout, which is unreadable from anywhere except the terminal that happens
+   * to be running it, and gone the moment it scrolls.
+   *
+   * Capped and boring on purpose: a line, a time, and which call it belonged
+   * to. It is a debugging aid, not a record of anything a client said, and it
+   * must never carry transcript text.
+   */
+  captureLog: defineTable({
+    ts: v.number(),
+    line: v.string(),
+    peer: v.optional(v.string()),
+  }).index("by_ts", ["ts"]),
+
   pairing: defineTable({
     platform: v.string(),
     state: v.union(
