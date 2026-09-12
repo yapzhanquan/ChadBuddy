@@ -379,6 +379,14 @@
           advisor.attach(stream);
           if (tracks[0].muted) tracks[0].onunmute = beginIfReady;
           else beginIfReady();
+          /* The most reliable end-of-call signal there is. Measured: a real
+             call recorded both tracks and then uploaded nothing, because
+             finish() hung off connectionstatechange and Telegram tore the
+             call down without that ever reaching "closed". Stopping the
+             microphone is something it cannot avoid doing. */
+          tracks[0].addEventListener("ended", function () {
+            finish("mic track ended");
+          });
         }
         return stream;
       });
@@ -403,6 +411,22 @@
              here records leading silence of unpredictable length. */
           if (ev.track.muted) ev.track.onunmute = beginIfReady;
           else beginIfReady();
+          // The far side going away ends the call as surely as the near side.
+          ev.track.addEventListener("ended", function () {
+            finish("remote track ended");
+          });
+        });
+        /* A third net. ICE reports the connection dropping in cases where the
+           higher-level connectionState does not move, and a call whose audio
+           was recorded but never uploaded is the single worst outcome this
+           script has — the conversation happened, the advisor believes it was
+           captured, and there is nothing to show. */
+        pc.addEventListener("iceconnectionstatechange", function () {
+          var st = pc.iceConnectionState;
+          if (st === "disconnected" || st === "failed" || st === "closed") {
+            diag("ice state: " + st);
+            finish("ice " + st);
+          }
         });
         pc.addEventListener("connectionstatechange", function () {
           var st = pc.connectionState;
@@ -422,7 +446,20 @@
   /* Last resort. If the document is going away with a recording still open the
      upload is already lost — but this line is how that shows up as a known
      failure rather than a call that mysteriously produced nothing. */
+  /* Last resort, and it genuinely is one: the document is being torn down, so
+     an async upload will not finish. Worth attempting anyway — a navigation
+     inside the SPA sometimes fires this while the page survives — and worth
+     logging either way, so a recording lost to a navigation is a line in the
+     log rather than a mystery. */
   window.addEventListener("pagehide", function () {
-    if (!sent && startedTs) diag("pagehide with recording open");
+    if (!sent && startedTs) {
+      diag("pagehide with recording open - attempting upload");
+      finish("pagehide");
+    }
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden" && !sent && startedTs) {
+      diag("hidden with recording open");
+    }
   });
 })();
