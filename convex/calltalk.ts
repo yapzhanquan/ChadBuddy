@@ -369,6 +369,21 @@ export const process = internalAction({
          ended is precisely when "analysed recently" is the wrong answer. */
       await ctx.runAction(api.agent.analyze, { key: client.key, force: true });
 
+      /* Run it again if the first pass wrote nothing.
+         The model is not deterministic about notes — the same thread, the same
+         code, returned three and then none — and the moment that variance is
+         least acceptable is here: the advisor has just hung up and is looking
+         at Key information expecting what was said to appear. A pass that
+         happens to return nothing is not evidence the call contained nothing.
+         One retry, and only when the panel would otherwise be empty, so a
+         client whose notes are already on file costs nothing extra. */
+      const after = await ctx.runQuery(internal.agentData.noteCount, {
+        clientId: client.clientId,
+      });
+      if (after === 0) {
+        await ctx.runAction(api.agent.analyze, { key: client.key, force: true });
+      }
+
       return { ok: true, turns: inserted, note: `filed ${inserted} turns, dropped ${dropped}` };
     } catch (e) {
       return await fail(e instanceof Error ? e.message : String(e));
