@@ -431,6 +431,8 @@ export function initLive(
   onRender: () => void,
   onArrive?: (a: Arrival) => void,
   onRing?: (r: Ring | null) => void,
+  /** A call with this client finished at this instant. Both directions. */
+  onCallEnded?: (key: string, ts: number) => void,
 ): boolean {
   if (!isLive) return false;
 
@@ -588,6 +590,23 @@ function pushStages(): void {
     stageRows = value as Array<{ clientKey: string; stage: string; why: string; cite: string }>;
     pushStages();
     apply();
+  });
+
+  /* A call row landing means the call is OVER — the bridge writes it from the
+     service message Telegram sends when either side hangs up, and unlike the
+     ring it arrives for outgoing calls too. It is the only end-signal the page
+     can see for a call the advisor placed: call-log messages are minted as
+     `sender:"advisor"` and the arrival path above drops those, and a ring row
+     never exists for an outbound dial so `ringingNow` never changes.
+
+     Reported as the newest call timestamp per client; main.ts decides whether
+     that is newer than the capture it is holding. */
+  client.onUpdate(q("calls", "forClients"), {}, (value) => {
+    const rows = value as Array<{ key: string; calls: Array<{ ts: number }> }>;
+    for (const r of rows) {
+      const newest = r.calls[0]?.ts ?? 0;
+      if (newest > 0) onCallEnded?.(r.key, newest);
+    }
   });
 
   client.onUpdate(q("calls", "ringingNow"), {}, (value) => {

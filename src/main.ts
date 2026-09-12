@@ -199,9 +199,13 @@ interface State {
    * the audio with it, silently. The shell has no way to know a call is in
    * progress; the dashboard is the only place that knows it asked for one.
    *
-   * So the Call button is disabled for as long as this is set — for every
-   * client, not just this one, because there is a single tgweb window and
-   * dialling anyone re-navigates it.
+   * It is INFORMATION, not a gate. An earlier version disabled the Call button
+   * while this was set, and every signal that should have cleared it turned
+   * out to be unreachable, so one recorded call killed calling until restart.
+   * Losing a recording is visible and redoable; a dead Call button is neither.
+   * It now clears itself when the call row lands (see onCallEnded in live.ts),
+   * on ringEnd for incoming calls, on the manual button, or on a timer — in
+   * that order of reliability.
    */
   capture: { key: ClientKey; since: number } | null;
   /**
@@ -3608,21 +3612,35 @@ function callButton(c: ClientView): string {
   const busy = state.capture !== null;
   const armed = hasConsent(c.key);
 
-  /* While a capture is live the button becomes the place the advisor tells us
-     the call ended — the only signal this page can ever get, since the audio
-     leaves from the other window. */
-  const control = busy
-    ? `<button class="btn" data-act="call-tg" data-client="${c.key}" disabled
-        title="A call is being recorded — opening another chat would destroy the recording">☏ Call</button>
-       <button class="btn sm" data-act="capture-done"
-        title="Re-enables calling. Press this once the recorded call has ended.">Call ended</button>`
-    : `<button class="btn" data-act="${armed ? "call-tg" : "consent-ask"}" data-client="${c.key}"
-        title="${armed ? "Opens the call screen in Telegram and records it" : "Opens the call screen in Telegram — asks about recording first"}"
-        >☏ Call${armed ? " & record" : ""}</button>`;
+  /* The Call button is NEVER disabled, and that is a deliberate reversal.
+     It used to grey out while a capture was believed live, to stop a second
+     call navigating over the document the recorders live in. The protection
+     was real and the cost was not worth it: every signal that would have
+     cleared the flag turned out to be unreachable — call-log rows are minted
+     as `sender:"advisor"` and live.ts drops those before they reach onArrive,
+     and an outgoing call never creates a ring row, so the ring subscription
+     never changes either. One recorded call therefore killed calling until
+     restart.
 
-  /* Whose call is being recorded matters: the button is disabled on every
-     client while any capture runs, so a chip that said "recording" on all of
-     them would be telling four people's pages the same lie. */
+     A lost recording is an annoyance the advisor can see and redo. A Call
+     button that stopped working for no stated reason is how someone decides
+     the product is broken. So the flag is now information, not a gate: the
+     chip says a recording is running, the button still calls, and starting a
+     second call abandons the first recording loudly rather than being
+     forbidden quietly. */
+  const control =
+    `<button class="btn" data-act="${armed ? "call-tg" : "consent-ask"}" data-client="${c.key}"
+        title="${armed ? "Opens the call screen in Telegram and records it" : "Opens the call screen in Telegram — asks about recording first"}"
+        >☏ Call${armed ? " & record" : ""}</button>` +
+    (busy
+      ? `<button class="btn sm" data-act="capture-done"
+          title="Clears the recording indicator. It also clears itself when the call ends.">Call ended</button>`
+      : "");
+
+  /* Whose call is being recorded matters: one tgweb window means one capture
+     at a time, so a chip reading "recording" on every client's page would be
+     telling most of them a lie. `mine` separates the page that is actually
+     being recorded from the pages that merely know a call is up. */
   const mine = state.capture?.key === c.key;
   // Matched on key, not id: findClient indexes by id and falls back to a
   // stranger, and naming the wrong person on a recording chip is worse than
@@ -5042,9 +5060,14 @@ island.addEventListener("click", (ev) => {
     case "call-tg": {
       // Only reachable when consent is already on file — without it the button
       // carries consent-ask instead, and the recorder is never armed by
-      // accident. The `busy` case renders the button disabled, so a capture in
-      // progress cannot be re-navigated over from here either.
-      if (!key || state.capture !== null) return;
+      // accident.
+      if (!key) return;
+      /* Calling while one capture is believed live is allowed, and says so.
+         Navigating the Telegram window does end whatever was recording, but
+         refusing the call was the worse failure — see callButton. */
+      if (state.capture !== null && state.capture.key !== key) {
+        console.warn("[chadbuddy] starting a new call — any recording still running is abandoned");
+      }
       dialClient(key, hasConsent(key));
       state.consentAsk = null;
       render();
@@ -6036,23 +6059,26 @@ const live = initLive(
        Doing it here as well would put two writers on the same sentence. The
        block it creates arrives back through the calendar subscription. */
 
-    /* A call-log line is the bridge telling us a call finished — and unlike
-       the ring, it arrives for OUTGOING calls too, which is most of them.
-       It is the only end-signal that covers a call the advisor placed. */
-    if (a.via === "call" && a.text.startsWith("Call log —")) {
-      endCaptureIfOver(a.key as ClientKey, Date.now());
-    }
+    /* A call-log line would be a fine end-of-call signal and it is NOT usable
+       here: live.ts drops every message whose sender is the advisor before it
+       reaches this callback, and call logs are minted as advisor rows. The
+       working signal is the onCallEnded callback below, which reads the call
+       row itself. Written down because this looked like the obvious hook and
+       cost a debugging round to rule out. */
   },
   (r) => {
     if (r) showRinging(r);
     else {
       clearRinging();
-      /* ringEnd fires on PhoneCallDiscarded. For an incoming call that is the
-         earliest we hear the call is over, so the Call button comes back
-         without the advisor pressing anything. */
+      /* ringEnd fires on PhoneCallDiscarded — the earliest word that an
+         INCOMING call is over. Outgoing calls never create a ring row, so
+         this never fires for them; onCallEnded below is what covers those. */
       endCaptureIfOver(null, Date.now());
     }
   },
+  /* The call row landed, which means the call is finished. This is the signal
+     that actually works for a call the advisor placed. */
+  (key, ts) => endCaptureIfOver(key as ClientKey, ts),
 );
 
 /* Tasks after live is decided: the seam subscribes to Convex when there is
