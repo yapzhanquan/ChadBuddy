@@ -5457,9 +5457,28 @@ island.addEventListener("click", (ev) => {
       const btn = hit as HTMLButtonElement;
       btn.disabled = true;
       btn.textContent = "Sending…";
+      /* The button holds the outcome instead of snapping back.
+         It used to reset to "Approve & send" the instant the queue accepted
+         the draft, and the only confirmation was a toast. On the open
+         dashboard a toast is easy to miss entirely, so the one control the
+         advisor is looking at appeared untouched — and the natural response to
+         a button that looks like it did nothing is to press it again. Measured:
+         three presses, three outbox rows, three deliveries, and a client who
+         received the same message about the Fed three times.
+         So a success sticks for a few seconds and stays disabled while it
+         does, which both SAYS it worked and makes the repeat press impossible.
+         A failure re-enables immediately — that one does want pressing again. */
       const finish = (title: string, body: string, tone: "butter" | "critical"): void => {
-        btn.disabled = false;
-        btn.textContent = "Approve & send";
+        if (tone === "critical") {
+          btn.disabled = false;
+          btn.textContent = "Approve & send";
+        } else {
+          btn.textContent = "Sent ✓";
+          window.setTimeout(() => {
+            btn.disabled = false;
+            btn.textContent = "Approve & send";
+          }, 4000);
+        }
         showNotif({ kind: "reminder", client: who, title, body: body.slice(0, 60), meta: "stage outreach", tag: tone === "critical" ? "FAILED" : "SENT", tone, dwell: 6000 });
       };
       const attachment = state.roomFile ?? undefined;
