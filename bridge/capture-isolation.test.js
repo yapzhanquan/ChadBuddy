@@ -282,6 +282,30 @@ describe("capture.js never breaks the call", () => {
     expect(Number(f.fields.durationSec)).toBeLessThan(600);
   });
 
+  test("opening the microphone with NO call records nothing", async () => {
+    /* Measured on a real session: Telegram opened the mic, no peer connection
+       ever formed, and the advisor's microphone was recorded for 45 minutes
+       until the duration cap fired. There was no call. Telegram takes the mic
+       to probe devices, to preview, and when a call is attempted and never
+       connects — none of which anybody consented to have recorded. */
+    const { sandbox } = load();
+    await sandbox.navigator.mediaDevices.getUserMedia({ audio: true });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(sandbox.__starts).toBe(0);
+  });
+
+  test("a connected call DOES record", async () => {
+    // The other half of the guard: proving it has not simply been switched off.
+    const { sandbox } = load();
+    await sandbox.navigator.mediaDevices.getUserMedia({ audio: true });
+    const pc = new sandbox.RTCPeerConnection();
+    pc._call(fakeTrack());
+    for (let i = 0; i < 60 && sandbox.__starts === 0; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(sandbox.__starts).toBeGreaterThan(0);
+  });
+
   test("CALL_RECORD=0 installs no hooks at all", async () => {
     const { sandbox, realStream, OriginalPC } = load({ enabled: "0" });
     expect(sandbox.RTCPeerConnection).toBe(OriginalPC);

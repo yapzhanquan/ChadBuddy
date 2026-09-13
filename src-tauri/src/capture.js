@@ -251,6 +251,10 @@
   var startedTs = 0;
   var sent = false;
   var capTimer = null;
+  /* Is there actually a call? Set only when the far side proves it exists — a
+     remote audio track arriving, or a peer connection reaching "connected".
+     The microphone opening does not count; see beginIfReady. */
+  var callLive = false;
 
   /* Kept so finish() can put the originals back. Declared here rather than in
      the patch blocks below so the teardown cannot reference a binding that
@@ -331,6 +335,7 @@
     sent = false;
     ended = false;
     allowed = null;
+    callLive = false;
     if (capTimer) {
       clearTimeout(capTimer);
       capTimer = null;
@@ -345,6 +350,18 @@
        than only in finish() means the recorder recovers even when the last
        call ended by a route that never reached finish() at all. */
     if (sent) resetForNextCall();
+
+    /* A microphone is not a call, and this guard is the difference between a
+       recorder and a bug that listens to the room.
+       Measured: Telegram opened the mic, no peer connection ever formed — no
+       ontrack, no connectionstatechange — and the advisor's microphone was
+       recorded for FORTY-FIVE MINUTES until the duration cap fired. There was
+       no call. Telegram takes the microphone to probe devices, to show a
+       preview, and when a call is attempted and never connects, and none of
+       those are a conversation anybody consented to have recorded.
+       So the far side has to actually be there. `callLive` is set only by a
+       remote audio track arriving or a peer connection reaching "connected". */
+    if (!callLive) return;
 
     /* Silence is not consent, including the network's: an unanswered or failed
        check records nothing. The cost of being wrong this way is a missing
@@ -555,6 +572,7 @@
           if (!ev.track || ev.track.kind !== "audio") return;
           var stream =
             ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+          callLive = true;
           client.attach(stream);
           /* Wait for unmute: a remote track is muted at ontrack, and starting
              here records leading silence of unpredictable length. */
@@ -584,7 +602,10 @@
              all — answered on a phone, or in the Telegram desktop app — and no
              amount of fixing the recorder will help. */
           diag("pc state: " + st);
-          if (st === "connected") beginIfReady();
+          if (st === "connected") {
+            callLive = true;
+            beginIfReady();
+          }
           if (st === "disconnected" || st === "failed" || st === "closed") finish(st);
         });
     }
