@@ -817,6 +817,13 @@ html[data-shell="tauri"] #desk{ display: none; }
 /* Recording. The dot is the only thing on the page that moves, deliberately:
    it is the one fact the advisor needs confirmed at a glance mid-sentence. */
 .mlive{ padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+/* The status strip. One row, because the only thing worth confirming
+   mid-sentence is whether this is on. */
+.mstatus{ display: flex; align-items: center; gap: 9px; padding-bottom: 2px; }
+.mtime{ font-family: var(--mono); font-size: 12px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.mconsent{ padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.msay{ margin: 0; font: italic 400 14px/1.6 var(--serif); color: var(--t2);
+  padding-left: 12px; box-shadow: inset 2px 0 0 var(--primary); }
 .recdot{ width: 9px; height: 9px; border-radius: 50%; background: var(--love); flex: none;
   animation: recpulse 1.6s var(--ease) infinite; }
 @keyframes recpulse{ 0%,100%{ opacity: 1; transform: scale(1);} 50%{ opacity: .35; transform: scale(.82);} }

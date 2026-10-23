@@ -29,7 +29,7 @@ import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotByI
 import type { AgendaSlot } from "./agenda.ts";
 import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, liveHoldings, liveNotes, queueSend, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
 import { consentFor, hasConsent } from "./callconsent.ts";
-import { meetingPage, setMyNotes, setNoteView, setOpenMeeting, meetingRows } from "./meetingpage.ts";
+import { meetingPage, setAskingConsent, setMyNotes, setNoteView, setOpenMeeting, meetingRows } from "./meetingpage.ts";
 import { markSummarySent, meeting, onMeetingChange, setCaptureRoom, startMeeting, stopMeeting } from "./meetingrec.ts";
 import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
@@ -5115,9 +5115,10 @@ island.addEventListener("click", (ev) => {
       const title = hit.dataset.title ?? "Meeting";
       if (!who) return;
       if (!hasConsent(who)) {
-        state.consentAsk = who;
-        state.page = "clients";
-        openClient(who);
+        /* Asked on this page. Diverting to the client page lost the meeting
+           the advisor was in the middle of starting, which is the one thing
+           they were doing. */
+        setAskingConsent(who, title);
         render();
         return;
       }
@@ -5133,22 +5134,51 @@ island.addEventListener("click", (ev) => {
          cannot catch it because the quote would be real. */
       const who = state.sel;
       if (!who) return;
+      const title = `Meeting with ${clients.find((c) => c.key === who)?.name ?? who}`;
       if (!hasConsent(who)) {
-        state.consentAsk = who;
-        state.page = "clients";
-        openClient(who);
+        setAskingConsent(who, title);
         render();
         return;
       }
-      void startMeeting(who, `Meeting with ${clients.find((c) => c.key === who)?.name ?? who}`).then(
-        () => render(),
-      );
+      void startMeeting(who, title).then(() => render());
       return;
     }
 
-    case "meet-stop":
-      void stopMeeting().then(() => render());
+    case "meet-consent-yes": {
+      const who = hit.dataset.client as ClientKey | undefined;
+      const title = hit.dataset.title ?? "Meeting";
+      if (!who) return;
+      void grantConsent(who, "spoken-on-call")
+        .then(() => {
+          setAskingConsent(null);
+          return startMeeting(who, title);
+        })
+        .then(() => render())
+        .catch(() => render());
       return;
+    }
+
+    /* Declining still opens the meeting, unrecorded. The advisor was about to
+       have it either way, and refusing to proceed would be answering a
+       question nobody asked. */
+    case "meet-consent-no": {
+      setAskingConsent(null);
+      render();
+      return;
+    }
+
+    case "meet-consent-cancel":
+      setAskingConsent(null);
+      render();
+      return;
+
+    case "meet-stop": {
+      /* Read from the DOM rather than state: the textarea is the truth while
+         it has focus, and a keystroke may not have reached the store yet. */
+      const box = document.getElementById("mynotes") as HTMLTextAreaElement | null;
+      void stopMeeting(box?.value ?? "").then(() => render());
+      return;
+    }
 
     case "meet-open":
       setOpenMeeting(hit.dataset.meeting ?? null);

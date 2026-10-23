@@ -145,6 +145,33 @@ function brief(key: ClientKey): string {
     </div>`;
 }
 
+/**
+ * The consent question, asked on this page.
+ *
+ * One sentence to say out loud and two answers. "Not now" still starts the
+ * meeting — unrecorded — because the advisor was about to have it either way
+ * and refusing to open the page would be answering a different question.
+ */
+function consentCard(key: string, title: string): string {
+  return `
+    <div class="tile mconsent">
+      <div class="lbl sub">before recording ${e(nameOf(key))}</div>
+      <p class="msay">“I take notes with an assistant — it records our meetings so I don't miss
+         anything. Is that alright?”</p>
+      <div class="mcacts">
+        <button class="btn acc" data-act="meet-consent-yes" data-client="${key}" data-title="${e(title)}">
+          They agreed — start recording
+        </button>
+        <button class="btn sm" data-act="meet-consent-no" data-client="${key}" data-title="${e(title)}">
+          Start without recording
+        </button>
+        <button class="btn sm" data-act="meet-consent-cancel">Cancel</button>
+      </div>
+      <p class="mt dim">Asked once per client and remembered. Recording is refused server-side
+         without it, so this is the gate rather than a formality.</p>
+    </div>`;
+}
+
 /* ── the three states ─────────────────────────────────────────────────── */
 
 /** Nothing recording: what is coming up, and what has already been captured. */
@@ -198,6 +225,7 @@ function idleView(): string {
         ${past}
       </div>
       <div class="mmain sc">
+        ${askingConsent ? consentCard(askingConsent, askingTitle) : `
         <div class="tile mempty">
           <span class="hero-h d">Ready when you are</span>
           <p class="mt">ChadBuddy listens through your computer — no bot joins the call, and nobody
@@ -219,42 +247,79 @@ function idleView(): string {
                  the microphone already hears everyone, and nothing interrupts you.</i>
             </span>
           </label>
-        </div>
+        </div>`}
       </div>
     </div>`;
 }
 
-/** Recording: get out of the way. Notes, a timer, and nothing else moving. */
+/**
+ * Recording.
+ *
+ * The notes box is the page. Everything else is a thin strip that answers one
+ * question — is this on? — because that is the only thing worth confirming
+ * mid-sentence, and anything else moving would pull the eye off the person
+ * being listened to.
+ *
+ * Headings are the point. Type a topic, leave it bare, keep listening: the
+ * write-up fills your headings in from what was actually said rather than
+ * replacing them with its own structure. Write nothing and it builds the
+ * structure itself. Both are handled, so there is no wrong way to use it.
+ */
 function liveView(): string {
   const live = meeting.live!;
   const key = live.clientKey as ClientKey;
   const id = live.meetingId;
-  const tracks = live.tracks.includes("room")
-    ? "mic + meeting audio"
-    : "your microphone only";
+  const both = live.tracks.includes("room");
 
   return `
     <div class="mcols">
       <div class="mleft sc">
         ${brief(key)}
+        ${pastNotes(key)}
       </div>
       <div class="mmain sc">
         <div class="tile mlive">
-          <div class="thead">
+          <div class="mstatus">
             <span class="recdot"></span>
-            <span class="lbl rec">recording · <span data-keep="mclock">${e(elapsedText())}</span></span>
-            <span class="lbl dim" style="margin-left:auto">${e(tracks)}</span>
+            <span class="lbl rec">Recording</span>
+            <span class="mtime" data-keep="mclock">${e(elapsedText())}</span>
+            <span class="lbl dim">${both ? "you + computer audio" : "your microphone"}</span>
+            <button class="btn sm" style="margin-left:auto" data-act="meet-stop">Finish &amp; write up</button>
           </div>
           <div class="mwith">${e(live.title)} · ${e(nameOf(key))}</div>
           <textarea class="mnotes" id="mynotes" data-keep="mynotes"
-                    placeholder="Write notes… fragments are fine. They get tidied up using what was actually said."
+                    placeholder="Type topic headings as you go — Fees, Timeline, Kids' school…
+
+Leave them bare. The write-up fills each one in from what was actually said.
+Write nothing at all and it builds the structure itself."
           >${e(myNotes(id))}</textarea>
-          <div class="mcacts">
-            <button class="btn" data-act="meet-stop">Finish &amp; write up</button>
-            <span class="lbl dim">${meeting.error ? e(meeting.error) : "transcribing when it ends — nothing leaves the machine until then"}</span>
-          </div>
+          ${meeting.error ? `<div class="lbl bad">${e(meeting.error)}</div>` : ""}
         </div>
       </div>
+    </div>`;
+}
+
+/**
+ * What this client has already said, beside the live notes.
+ *
+ * Not decoration: the question an adviser asks mid-meeting is "did they not
+ * tell me something about this already", and the answer is three weeks back in
+ * a thread nobody can scroll to while talking.
+ */
+function pastNotes(key: ClientKey): string {
+  const notes = liveNotes(key) ?? [];
+  const points = keyPointsFor(key);
+  const rows = notes.length
+    ? notes.map(
+        (n) =>
+          `<li>${e(n.text)} <button class="cite" data-act="cite" data-client="${key}" data-id="${e(n.cite)}">${e(n.cite)} →</button></li>`,
+      )
+    : points.map((p) => `<li>${e(p.point)}</li>`);
+  if (rows.length === 0) return "";
+  return `
+    <div class="tile mbrief">
+      <div class="thead"><span class="lbl">already on file</span></div>
+      <ul class="blist">${rows.slice(0, 8).join("")}</ul>
     </div>`;
 }
 
@@ -337,6 +402,16 @@ function renderSummary(text: string, key: ClientKey): string {
 /* ── the page ─────────────────────────────────────────────────────────── */
 
 /** Which finished meeting is open, if any. Set by the page's click handler. */
+/** A client the page is asking about recording, asked HERE rather than by
+ *  throwing the advisor onto another page. Diverting mid-click loses the
+ *  meeting they were starting, which is the one thing they were doing. */
+export let askingConsent: string | null = null;
+export let askingTitle = "Meeting";
+export function setAskingConsent(key: string | null, title = "Meeting"): void {
+  askingConsent = key;
+  askingTitle = title;
+}
+
 export let openMeeting: string | null = null;
 export function setOpenMeeting(id: string | null): void {
   openMeeting = id;

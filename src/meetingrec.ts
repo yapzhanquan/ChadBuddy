@@ -278,7 +278,7 @@ export async function startMeeting(
  * transcript landed in 1970 — outside the window the agent reads, so the turns
  * were filed and nothing ever looked at them.
  */
-export async function stopMeeting(): Promise<void> {
+export async function stopMeeting(notes = ""): Promise<void> {
   const live = meeting.live;
   if (!live) return;
   window.clearTimeout(capTimer);
@@ -307,6 +307,11 @@ export async function stopMeeting(): Promise<void> {
   fd.append("startedTs", String(started));
   fd.append("durationSec", String(Math.round((Date.now() - started) / 1000)));
   fd.append("micT0", String(micT0));
+  /* The adviser's own notes ride along with the audio. They are the skeleton
+     the write-up fills in — without them the model would invent its own
+     structure and quietly discard what the human thought was worth writing
+     down, which is the opposite of the point. */
+  if (notes.trim() !== "") fd.append("notes", notes);
   fd.append("roomT0", String(roomT0));
   if (micBlob && micBlob.size > 1024) fd.append("mic", micBlob, "mic.webm");
   if (roomBlob && roomBlob.size > 1024) fd.append("room", roomBlob, "room.webm");

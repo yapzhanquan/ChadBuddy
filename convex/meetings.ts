@@ -180,6 +180,9 @@ export const process = internalAction({
     roomId: v.optional(v.id("_storage")),
     micT0: v.number(),
     roomT0: v.number(),
+    /** What the adviser typed while it was running. The skeleton the write-up
+     *  fills in — absent when they typed nothing, which is also fine. */
+    notes: v.optional(v.string()),
   },
   handler: async (ctx, a): Promise<{ ok: boolean; note: string }> => {
     const mark = async (
@@ -267,7 +270,21 @@ export const process = internalAction({
               { role: "system", content: SUMMARY_SYSTEM },
               {
                 role: "user",
-                content: `Meeting: ${a.title}\nWith: ${client.name}\n\n${transcript}`,
+                content:
+                  `Meeting: ${a.title}
+With: ${client.name}
+
+` +
+                  (a.notes && a.notes.trim() !== ""
+                    ? `THE ADVISER'S NOTES (your skeleton — keep these headings):
+${a.notes.trim()}
+
+`
+                    : `The adviser typed nothing. Build the structure yourself.
+
+`) +
+                  `TRANSCRIPT:
+${transcript}`,
               },
             ],
           }),

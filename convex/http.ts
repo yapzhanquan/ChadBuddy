@@ -494,6 +494,7 @@ http.route({
       ...(roomId ? { roomId } : {}),
       micT0: num("micT0", startedTs),
       roomT0: num("roomT0", startedTs),
+      ...(str("notes") === "" ? {} : { notes: str("notes") }),
     });
 
     return callReply("accepted", 202);
