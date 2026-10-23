@@ -396,4 +396,114 @@ http.route({
   }),
 });
 
+/**
+ * A recorded meeting, arriving.
+ *
+ * The sibling of /call/audio and the same shape deliberately: token-checked,
+ * consent re-checked SERVER-SIDE, both blobs stored, processing scheduled, and
+ * a 202 returned at once rather than holding the request open while a model
+ * works.
+ *
+ * Consent is re-checked here even though the page checked it before it started
+ * recording, because a gate inside a page the user controls is a button. The
+ * same `callConsent` ledger covers both: the client is consenting to being
+ * recorded, not to a particular microphone.
+ */
+http.route({
+  path: "/meeting/audio",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const token =
+      new URL(request.url).searchParams.get("token") ?? request.headers.get("x-call-token") ?? "";
+    const expected = process.env["CALL_INGEST_TOKEN"] ?? "";
+    if (expected === "" || token !== expected) return callReply("no", 401);
+
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return callReply("bad multipart", 400);
+    }
+
+    const str = (n: string): string => {
+      const raw = form.get(n);
+      return typeof raw === "string" ? raw.trim() : "";
+    };
+    const num = (n: string, fallback: number): number => {
+      const v = Number(str(n));
+      return Number.isFinite(v) ? v : fallback;
+    };
+
+    const meetingId = str("meetingId");
+    const clientKey = str("clientKey");
+    if (meetingId === "" || clientKey === "") {
+      return callReply("need meetingId and clientKey", 400);
+    }
+
+    const startedTs = num("startedTs", Date.now());
+    const title = str("title") || "Meeting";
+
+    const consent = await ctx.runQuery(internal.consent.isGranted, { clientKey });
+    if (consent.granted !== true) {
+      /* Refused before a byte is stored, and recorded as refused — without the
+         row, a refusal looks identical to a meeting that never happened. */
+      await ctx.runMutation(internal.meetingData.open, {
+        meetingId,
+        clientKey,
+        title,
+        startedTs,
+        durationSec: Math.max(0, Math.round(num("durationSec", 0))),
+        state: "refused",
+        reason: "no consent on file for this client",
+      });
+      return callReply("no consent", 403);
+    }
+
+    const mic = form.get("mic");
+    const room = form.get("room");
+    const tracks: string[] = [];
+    let micId = undefined as undefined | Awaited<ReturnType<typeof ctx.storage.store>>;
+    let roomId = undefined as undefined | Awaited<ReturnType<typeof ctx.storage.store>>;
+    if (mic instanceof Blob && mic.size > 1024) {
+      micId = await ctx.storage.store(mic);
+      tracks.push("mic");
+    }
+    if (room instanceof Blob && room.size > 1024) {
+      roomId = await ctx.storage.store(room);
+      tracks.push("room");
+    }
+    if (tracks.length === 0) return callReply("no audio", 400);
+
+    await ctx.runMutation(internal.meetingData.open, {
+      meetingId,
+      clientKey,
+      title,
+      startedTs,
+      durationSec: Math.max(0, Math.round(num("durationSec", 0))),
+      tracks,
+      state: "uploaded",
+    });
+
+    await ctx.scheduler.runAfter(0, internal.meetings.process, {
+      meetingId,
+      clientKey,
+      title,
+      startedTs,
+      durationSec: Math.max(0, Math.round(num("durationSec", 0))),
+      ...(micId ? { micId } : {}),
+      ...(roomId ? { roomId } : {}),
+      micT0: num("micT0", startedTs),
+      roomT0: num("roomT0", startedTs),
+    });
+
+    return callReply("accepted", 202);
+  }),
+});
+
+http.route({
+  path: "/meeting/audio",
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: CALL_CORS })),
+});
+
 export default http;

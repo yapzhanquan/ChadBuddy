@@ -92,7 +92,24 @@ export function browserConvexUrl(): string {
 
 /** What both bundlers pass as `define`. One place, so they cannot drift. */
 export function convexDefine(): Record<string, string> {
-  return { __CONVEX_URL__: JSON.stringify(browserConvexUrl()) };
+  /* The meeting recorder posts audio straight to a Convex httpAction, which
+     lives on the SITE origin (.convex.site, or :3211 self-hosted) rather than
+     the API origin the reactive client uses. Both are baked in because the
+     page needs both and has no way to derive one from the other.
+
+     The ingest token is baked in too, and that is a deliberate, bounded
+     choice: this bundle is served by server.ts on localhost to ChadBuddy's own
+     window, the same trust boundary the Convex loopback binding already
+     assumes, and src-tauri bakes the identical token into the capture script
+     for the same reason. It is a shared secret against a public URL, not a
+     user credential. */
+  const site = process.env["CONVEX_SITE_URL"] ?? "";
+  const token = process.env["CALL_INGEST_TOKEN"] ?? "";
+  return {
+    __CONVEX_URL__: JSON.stringify(browserConvexUrl()),
+    __CONVEX_SITE_URL__: JSON.stringify(site.replace(/\/+$/, "")),
+    __CALL_INGEST_TOKEN__: JSON.stringify(token),
+  };
 }
 
 /**

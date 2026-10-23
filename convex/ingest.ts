@@ -345,6 +345,10 @@ export const ingestCallTurns = internalMutation({
 
     let inserted = 0;
     let seq = client.seq;
+    /* The ids minted here, in the order the turns were filed. A summary that
+       cites its transcript needs them, and only this mutation knows them —
+       externalId is minted inside the transaction and never anywhere else. */
+    const externalIds: string[] = [];
 
     for (const t of turns) {
       if (t.text.trim() === "") continue;
@@ -353,24 +357,29 @@ export const ingestCallTurns = internalMutation({
         .query("messages")
         .withIndex("by_client_source", (q) => q.eq("clientId", clientId).eq("sourceId", t.sourceId))
         .unique();
-      if (dupe) continue;
+      if (dupe) {
+        externalIds.push(dupe.externalId);
+        continue;
+      }
 
+      const externalId = `${client.key}-${String(seq).padStart(3, "0")}`;
       await ctx.db.insert("messages", {
         clientId,
-        externalId: `${client.key}-${String(seq).padStart(3, "0")}`,
+        externalId,
         sourceId: t.sourceId,
         sender: t.sender,
         ts: t.ts,
         text: t.text,
         via: "spoken",
       });
+      externalIds.push(externalId);
       seq++;
       inserted++;
       // No scheduling.consider, for the reason written out on ingestCallTurn.
     }
 
     if (seq !== client.seq) await ctx.db.patch(clientId, { seq });
-    return { inserted, skipped: turns.length - inserted, nextSeq: seq };
+    return { inserted, skipped: turns.length - inserted, nextSeq: seq, externalIds };
   },
 });
 

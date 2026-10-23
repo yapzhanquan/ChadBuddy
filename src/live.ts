@@ -167,6 +167,18 @@ export async function revokeConsent(key: ClientKey): Promise<void> {
   await convex.mutation(mut("consent", "revoke"), { clientKey: key });
 }
 
+/**
+ * Write down that a meeting summary was approved and sent.
+ *
+ * The outbox does the sending; this only records that a human said yes. Kept
+ * separate for that reason — a row saying "sent" that nobody approved would
+ * be the one claim this table must never make.
+ */
+export async function markMeetingSummarySent(meetingId: string): Promise<void> {
+  if (!convex) throw new Error("Not connected to the backend.");
+  await convex.mutation(mut("meetingData", "markSummarySent"), { meetingId });
+}
+
 export interface Attachment {
   fileId: string;
   fileName: string;

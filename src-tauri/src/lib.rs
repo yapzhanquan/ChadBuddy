@@ -124,6 +124,79 @@ fn tg_diag(msg: String) {
     println!("[tgweb][js] {msg}");
 }
 
+/// Is this an origin we are willing to hand a microphone to?
+///
+/// Two, and only two. `web.telegram.org` is the call window. The localhost and
+/// `tauri.localhost` origins are ChadBuddy's own page — `http://localhost:4321`
+/// under `bun run dev`, and the `tauri://`/`https://tauri.localhost` scheme a
+/// bundled build serves `frontendDist` from. Everything else falls through to
+/// WebView2's default deny.
+#[cfg(windows)]
+fn trusted_media_origin(origin: &str) -> bool {
+    origin.starts_with("https://web.telegram.org")
+        || origin.starts_with("http://localhost:4321")
+        || origin.starts_with("http://tauri.localhost")
+        || origin.starts_with("https://tauri.localhost")
+        || origin.starts_with("tauri://localhost")
+}
+
+/// Answer WebView2's microphone prompt for one window.
+///
+/// WebView2 raises `PermissionRequested` for `getUserMedia` and treats an
+/// UNANSWERED request as a denial — no prompt, no error, no audio. That is not
+/// a theory: it is why the Telegram window needed this in the first place, and
+/// it is why ChadBuddy's own page could not record a meeting until now. The
+/// hook was installed on the call window alone, so the main window asked for a
+/// microphone and silently got nothing back.
+///
+/// Installed per window because the handler attaches to a CoreWebView2
+/// instance, not to the app.
+#[cfg(windows)]
+fn hook_media_permission(window: &tauri::WebviewWindow, label: &'static str) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+        COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+    };
+    use webview2_com::PermissionRequestedEventHandler;
+
+    let hooked = window.with_webview(move |platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else {
+            eprintln!("[{label}] no CoreWebView2 to hook");
+            return;
+        };
+        let mut token = Default::default();
+        let handler = PermissionRequestedEventHandler::create(Box::new(move |_sender, args| {
+            if let Some(args) = args {
+                let mut kind = Default::default();
+                let _ = args.PermissionKind(&mut kind);
+                let mut uri = windows::core::PWSTR::null();
+                let _ = args.Uri(&mut uri);
+                let origin = if uri.is_null() {
+                    String::new()
+                } else {
+                    uri.to_string().unwrap_or_default()
+                };
+                let media = kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE
+                    || kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA;
+                if media && trusted_media_origin(&origin) {
+                    let _ = args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW);
+                    println!("[{label}] media permission granted to {origin}");
+                } else {
+                    println!("[{label}] permission left to default: kind={} origin={origin}", kind.0);
+                }
+            }
+            Ok(())
+        }));
+        match core.add_PermissionRequested(&handler, &mut token) {
+            Ok(()) => println!("[{label}] permission hook installed"),
+            Err(e) => eprintln!("[{label}] permission hook failed: {e}"),
+        }
+    });
+    if let Err(e) = hooked {
+        eprintln!("[{label}] with_webview failed: {e}");
+    }
+}
+
 /// The call-capture script, with its configuration substituted in.
 ///
 /// This is installed as an `initialization_script`, which is the entire reason
@@ -474,63 +547,18 @@ pub fn run() {
                             }
                         });
 
-                        /* Microphone, answered. WebView2 raises
-                           PermissionRequested for getUserMedia and treats an
-                           unanswered request as a denial — no prompt, no
-                           error, a call with no audio in either direction.
-                           So the request is answered in COM: mic and camera
-                           allowed, for the one Telegram origin, everything
-                           else left to the default deny. */
+                        /* The microphone, answered for both windows.
+                           See hook_media_permission: an unanswered WebView2
+                           permission request is a silent denial, and the main
+                           window — ChadBuddy's own page, where meetings are
+                           recorded — had no hook at all until now. */
                         #[cfg(windows)]
                         {
-                            use webview2_com::PermissionRequestedEventHandler;
-                            use webview2_com::Microsoft::Web::WebView2::Win32::{
-                                COREWEBVIEW2_PERMISSION_KIND_CAMERA,
-                                COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
-                                COREWEBVIEW2_PERMISSION_STATE_ALLOW,
-                            };
-
-                            let hooked = tg.with_webview(|platform| unsafe {
-                                let Ok(core) = platform.controller().CoreWebView2() else {
-                                    eprintln!("[tgweb] no CoreWebView2 to hook");
-                                    return;
-                                };
-                                let mut token = Default::default();
-                                let handler = PermissionRequestedEventHandler::create(
-                                    Box::new(|_sender, args| {
-                                        if let Some(args) = args {
-                                            let mut kind = Default::default();
-                                            let _ = args.PermissionKind(&mut kind);
-                                            let mut uri = windows::core::PWSTR::null();
-                                            let _ = args.Uri(&mut uri);
-                                            let origin = if uri.is_null() {
-                                                String::new()
-                                            } else {
-                                                uri.to_string().unwrap_or_default()
-                                            };
-                                            let media = kind
-                                                == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE
-                                                || kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA;
-                                            if media && origin.starts_with("https://web.telegram.org")
-                                            {
-                                                let _ = args.SetState(
-                                                    COREWEBVIEW2_PERMISSION_STATE_ALLOW,
-                                                );
-                                                println!("[tgweb] media permission granted to {origin}");
-                                            } else {
-                                                println!("[tgweb] permission left to default: kind={} origin={origin}", kind.0);
-                                            }
-                                        }
-                                        Ok(())
-                                    }),
-                                );
-                                match core.add_PermissionRequested(&handler, &mut token) {
-                                    Ok(()) => println!("[tgweb] permission hook installed"),
-                                    Err(e) => eprintln!("[tgweb] permission hook failed: {e}"),
-                                }
-                            });
-                            if let Err(e) = hooked {
-                                eprintln!("[tgweb] with_webview failed: {e}");
+                            hook_media_permission(&tg, "tgweb");
+                            if let Some(main) = app.get_webview_window("main") {
+                                hook_media_permission(&main, "main");
+                            } else {
+                                eprintln!("[main] window missing, no media hook");
                             }
                         }
                     }

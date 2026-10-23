@@ -617,6 +617,56 @@ export default defineSchema({
     peer: v.optional(v.string()),
   }).index("by_ts", ["ts"]),
 
+  /**
+   * One recorded meeting — the envelope, never the audio.
+   *
+   * Distinct from `callSessions` because the two are not the same event. A
+   * call is a Telegram call captured inside the tgweb window; a meeting is
+   * whatever happens in front of the advisor's laptop — a room, a Zoom, a
+   * Teams bridge — captured by ChadBuddy's own page. They share the
+   * transcription and filing pipeline and nothing else.
+   *
+   * `clientKey` is required by the time anything is filed, because a fact has
+   * to land on somebody. The calendar supplies it when the event names a
+   * client and the advisor picks it when it does not; it is never inferred
+   * from the transcript. Filing one client's words under another is the single
+   * unrecoverable error this system can make, and the verbatim gate cannot
+   * catch it — the quote would be perfectly real.
+   */
+  meetings: defineTable({
+    meetingId: v.string(),
+    clientKey: v.string(),
+    /** The calendar row this came from, when it came from one. */
+    eventId: v.optional(v.id("events")),
+    title: v.string(),
+    startedTs: v.number(),
+    endedTs: v.optional(v.number()),
+    durationSec: v.number(),
+    /** Which sources carried audio. Named so a half recording reads as one. */
+    tracks: v.optional(v.array(v.string())),
+    emptyTracks: v.optional(v.array(v.string())),
+    /** Turns filed into the thread. */
+    turns: v.optional(v.number()),
+    /** The Granola-shaped summary, once written. Prose and bullets, and every
+     *  claim inside it cites a turn that survived the gate. */
+    summary: v.optional(v.string()),
+    /** Set when the advisor has approved and sent it. Nothing auto-sends. */
+    sentTs: v.optional(v.number()),
+    state: v.union(
+      v.literal("recording"),
+      v.literal("uploaded"),
+      v.literal("transcribing"),
+      v.literal("filed"),
+      v.literal("refused"),
+      v.literal("failed"),
+    ),
+    reason: v.optional(v.string()),
+    updatedTs: v.number(),
+  })
+    .index("by_meeting", ["meetingId"])
+    .index("by_client", ["clientKey"])
+    .index("by_started", ["startedTs"]),
+
   pairing: defineTable({
     platform: v.string(),
     state: v.union(
