@@ -274,7 +274,6 @@ function liveView(): string {
   return `
     <div class="mcols">
       <div class="mleft sc">
-        ${brief(key)}
         ${pastNotes(key)}
       </div>
       <div class="mmain sc">
@@ -300,11 +299,17 @@ Write nothing at all and it builds the structure itself."
 }
 
 /**
- * What this client has already said, beside the live notes.
+ * The only thing on screen beside the notes while a meeting runs.
  *
- * Not decoration: the question an adviser asks mid-meeting is "did they not
- * tell me something about this already", and the answer is three weeks back in
- * a thread nobody can scroll to while talking.
+ * Deliberately not the client page. That page is built for preparing and
+ * reviewing and carries first-message dates, channels, phone numbers and a
+ * whole thread — none of which anybody reads while a person is talking to
+ * them, and all of which competes with the one box that matters.
+ *
+ * So: what this client has told you, gated and cited, and nothing else. The
+ * question actually asked mid-meeting is "did they not already tell me this",
+ * and the answer is otherwise three weeks back in a thread nobody can scroll
+ * to while holding a conversation.
  */
 function pastNotes(key: ClientKey): string {
   const notes = liveNotes(key) ?? [];
@@ -315,11 +320,17 @@ function pastNotes(key: ClientKey): string {
           `<li>${e(n.text)} <button class="cite" data-act="cite" data-client="${key}" data-id="${e(n.cite)}">${e(n.cite)} →</button></li>`,
       )
     : points.map((p) => `<li>${e(p.point)}</li>`);
-  if (rows.length === 0) return "";
+
   return `
     <div class="tile mbrief">
-      <div class="thead"><span class="lbl">already on file</span></div>
-      <ul class="blist">${rows.slice(0, 8).join("")}</ul>
+      <div class="thead">
+        <span class="lbl">what ${e(nameOf(key).split(" ")[0] ?? "they")} has told you</span>
+      </div>
+      ${
+        rows.length
+          ? `<ul class="blist">${rows.slice(0, 10).join("")}</ul>`
+          : `<p class="mt dim">Nothing on file yet. Whatever is said here becomes the first of it.</p>`
+      }
     </div>`;
 }
 
