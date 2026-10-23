@@ -713,7 +713,13 @@ function header(): string {
 function footer(): string {
   return `
     <div class="foot">
-      <span>${totals.clients} clients · ${totals.messages} messages · ledger verbatim-checked, ${totals.discarded} discarded</span>
+      <span>${totals.clients} clients · ${totals.messages} messages · ledger verbatim-checked, ${totals.discarded} discarded${
+        /* Chats that are tracked but have nothing read yet. They cannot be
+           scored — there is nothing to score — so they are absent from the book
+           above, and this says so rather than letting the count quietly differ
+           from the number of chats picked. */
+        totals.unmeasured > 0 ? ` · ${totals.unmeasured} tracked, nothing read yet` : ""
+      }</span>
       <span class="prov"><i aria-hidden="true"></i>scores provisional — stage 2 engine pending</span>
     </div>`;
 }
