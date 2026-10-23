@@ -30,7 +30,7 @@ import type { AgendaSlot } from "./agenda.ts";
 import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, liveHoldings, liveNotes, queueSend, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
 import { consentFor, hasConsent } from "./callconsent.ts";
 import { meetingPage, setMyNotes, setNoteView, setOpenMeeting, meetingRows } from "./meetingpage.ts";
-import { markSummarySent, meeting, onMeetingChange, startMeeting, stopMeeting } from "./meetingrec.ts";
+import { markSummarySent, meeting, onMeetingChange, setCaptureRoom, startMeeting, stopMeeting } from "./meetingrec.ts";
 import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
@@ -5921,6 +5921,9 @@ island.addEventListener("input", (ev) => {
   if (act === "search") {
     state.q = el.value;
     refocus = ".qbox";
+    render();
+  } else if (el.dataset.act === "meet-room") {
+    setCaptureRoom((el as HTMLInputElement).checked);
     render();
   } else if (el.id === "mynotes") {
     /* No render, for the reason reply-input gives below: nothing on screen

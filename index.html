@@ -802,6 +802,17 @@ html[data-shell="tauri"] #desk{ display: none; }
 .mptitle{ font-size: 12px; font-weight: 600; color: var(--t2); }
 
 .mempty{ padding: 20px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+/* The computer-audio opt-in. Deliberately quiet and deliberately explained:
+   it is off for the common case and the one time it is wanted, the advisor
+   needs to know a browser dialog is about to interrupt them. */
+.mroom{ display: flex; gap: 9px; align-items: flex-start; padding: 10px 12px; margin-top: 2px;
+  border-radius: var(--r-md); background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  cursor: pointer; }
+.mroom input{ margin-top: 2px; accent-color: var(--primary); flex: none; }
+.mroom span{ display: flex; flex-direction: column; gap: 3px; }
+.mroom b{ font-size: 11.5px; font-weight: 600; color: var(--t2); }
+.mroom i{ font-style: normal; font-size: 10.5px; line-height: 1.55; color: var(--t5); }
+.mroom i b{ font-size: 10.5px; color: var(--t4); }
 
 /* Recording. The dot is the only thing on the page that moves, deliberately:
    it is the one fact the advisor needs confirmed at a glance mid-sentence. */

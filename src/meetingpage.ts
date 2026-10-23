@@ -32,7 +32,7 @@ import { clients } from "./derive.ts";
 import { liveNotes } from "./live.ts";
 import { keyPointsFor } from "./emotions.ts";
 import { hasConsent } from "./callconsent.ts";
-import { elapsedText, meeting } from "./meetingrec.ts";
+import { captureRoom, elapsedText, meeting } from "./meetingrec.ts";
 
 export interface MeetingRow {
   meetingId: string;
@@ -203,11 +203,22 @@ function idleView(): string {
           <p class="mt">ChadBuddy listens through your computer — no bot joins the call, and nobody
              on the other end sees a third participant. It records your microphone and, if you share
              it, the meeting's audio, so both sides can be told apart.</p>
-          <p class="mt dim">Nothing records without a consent row for that client, and the audio is
-             deleted the moment it has been transcribed.</p>
+          <p class="mt dim">By default it records your microphone only, which in a room picks up
+             everyone and starts with a single click. Nothing records without a consent row for that
+             client, and the audio is deleted the moment it has been transcribed.</p>
           <div class="mcacts">
             <button class="btn acc" data-act="meet-adhoc">● Start recording</button>
           </div>
+          <label class="mroom">
+            <input type="checkbox" data-act="meet-room" ${captureRoom ? "checked" : ""}>
+            <span>
+              <b>Also capture computer audio</b>
+              <i>For Zoom, Teams or Meet, where the other side comes through the speakers.
+                 Windows will ask which window to share and you must switch on
+                 <b>Share with system audio</b>. Leave this off for a meeting in a room —
+                 the microphone already hears everyone, and nothing interrupts you.</i>
+            </span>
+          </label>
         </div>
       </div>
     </div>`;

@@ -167,10 +167,30 @@ let capTimer = 0;
  * an in-person meeting has no second stream anyway, and refusing to start
  * would be the wrong answer to "I just wanted my own notes".
  */
+/**
+ * Should a meeting also capture what the speakers are playing?
+ *
+ * Off by default, and that default is the whole point. A native app taps
+ * system audio through the OS and never asks; a web page has only
+ * getDisplayMedia, which ALWAYS raises a "choose what to share" dialog. In an
+ * in-person meeting there is no screen to share and nothing to pick, so that
+ * dialog is pure friction in front of the commonest case.
+ *
+ * So the microphone alone is the default — in a room it hears everybody — and
+ * computer audio is a deliberate choice made once, for the case that actually
+ * needs it: a video call, where the other side arrives through the speakers
+ * and the microphone cannot reach them.
+ */
+export let captureRoom = false;
+export function setCaptureRoom(on: boolean): void {
+  captureRoom = on;
+  changed();
+}
+
 export async function startMeeting(
   clientKey: string,
   title: string,
-  wantRoom = true,
+  wantRoom = captureRoom,
 ): Promise<boolean> {
   if (meeting.live) return false;
   meeting.error = null;
@@ -209,6 +229,11 @@ export async function startMeeting(
   }
 
   if (wantRoom) {
+    /* Only reached when the advisor asked for it. getDisplayMedia is the only
+       way a page can hear the speakers, and it cannot be made silent — the
+       picker is the browser's, not ours. Native system-audio capture would
+       remove it entirely and belongs in the Rust shell; see the note in
+       docs/call-notes.md. */
     try {
       const shared = await navigator.mediaDevices.getDisplayMedia({
         video: true,
@@ -225,7 +250,7 @@ export async function startMeeting(
         tracks.push("room");
       }
     } catch {
-      meeting.error = "Screen audio declined — recording your side only.";
+      meeting.error = "Computer audio declined — recording your side only.";
     }
   }
 
