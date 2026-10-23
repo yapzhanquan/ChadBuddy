@@ -778,6 +778,73 @@ html[data-shell="tauri"] #desk{ display: none; }
 
 /* Today's three columns: the agenda, the opened thing, and the autopilot
    ledger — what ChadBuddy handled on its own, receipts attached. */
+/* ── the meeting workspace ───────────────────────────────────────────
+   Two columns, not three. During a meeting the only thing that should hold
+   attention is the notes box, and a third column of live-updating anything
+   would pull the eye off it. The brief sits left because it is read before
+   the meeting starts and then ignored. */
+.mcols{ display: grid; grid-template-columns: 320px minmax(0,1fr); gap: 12px; flex: 1; min-height: 0; }
+@media (max-width: 1100px){ .mcols{ grid-template-columns: minmax(0,1fr); } .mleft{ display: none; } }
+.mleft, .mmain{ display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; min-width: 0; }
+.mleft .lbl.sub, .mmain .lbl.sub{ margin: 6px 2px 0; opacity: .65; }
+
+.mcard{ padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.mcrow{ display: flex; align-items: baseline; gap: 8px; }
+.mclock{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
+.mctitle{ font-size: 12.5px; font-weight: 600; color: var(--t2); overflow-wrap: anywhere; }
+.mcacts{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.mpast{ padding: 9px 12px; display: flex; flex-direction: column; gap: 3px; text-align: left; width: 100%;
+  transition: background .16s var(--ease); }
+.mpast:hover{ background: color-mix(in oklab, var(--foreground) 5%, transparent); }
+.mpast.bad{ box-shadow: inset 2px 0 0 var(--love); }
+.mpwhen{ font-family: var(--mono); font-size: 9.5px; color: var(--t5); }
+.mptitle{ font-size: 12px; font-weight: 600; color: var(--t2); }
+
+.mempty{ padding: 20px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+
+/* Recording. The dot is the only thing on the page that moves, deliberately:
+   it is the one fact the advisor needs confirmed at a glance mid-sentence. */
+.mlive{ padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.recdot{ width: 9px; height: 9px; border-radius: 50%; background: var(--love); flex: none;
+  animation: recpulse 1.6s var(--ease) infinite; }
+@keyframes recpulse{ 0%,100%{ opacity: 1; transform: scale(1);} 50%{ opacity: .35; transform: scale(.82);} }
+.lbl.rec{ color: var(--love); letter-spacing: .06em; }
+.mwith{ font-size: 13px; font-weight: 600; color: var(--t2); }
+.mnotes{ flex: 1; min-height: 220px; resize: none; width: 100%; padding: 12px;
+  border-radius: var(--r-md); background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border); color: var(--t2);
+  font: 13px/1.65 var(--sans); }
+.mnotes::placeholder{ color: var(--t5); }
+.mnotes:focus{ outline: none; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 45%, transparent); }
+
+/* The write-up. Reads as a document rather than a dashboard — the one surface
+   here meant to be read straight through. */
+.mdone{ padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.mnoteout{ display: flex; flex-direction: column; gap: 2px; }
+.mnoteout .lbl.sub{ margin-top: 12px; color: var(--primary); letter-spacing: .08em; }
+.mnoteout .mt{ margin: 0; }
+.mraw{ margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere;
+  border-radius: var(--r-md); background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  color: var(--t3); font: 12.5px/1.7 var(--mono); }
+.mtoggle{ display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent); }
+.mtoggle .tg{ padding: 3px 10px; border-radius: calc(var(--r-sm) - 2px); font-size: 10.5px;
+  color: var(--t4); transition: background .16s var(--ease), color .16s var(--ease); }
+.mtoggle .tg.on{ background: var(--card); color: var(--t2); box-shadow: var(--edge); }
+
+/* The brief. Dense on purpose: scanned in the ten seconds before a meeting
+   starts, never read properly. */
+.mbrief{ padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.bfacts{ display: flex; flex-direction: column; gap: 4px; }
+.brow{ display: flex; gap: 8px; align-items: baseline; }
+.bk{ font-size: 10.5px; color: var(--t5); min-width: 86px; }
+.bv{ font-size: 11.5px; color: var(--t3); overflow-wrap: anywhere; }
+.blist{ margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; }
+.blist li{ font-size: 11.5px; line-height: 1.5; color: var(--t3); overflow-wrap: anywhere; }
+.blist li.dim{ color: var(--t5); }
+.lbl.bad{ color: var(--love); }
+
 .daycols3{ display: grid; grid-template-columns: 300px minmax(0,1fr) 340px; gap: 12px; flex: 1; min-height: 0; }
 /* Narrow window: the ledger drops below the agenda rather than squeezing
    the middle column into an unreadable strip. */

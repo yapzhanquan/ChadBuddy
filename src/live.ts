@@ -33,6 +33,7 @@ import { setIdeas } from "./copy.ts";
 import { setEmotions } from "./emotions.ts";
 import type { Digest, EmotionSpan, KeyPoint } from "./emotions.ts";
 import { setProposals } from "./proposals.ts";
+import { setMeetings } from "./meetingpage.ts";
 import type { Proposal } from "./proposals.ts";
 import { setCallConsents } from "./callconsent.ts";
 import type { Consent } from "./callconsent.ts";
@@ -613,6 +614,13 @@ function pushStages(): void {
 
      Reported as the newest call timestamp per client; main.ts decides whether
      that is newer than the capture it is holding. */
+  /* Recorded meetings, for the meeting workspace. Same shape as every other
+     subscription here: a query, a setter, apply(). */
+  client.onUpdate(q("meetingData", "recent"), { limit: 20 }, (value) => {
+    setMeetings(value as Parameters<typeof setMeetings>[0]);
+    apply();
+  });
+
   client.onUpdate(q("calls", "forClients"), {}, (value) => {
     const rows = value as Array<{ key: string; calls: Array<{ ts: number }> }>;
     for (const r of rows) {

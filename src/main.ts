@@ -12,8 +12,8 @@
 
 import { NOW } from "../data/clock.ts";
 import type { ClientKey } from "../data/types.ts";
-import { apDone, approvals, ideas, pendingApprovals, queues, toggleApproval } from "./copy.ts";
-import type { Idea, QueueKind, QueueRow } from "./copy.ts";
+import { apDone, approvals, ideas, pendingApprovals, toggleApproval } from "./copy.ts";
+import type { Idea, QueueKind } from "./copy.ts";
 import type { ClientView, RecMessage, Tone } from "./derive.ts";
 import {
   ADVISOR, INK, MARK, clientById, clients, dateShort, findClient, humanGap, replyClock,
@@ -29,12 +29,14 @@ import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotByI
 import type { AgendaSlot } from "./agenda.ts";
 import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, liveHoldings, liveNotes, queueSend, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
 import { consentFor, hasConsent } from "./callconsent.ts";
+import { meetingPage, setMyNotes, setNoteView, setOpenMeeting, meetingRows } from "./meetingpage.ts";
+import { markSummarySent, meeting, onMeetingChange, startMeeting, stopMeeting } from "./meetingrec.ts";
 import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
 import { initSuggest, resolveSuggestion, runSuggest, suggestions } from "./suggest.ts";
 import { initTrail } from "./trail.ts";
-import { openProposals, proposalReply, proposalWhen } from "./proposals.ts";
+import { openProposals, proposalReply } from "./proposals.ts";
 import { autopilotRows } from "./autopilot.ts";
 import type { AutoRow } from "./autopilot.ts";
 import { digestFor, emotionTone, keyPointsFor, latestEmotion } from "./emotions.ts";
@@ -635,7 +637,7 @@ function navItems(): Array<{ page: Page; label: string; count: number }> {
     { page: "calendar", label: "calendar", count: owed.overdue + tasksOn(startOfDay(nowMs())).filter((t) => !t.done).length },
     { page: "desk", label: "desk", count: deskView().needAction },
     { page: "clients", label: "clients", count: totals.clients },
-    { page: "calls", label: "calls", count: owed.toReturn + openProposals().length },
+    { page: "calls", label: "meetings", count: owed.toReturn + openProposals().length },
   ];
 }
 
@@ -3949,91 +3951,15 @@ function openLedgerTile(c: ClientView): string {
 
 /* ── page: queues ────────────────────────────────────────────────── */
 
-function queueRow(r: QueueRow): string {
-  const cites = r.who ? citeChips(r.cites, r.who) : "";
-  return `
-    <div class="lrow" style="${r.dim ? "opacity:.72" : ""}">
-      <span class="sq" style="background:${tint(markOf(r.tone), 16)};color:${inkOf(r.tone)}">${e(r.initials)}</span>
-      <span class="who">
-        <span class="n">${e(r.name)}</span>
-        <span class="w">${e(r.when)}</span>
-      </span>
-      <span class="kindcol">
-        <span class="kind" style="color:${inkOf(r.kindTone)};background:${r.kindDashed ? "transparent" : `${tint(markOf(r.kindTone), 16)}`};border:1px ${r.kindDashed ? "dashed" : "solid"} ${r.kindDashed ? `${tint(markOf(r.kindTone), 50)}` : "transparent"}">${e(r.kind)}</span>
-      </span>
-      <span class="bodycol">
-        <span class="tx" style="color:${r.dim ? "var(--t2)" : "var(--t1)"}">${e(r.text)}</span>
-        <span class="cites">${cites}<span class="why">${e(r.why)}</span></span>
-      </span>
-      <span class="actcol">
-        <span class="st" style="color:${inkOf(r.stateTone)}">${e(r.state)}</span>
-        ${r.btn ? `<span class="acts"><button class="btn${r.primary ? " acc" : ""}">${e(r.btn)}</button>${r.btn2 ? `<button class="btn ghost">${e(r.btn2)}</button>` : ""}</span>` : ""}
-      </span>
-    </div>`;
-}
 
-/**
- * A client offered a time; these cards are the advisor answering.
- *
- * Rendered in the same .lrow language as the queue under them, on the calls
- * page because that is where "who needs a decision from me about talking to
- * them" already lives. Nothing here has touched the calendar: the whole
- * point of the proposal path is that accepting IS the first write. The card
- * shows the sentence verbatim with its cite, the exact reply that will go
- * out, and the clash if the slot is already taken — the three things a yes
- * needs to be an informed one.
- */
-function proposalCards(): string {
-  const open = openProposals();
-  if (open.length === 0) return "";
 
-  return open
-    .map((p) => {
-      const initials = p.name.split(" ").map((w) => w[0] ?? "").slice(0, 2).join("").toUpperCase();
-      return `
-    <div class="lrow">
-      <span class="sq" style="background:${tint("var(--gold)", 16)};color:var(--gold)">${e(initials)}</span>
-      <span class="who">
-        <span class="n">${e(p.name)}</span>
-        <span class="w">${e(proposalWhen(p))}</span>
-      </span>
-      <span class="kindcol">
-        <span class="kind" style="color:var(--gold);background:transparent;border:1px dashed ${tint("var(--gold)", 50)}">asked in chat</span>
-      </span>
-      <span class="bodycol">
-        <span class="tx" style="color:var(--t1)">“${e(p.text)}”</span>
-        <span class="cites">${citeChips([p.cite], p.key as ClientKey)}<span class="why">${
-          p.conflict
-            ? `clashes with “${e(p.conflict)}”`
-            : `reply on accept: “${e(proposalReply(p))}”`
-        }</span></span>
-      </span>
-      <span class="actcol">
-        <span class="st" style="color:${p.conflict ? "var(--i-warn)" : "var(--t3)"}">${p.conflict ? "slot taken" : "awaiting you"}</span>
-        <span class="acts">
-          <button class="btn acc" data-act="proposal-book" data-pid="${e(p.id)}">Book &amp; reply</button>
-          <button class="btn ghost" data-act="proposal-decline" data-pid="${e(p.id)}">Decline</button>
-        </span>
-      </span>
-    </div>`;
-    })
-    .join("");
-}
-
-function queuePage(kind: QueueKind): string {
-  const q = queues[kind];
-  return `
-    <div class="page">
-      <div class="qhead">
-        <span class="hero-h d">${e(q.title)}</span>
-        <span class="mt">${e(q.meta)}</span>
-      </div>
-      <div class="qlist sc">
-        ${kind === "calls" ? proposalCards() : ""}
-        ${q.rows.map(queueRow).join("")}
-        <p class="qfoot">${e(q.foot)}</p>
-      </div>
-    </div>`;
+/* The calls tab is the meeting workspace. QueueKind has exactly one member,
+   so the generic queue renderer that used to live here had one caller and one
+   case; it is gone rather than kept as a shape nothing else fills. The
+   proposal cards it used to show moved onto the day page, where a time a
+   client offered is already being answered. */
+function queuePage(_kind: QueueKind): string {
+  return meetingPage();
 }
 
 /* ── render ──────────────────────────────────────────────────────── */
@@ -5178,6 +5104,110 @@ island.addEventListener("click", (ev) => {
       render();
       return;
 
+    /* ── the meeting workspace ─────────────────────────────────────────
+       Recording is started from a calendar row or ad hoc, and in both cases
+       consent is checked before the microphone is asked for. The page refuses
+       rather than asking and then discarding, because a client who has not
+       agreed should not have their voice captured and then deleted on
+       principle — they should not have it captured. */
+    case "meet-start": {
+      const who = hit.dataset.client as ClientKey | undefined;
+      const title = hit.dataset.title ?? "Meeting";
+      if (!who) return;
+      if (!hasConsent(who)) {
+        state.consentAsk = who;
+        state.page = "clients";
+        openClient(who);
+        render();
+        return;
+      }
+      void startMeeting(who, title).then(() => render());
+      return;
+    }
+
+    case "meet-adhoc": {
+      /* No calendar row, so somebody has to say who this is with. The
+         currently selected client is the obvious candidate and is still
+         confirmed rather than assumed — filing one client's words under
+         another is the one unrecoverable error here, and the verbatim gate
+         cannot catch it because the quote would be real. */
+      const who = state.sel;
+      if (!who) return;
+      if (!hasConsent(who)) {
+        state.consentAsk = who;
+        state.page = "clients";
+        openClient(who);
+        render();
+        return;
+      }
+      void startMeeting(who, `Meeting with ${clients.find((c) => c.key === who)?.name ?? who}`).then(
+        () => render(),
+      );
+      return;
+    }
+
+    case "meet-stop":
+      void stopMeeting().then(() => render());
+      return;
+
+    case "meet-open":
+      setOpenMeeting(hit.dataset.meeting ?? null);
+      render();
+      return;
+
+    case "meet-close":
+      setOpenMeeting(null);
+      render();
+      return;
+
+    case "meet-view":
+      setNoteView(hit.dataset.meeting ?? "", hit.dataset.view === "mine" ? "mine" : "enhanced");
+      render();
+      return;
+
+    /* Approve and send. The summary goes through the same outbox every other
+       message uses, and the button holds its result for a few seconds — the
+       news desk taught that lesson: a send button that snaps back looks like
+       it did nothing, and the natural response is to press it again. */
+    case "meet-send": {
+      const id = hit.dataset.meeting ?? "";
+      const m = meetingRows.find((x) => x.meetingId === id);
+      if (!m || !m.summary || m.sentTs) return;
+      const btn = hit as HTMLButtonElement;
+      btn.disabled = true;
+      btn.textContent = "Sending…";
+      void queueSend(m.clientKey as ClientKey, m.summary)
+        .then(async () => {
+          await markSummarySent(id);
+          btn.textContent = "Sent ✓";
+          showNotif({
+            kind: "reminder",
+            client: m.clientKey as ClientKey,
+            title: "Summary queued",
+            body: "the bridge delivers it in about a second",
+            meta: "meeting write-up",
+            tag: "SENT",
+            tone: "butter",
+            dwell: 6000,
+          });
+        })
+        .catch((err: unknown) => {
+          btn.disabled = false;
+          btn.textContent = "Approve & send to client";
+          showNotif({
+            kind: "reminder",
+            client: m.clientKey as ClientKey,
+            title: "Not sent",
+            body: err instanceof Error ? err.message : String(err),
+            meta: "meeting write-up",
+            tag: "FAILED",
+            tone: "critical",
+            dwell: 7000,
+          });
+        });
+      return;
+    }
+
     case "email-save": {
       const who = hit.dataset.client;
       const box = document.getElementById("emailbox") as HTMLInputElement | null;
@@ -5892,6 +5922,12 @@ island.addEventListener("input", (ev) => {
     state.q = el.value;
     refocus = ".qbox";
     render();
+  } else if (el.id === "mynotes") {
+    /* No render, for the reason reply-input gives below: nothing on screen
+       depends on the draft, and re-rendering per keystroke fights the caret.
+       The notes are kept per meeting so switching to Enhanced and back does
+       not lose what was typed. */
+    if (meeting.live) setMyNotes(meeting.live.meetingId, el.value);
   } else if (act === "reply-input") {
     /* No render: nothing on screen depends on the draft, and re-rendering
        per keystroke would fight the caret. State is only the lifeboat for
@@ -6078,6 +6114,15 @@ function clearRinging(): void {
   if (ringingSrc !== null && state.st === "call") setState("idle");
   ringingSrc = null;
 }
+
+/* The recorder redraws the page when it starts, stops or fails, and ticks the
+   clock once a second while it is running. A separate interval rather than the
+   day ticker because that one runs on wall-clock minute boundaries, and a
+   recording timer that only moved at :00 would look broken. */
+onMeetingChange(() => render());
+window.setInterval(() => {
+  if (meeting.live) render();
+}, 1000);
 
 const live = initLive(
   () => {
