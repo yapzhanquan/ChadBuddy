@@ -158,6 +158,17 @@ export class WaStore {
     return row?.value ?? null;
   }
 
+  /**
+   * The first message that arrived live or by history sync — anything with a
+   * real wamid rather than an export's hash. An imported export stops here.
+   */
+  earliestLive(chat: string): number | null {
+    const row = this.#db
+      .prepare("SELECT MIN(ts) AS ts FROM messages WHERE chat = $chat AND wamid NOT LIKE 'export:%'")
+      .get({ chat }) as { ts: number | null } | null;
+    return row?.ts ?? null;
+  }
+
   /** Oldest first, at or after `sinceTs`. */
   history(chat: string, sinceTs: number): BridgeMessage[] {
     const rows = this.#db

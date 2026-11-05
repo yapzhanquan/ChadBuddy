@@ -36,7 +36,7 @@ Answers recorded the same day:
 | 3 · Live receive, test number | **built and proven locally, 2026-11-05**, including through a public tunnel. **Waiting on you:** pointing the Meta app's callback at the tunnel (it stops the clinic project receiving), then a message from your phone. See the Phase 3 log. |
 | 4 · Send through the outbox | **built and proven locally, 2026-11-05**, including the hand-off buttons in the real page. **Waiting on you:** one real send to your allow-listed number, and a click test of "Open in WhatsApp". See the Phase 4 log. |
 | 5 · Connect WhatsApp (Coexistence) | not started. Waits on Tech Provider status or a Solution Partner (BSP). |
-| 6 · Chat-export import | not started |
+| 6 · Chat-export import | **done 2026-11-05**, proven end to end locally. Ready for your first real export. See the Phase 6 log. |
 
 Baseline on `chadbuddy2.0` @ `42dd717`, before any change: `bun run check`,
 `bun run check:backend`, `bun test bridge/` (31 pass), `bun run verify:seed` and
@@ -339,6 +339,47 @@ emails by client key. In the UI proof, the WhatsApp test client (E) was given
 `yaphongsan+vince@…` as its email. On your real database, your first real
 clients would inherit Vince's and Wen Shung's demo holdings and email
 addresses, and email replies would go to those addresses.
+
+### Phase 6 log (2026-11-05)
+
+Built early, as planned, because Phase 5 is blocked on Tech Provider status
+or a BSP.
+
+- `bridge/whatsapp/export.ts` (pure): parses Android
+  (`12/03/2026, 14:05 - Name: text`, with 12-hour and two-digit-year
+  variants) and iOS (`[03/12/26, 9:15:02 AM] Name: text`) exports, with
+  invisible direction marks, narrow no-break spaces and CRLF. Day-first vs
+  month-first is read from the file (any first field over 12, any second over
+  12), with `--order` for ambiguous files. Times are the phone's local clock
+  plus `--tz`, default +08:00. Multi-line messages are joined. Dropped and
+  counted: system notices (no `Name: `), `<Media omitted>`, `image omitted`,
+  `<attached: …>`, deletions, voice and video calls, `null`. The
+  `<This message was edited>` suffix is stripped (WhatsApp's words, not the
+  sender's).
+- **Dedupe key**: `export:` plus a hash of (minute, sender, text). Stable across
+  re-imports and across a longer export of the same chat. Two identical
+  messages from one sender in one minute collapse into one, deliberately: the
+  alternative shifts every later key when an export starts a minute earlier.
+- **The cutoff**: an exported message can't match its live twin (that one has
+  a real wamid), so the import stops at the minute of the chat's first
+  live/history message (`WaStore.earliestLive`).
+- `bun run wa:import <file> --phone <digits> --me "<your name>" [--write]`:
+  a **dry run by default** (counts, date range, who wrote how much, what was
+  dropped, the cutoff, the resulting span). It refuses a `--me` that never
+  wrote, refuses group chats (more than one other sender), and refuses
+  `--write` without `CONVEX_SELF_HOSTED_URL`. With `--write` it goes into the
+  store (so the bridge's picker sees the span), sets the contact name if
+  none, then `upsertChats` → `pickClients` → `ingestBatch` as WhatsApp,
+  the same path as live messages.
+
+Verified: 13 parser tests. End to end (`scripts-local/phase6-proof.ts`,
+throwaway Convex + seed), 12/12: a generated 150-day Android export; the dry
+run writes nothing; bad `--me` is refused; a live message arrives first
+through the real bridge and promotes client E; the import lands on **the same
+client E** (50 new); the live message stays last; the advisor/client split
+follows `--me`; no placeholders; a re-import adds 0; citation ids are unique;
+the all-time span is 150 days; and the write is refused without a
+self-hosted Convex. Throwaway removed afterwards.
 
 **Before Phase 3:** nothing outstanding from Phase 1. Telegram stays
 unconfigured on this machine. A real-bridge restart test with Telegram needs
