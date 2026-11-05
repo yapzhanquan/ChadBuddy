@@ -144,6 +144,20 @@ export interface Source {
   onCall(cb: (chatId: string, call: BridgeCall) => void): void;
 
   /**
+   * History for a chat grew after the fact. Optional: Telegram serves history
+   * on request and never needs it.
+   *
+   * A platform that receives history by push — WhatsApp's onboarding sync
+   * arrives in chunks, out of order, possibly hours after a chat was promoted —
+   * has no other way to say "history() would now return more than it did".
+   * The bridge answers by re-running its idempotent backfill for that chat if
+   * it is tracked. It is deliberately not delivered through onMessage: that
+   * path auto-promotes unknown senders, and months of history would promote an
+   * address book.
+   */
+  onHistory?(cb: (chatId: string) => void): void;
+
+  /**
    * Send a message as the account holder.
    *
    * The only write in this interface, and the only thing here with

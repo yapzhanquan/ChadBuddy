@@ -32,7 +32,7 @@ Answers recorded the same day:
 |---|---|
 | 0 · Read and plan | **done, 2026-11-05.** Awaiting review. |
 | 1 · Multi-platform plumbing, Telegram only | **done 2026-11-05.** All checks pass, and the restart proof passed against a throwaway docker Convex. Awaiting review. See the Phase 1 log below. |
-| 2 · WhatsApp adapter, offline | not started |
+| 2 · WhatsApp adapter, offline | **done 2026-11-05.** 41 offline tests, mutation-checked. See the Phase 2 log. |
 | 3 · Live receive, test number | not started. Needs the webhook decision in Q2 before the callback URL is touched. |
 | 4 · Send through the outbox | not started |
 | 5 · Connect WhatsApp (Coexistence) | not started. Waits on Tech Provider status or a Solution Partner (BSP). |
@@ -139,6 +139,47 @@ which was then deleted with its volume. Script: `scripts-local/phase1-proof.ts`
 Side note: while it was being loaded, half of the **throwaway** instance's
 admin key was printed in a shell error (the unquoted `|`). That instance is
 deleted, so the key unlocks nothing. The main instance's key was never shown.
+
+### Phase 2 log (2026-11-05)
+
+`bridge/whatsapp/`:
+- `webhook.ts`: `verifySubscription`, `verifySignature` (raw bytes,
+  timing-safe; false whenever no secret is configured) and `parseWebhook`,
+  which turns any payload into platform-neutral events (`message`, `echo`,
+  `voice`, `contact`, `history`, `history-declined`, `status`, `account`)
+  keyed by `phone_number_id`. Junk parses to nothing rather than throwing.
+- `store.ts`: `bun:sqlite` under `.wa/<phone_number_id>/store.sqlite`.
+  It dedupes on the wamid, answers `listChats` (contact name, then profile
+  name, then `+digits`; Telegram's span and density definitions) and `history`
+  (oldest first). Writes are synchronous.
+- `graph.ts`: `phoneNumber` (proves the token at connect), `sendText`, and
+  `media` (two-step voice download, 15 MB cap). `fetch` is injected. The token
+  appears only in the `Authorization` header. `reasonFor` maps Meta codes to
+  the outbox wording in §6.
+- `source.ts`: `WhatsAppSource`. `receive(events)` stores first, then
+  dispatches. Events that arrive before handlers exist are replayed when
+  `onMessage`/`onVoice`/`onHistory` are registered. Successful API sends enter
+  the thread as advisor messages (no echo comes back for them). `onCall` is a
+  no-op, and voice notes are deduped so a redelivery isn't transcribed twice.
+- `bridge/types.ts`: optional `onHistory` on `Source` (§5).
+
+**Changed from the plan:** the webhook will answer 200 once events are in the
+local store, not once they are in Convex. The store is durable on disk and
+already deduped, so Meta's retry isn't needed to avoid loss. A Convex write
+that fails is the same case as a Telegram ingest failing today: logged, and
+recoverable by backfill from the store.
+
+Tests: `bridge/whatsapp/{webhook,source}.test.ts` with fixtures in
+`fixtures.ts` shaped like Meta's documented examples. They cover the
+handshake; valid, tampered, missing and wrong-secret signatures; text and
+captions; dropped bare media, stickers, reactions, button and list replies,
+unsupported and plain audio files; voice notes; echoes as advisor messages;
+contact names; history out of order, advisor vs client, placeholders dropped
+and declined; duplicate deliveries; statuses never ingested; another number's
+traffic ignored; sends (body shape, thread entry); and 131047, 190, 131056
+and unknown errors, each with exactly one attempt. **Mutation check:**
+skipping the signature check, accepting button labels, and emitting
+duplicates each made tests fail (2, 7 and 1 failures).
 
 **Before Phase 3:** nothing outstanding from Phase 1. Telegram stays
 unconfigured on this machine. A real-bridge restart test with Telegram needs
