@@ -24,11 +24,9 @@
  *
  * ── Provider ────────────────────────────────────────────────────────────────
  *
- * An OpenAI-compatible chat-completions call, configured by environment. The
- * plan called for Hermes 4; self-hosting it means keeping a GPU model server
- * running, so OpenAI is what this is pointed at. Swapping to Hermes via Nous
- * Portal, OpenRouter, vLLM or Ollama changes AGENT_BASE_URL and AGENT_API_KEY
- * and nothing else.
+ * Claude, through convex/llm.ts — the one module that talks to the model.
+ * ANTHROPIC_API_KEY on the deployment turns it on; CLAUDE_MODEL overrides the
+ * model. It used to be an OpenAI-compatible chat-completions call.
  */
 
 import { v } from "convex/values";
@@ -36,10 +34,7 @@ import { action, internalAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { gate, gateNotes, type Claim, type RejectReason } from "./verbatim";
-
-const MODEL = process.env["AGENT_MODEL"] ?? "gpt-5.5";
-const BASE_URL = (process.env["AGENT_BASE_URL"] ?? "https://api.openai.com/v1").replace(/\/+$/, "");
-const API_KEY = process.env["AGENT_API_KEY"] ?? process.env["OPENAI_API_KEY"] ?? "";
+import { CLAUDE_MODEL as MODEL, NO_KEY, hasClaude, structured } from "./llm";
 
 /** Don't re-analyse a client more often than this. */
 const DEBOUNCE_MS = 10 * 60_000;
@@ -243,7 +238,7 @@ async function runPass(
   force: boolean,
 ): Promise<PassResult> {
   {
-    if (API_KEY === "") throw new Error("No AGENT_API_KEY or OPENAI_API_KEY set for the Convex backend.");
+    if (!hasClaude()) throw new Error(NO_KEY);
 
     const thread = await ctx.runQuery(internal.agentData.threadFor, { key });
     if (!thread) return { key, skipped: "no such client" };
@@ -262,30 +257,13 @@ async function runPass(
       .map((m) => `[${m.externalId}] ${m.sender}: ${m.text}`)
       .join("\n");
 
-    const res = await fetch(`${BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: SYSTEM },
-          { role: "user", content: `Client: ${thread.name}\n\n${rendered}` },
-        ],
-        response_format: { type: "json_schema", json_schema: { name: "ideas", strict: true, schema: IDEA_SCHEMA } },
-      }),
-    });
-
-    if (!res.ok) throw new Error(`${MODEL} returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
-
-    const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const raw = body.choices?.[0]?.message?.content ?? "";
-
-    let parsed: { ideas?: ModelIdea[]; notes?: Array<{ note: string; sourceId: string; quote: string }> };
-    try {
-      parsed = JSON.parse(raw) as typeof parsed;
-    } catch {
-      throw new Error(`${MODEL} returned non-JSON despite a schema: ${raw.slice(0, 200)}`);
-    }
+    // High effort: this is the pass every recommendation on the page comes from.
+    const parsed = await structured<{ ideas?: ModelIdea[]; notes?: Array<{ note: string; sourceId: string; quote: string }> }>(
+      SYSTEM,
+      `Client: ${thread.name}\n\n${rendered}`,
+      IDEA_SCHEMA,
+      "high",
+    );
 
     // The gate. Nothing reaches the database without passing through here.
     const byId = new Map(thread.messages.map((m) => [m.externalId, m.text]));
@@ -418,28 +396,9 @@ export const analyze = action({
 /* ── the shared model call ──────────────────────────────────────────
    One place that knows how to talk to the provider, so the new seats below
    cannot drift from the pass above in auth, model or failure shape. */
-export async function callModel<T>(system: string, user: string, name: string, schema: object): Promise<T> {
-  if (API_KEY === "") throw new Error("No AGENT_API_KEY or OPENAI_API_KEY set for the Convex backend.");
-  const res = await fetch(`${BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: MODEL,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
-    }),
-  });
-  if (!res.ok) throw new Error(`${MODEL} returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  const raw = body.choices?.[0]?.message?.content ?? "";
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    throw new Error(`${MODEL} returned non-JSON despite a schema: ${raw.slice(0, 200)}`);
-  }
+export async function callModel<T>(system: string, user: string, _name: string, schema: object): Promise<T> {
+  if (!hasClaude()) throw new Error(NO_KEY);
+  return await structured<T>(system, user, schema);
 }
 
 /* ── ask: the panel answers from the thread, for real ───────────────

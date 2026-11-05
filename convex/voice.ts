@@ -27,12 +27,14 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action } from "./_generated/server";
 import { platformValidator } from "./platform";
+import { hasClaude, prose } from "./llm";
 
-const BASE_URL = (process.env["AGENT_BASE_URL"] ?? "https://api.openai.com/v1").replace(/\/+$/, "");
-const API_KEY = process.env["AGENT_API_KEY"] ?? process.env["OPENAI_API_KEY"] ?? "";
+/* Transcription only: Anthropic has no speech-to-text, so this stays on an
+   OpenAI-compatible endpoint. The digest of the transcript is Claude's (llm.ts). */
+const BASE_URL = (process.env["SPEECH_BASE_URL"] ?? process.env["AGENT_BASE_URL"] ?? "https://api.openai.com/v1").replace(/\/+$/, "");
+const API_KEY = process.env["SPEECH_API_KEY"] ?? process.env["AGENT_API_KEY"] ?? process.env["OPENAI_API_KEY"] ?? "";
 /** whisper-1 is the compatibility default; gpt-4o-transcribe works where offered. */
 const VOICE_MODEL = process.env["VOICE_MODEL"] ?? "whisper-1";
-const MODEL = process.env["AGENT_MODEL"] ?? "gpt-5.5";
 
 /** A digest is only worth its bubble when the note itself is a read. */
 const DIGEST_MIN_SECONDS = 45;
@@ -40,24 +42,12 @@ const DIGEST_MIN_CHARS = 420;
 
 async function summarise(transcript: string): Promise<string | null> {
   try {
-    const res = await fetch(`${BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          {
-            role: "system",
-            content:
-              "Summarise this client voice note for their financial advisor in ONE short paragraph, at most 70 words. State only what the client said — requests, agreements, dates, concerns. No advice, no figures that are not in the transcript, no greeting.",
-          },
-          { role: "user", content: transcript },
-        ],
-      }),
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const text = body.choices?.[0]?.message?.content?.trim() ?? "";
+    if (!hasClaude()) return null;
+    const text = await prose(
+      "Summarise this client voice note for their financial advisor in ONE short paragraph, at most 70 words. State only what the client said — requests, agreements, dates, concerns. No advice, no figures that are not in the transcript, no greeting.",
+      transcript,
+      { effort: "low", maxTokens: 2000 },
+    );
     return text === "" ? null : text;
   } catch {
     return null; // the transcript stands on its own; the digest is a bonus

@@ -23,6 +23,7 @@ import type * as emotions from "../emotions.js";
 import type * as holdings from "../holdings.js";
 import type * as http from "../http.js";
 import type * as ingest from "../ingest.js";
+import type * as llm from "../llm.js";
 import type * as meetingData from "../meetingData.js";
 import type * as meetings from "../meetings.js";
 import type * as news from "../news.js";
@@ -60,6 +61,7 @@ declare const fullApi: ApiFromModules<{
   holdings: typeof holdings;
   http: typeof http;
   ingest: typeof ingest;
+  llm: typeof llm;
   meetingData: typeof meetingData;
   meetings: typeof meetings;
   news: typeof news;

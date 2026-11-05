@@ -26,6 +26,7 @@ import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { hasClaude, prose } from "./llm";
 
 /* `process` would be shadowed by an export of that name, as it is in
    calltalk.ts. Read the environment off globalThis so the two files cannot
@@ -39,7 +40,6 @@ const BASE_URL = (
   "https://api.openai.com/v1"
 ).replace(/\/+$/, "");
 const MODEL = env["CALL_TRANSCRIBE_MODEL"] ?? "gpt-transcribe";
-const CHAT_MODEL = env["AGENT_MODEL"] ?? "gpt-5.6-terra";
 
 /** Turns per mutation — well under convex/ingest.ts's BATCH_LIMIT of 200,
  *  because each turn costs a dedupe read plus an insert. */
@@ -264,16 +264,9 @@ export const process = internalAction({
 
       let summary = "";
       try {
-        const res = await fetch(`${BASE_URL}/chat/completions`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: CHAT_MODEL,
-            messages: [
-              { role: "system", content: SUMMARY_SYSTEM },
-              {
-                role: "user",
-                content:
+        if (hasClaude()) {
+          summary = await prose(
+            SUMMARY_SYSTEM,
                   `Meeting: ${a.title}
 With: ${client.name}
 
@@ -288,13 +281,8 @@ ${a.notes.trim()}
 `) +
                   `TRANSCRIPT:
 ${transcript}`,
-              },
-            ],
-          }),
-        });
-        if (res.ok) {
-          const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-          summary = body.choices?.[0]?.message?.content?.trim() ?? "";
+            { effort: "medium" },
+          );
         }
       } catch {
         /* The turns are filed and the facts will still be extracted by the

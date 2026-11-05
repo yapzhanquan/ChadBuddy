@@ -21,9 +21,7 @@ import { v } from "convex/values";
 import { action, internalMutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 
-const MODEL = process.env["AGENT_MODEL"] ?? "gpt-5.5";
-const BASE_URL = (process.env["AGENT_BASE_URL"] ?? "https://api.openai.com/v1").replace(/\/+$/, "");
-const API_KEY = process.env["AGENT_API_KEY"] ?? process.env["OPENAI_API_KEY"] ?? "";
+import { NO_KEY, hasClaude, structured } from "./llm";
 
 /** The queries that cover this advisor's book. Coarse on purpose. */
 const FEEDS = [
@@ -111,7 +109,7 @@ the headline has none, the summary has none.`;
 export const refresh = action({
   args: {},
   handler: async (ctx): Promise<{ fetched: number; kept: number }> => {
-    if (API_KEY === "") throw new Error("No AGENT_API_KEY or OPENAI_API_KEY set.");
+    if (!hasClaude()) throw new Error(NO_KEY);
 
     const items: Item[] = [];
     for (const q of FEEDS) {
@@ -137,26 +135,10 @@ export const refresh = action({
 
     if (fresh.length === 0) return { fetched: 0, kept: 0 };
 
-    const res = await fetch(`${BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: SYSTEM_CLASSIFY },
-          { role: "user", content: fresh.map((x, i) => `[${i}] ${x.title} (${x.source})`).join("\n") },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: { name: "classify", strict: true, schema: CLASSIFY_SCHEMA },
-        },
-      }),
-    });
-    if (!res.ok) throw new Error(`${MODEL} returned ${res.status}`);
-    const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const parsed = JSON.parse(body.choices?.[0]?.message?.content ?? "{}") as {
+    // Low effort: tagging headlines is classification, run hourly.
+    const parsed = await structured<{
       events?: Array<{ i: number; relevant: boolean; lean: string; classes: string[]; summary: string; impactNote: string }>;
-    };
+    }>(SYSTEM_CLASSIFY, fresh.map((x, i) => `[${i}] ${x.title} (${x.source})`).join("\n"), CLASSIFY_SCHEMA, "low");
 
     const kept = (parsed.events ?? [])
       .filter((e) => e.relevant && e.classes.length > 0)
