@@ -33,7 +33,10 @@ import { setIdeas } from "./copy.ts";
 import { setEmotions } from "./emotions.ts";
 import type { Digest, EmotionSpan, KeyPoint } from "./emotions.ts";
 import { setProposals } from "./proposals.ts";
+import { setMeetings } from "./meetingpage.ts";
 import type { Proposal } from "./proposals.ts";
+import { setCallConsents } from "./callconsent.ts";
+import type { Consent } from "./callconsent.ts";
 import { setOutboxHistory } from "./autopilot.ts";
 import type { OutboxRow } from "./autopilot.ts";
 import { isTauri } from "./shell.ts";
@@ -132,6 +135,49 @@ export async function acceptProposal(id: string): Promise<{ booked: boolean; rea
 export async function declineProposal(id: string): Promise<void> {
   if (!convex) throw new Error("Not connected to the backend — proposals need live mode.");
   await convex.mutation(mut("scheduling", "decline"), { id });
+}
+
+/**
+ * Record that a client agreed to be recorded.
+ *
+ * Awaited by the caller before the window opens, on purpose: the httpAction
+ * re-reads this table when the audio lands, so a recording armed before the
+ * row exists is a recording that gets refused on arrival. Better to make the
+ * button wait a few milliseconds than to throw a whole call away.
+ *
+ * `cite` is the externalId of a written disclosure where there is one. A
+ * consent spoken aloud on the call has nothing to point at, which is exactly
+ * why the method is stored alongside it rather than inferred.
+ */
+export async function grantConsent(
+  key: ClientKey,
+  method: "spoken-on-call" | "written" = "spoken-on-call",
+  cite?: string,
+): Promise<void> {
+  if (!convex) throw new Error("Not connected to the backend — consent needs live mode.");
+  await convex.mutation(mut("consent", "grant"), { clientKey: key, method, ...(cite ? { cite } : {}) });
+}
+
+/**
+ * Withdraw it. A tombstone on the server, never a delete — a consent that
+ * vanished cannot be told apart from one that never existed, and the
+ * difference between those two is the whole point of keeping the table.
+ */
+export async function revokeConsent(key: ClientKey): Promise<void> {
+  if (!convex) throw new Error("Not connected to the backend — consent needs live mode.");
+  await convex.mutation(mut("consent", "revoke"), { clientKey: key });
+}
+
+/**
+ * Write down that a meeting summary was approved and sent.
+ *
+ * The outbox does the sending; this only records that a human said yes. Kept
+ * separate for that reason — a row saying "sent" that nobody approved would
+ * be the one claim this table must never make.
+ */
+export async function markMeetingSummarySent(meetingId: string): Promise<void> {
+  if (!convex) throw new Error("Not connected to the backend.");
+  await convex.mutation(mut("meetingData", "markSummarySent"), { meetingId });
 }
 
 export interface Attachment {
@@ -398,8 +444,14 @@ export interface Arrival {
   cite: string;
   /** Gap since the previous message in that thread, or null if it's the first. */
   gapMs: number | null;
-  /** How it arrived, when not typed in chat. */
-  via?: "voice" | "call" | "email";
+  /**
+   * How it arrived, when not typed in chat. "spoken" is a turn of a recorded
+   * call; it reaches the island like any other inbound line, which means call
+   * speech does move "last contact" and the gap numbers derived from it. That
+   * is deliberate — the thing it must NOT move is decay, and src/signals.ts is
+   * where that is enforced.
+   */
+  via?: "voice" | "call" | "email" | "spoken";
 }
 
 /** Whatever is ringing right now, or null. */
@@ -421,6 +473,8 @@ export function initLive(
   onRender: () => void,
   onArrive?: (a: Arrival) => void,
   onRing?: (r: Ring | null) => void,
+  /** A call with this client finished at this instant. Both directions. */
+  onCallEnded?: (key: string, ts: number) => void,
 ): boolean {
   if (!isLive) return false;
 
@@ -547,7 +601,7 @@ function pushStages(): void {
         // Only the newest unseen message per client is announced. A burst of
         // five should grow the island once, not five times — and the latest is
         // the one worth reading.
-        let latest: { text: string; at: string; cite: string; gapMs: number | null; via?: "voice" | "call" | "email" } | null = null;
+        let latest: { text: string; at: string; cite: string; gapMs: number | null; via?: "voice" | "call" | "email" | "spoken" } | null = null;
 
         t.messages.forEach((m, i) => {
           if (seen.has(m.externalId)) return;
@@ -564,7 +618,7 @@ function pushStages(): void {
         });
 
         if (latest !== null) {
-          const a = latest as { text: string; at: string; cite: string; gapMs: number | null; via?: "voice" | "call" | "email" };
+          const a = latest as { text: string; at: string; cite: string; gapMs: number | null; via?: "voice" | "call" | "email" | "spoken" };
           onArrive({
             key: t.key,
             clientName: t.clientName,
@@ -589,6 +643,30 @@ function pushStages(): void {
     stageRows = value as Array<{ clientKey: string; stage: string; why: string; cite: string }>;
     pushStages();
     apply();
+  });
+
+  /* A call row landing means the call is OVER — the bridge writes it from the
+     service message Telegram sends when either side hangs up, and unlike the
+     ring it arrives for outgoing calls too. It is the only end-signal the page
+     can see for a call the advisor placed: call-log messages are minted as
+     `sender:"advisor"` and the arrival path above drops those, and a ring row
+     never exists for an outbound dial so `ringingNow` never changes.
+
+     Reported as the newest call timestamp per client; main.ts decides whether
+     that is newer than the capture it is holding. */
+  /* Recorded meetings, for the meeting workspace. Same shape as every other
+     subscription here: a query, a setter, apply(). */
+  client.onUpdate(q("meetingData", "recent"), { limit: 20 }, (value) => {
+    setMeetings(value as Parameters<typeof setMeetings>[0]);
+    apply();
+  });
+
+  client.onUpdate(q("calls", "forClients"), {}, (value) => {
+    const rows = value as Array<{ key: string; calls: Array<{ ts: number }> }>;
+    for (const r of rows) {
+      const newest = r.calls[0]?.ts ?? 0;
+      if (newest > 0) onCallEnded?.(r.key, newest);
+    }
   });
 
   client.onUpdate(q("calls", "ringingNow"), {}, (value) => {
@@ -660,6 +738,16 @@ function pushStages(): void {
 
   client.onUpdate(q("scheduling", "proposals"), {}, (value) => {
     setProposals(value as Proposal[]);
+    apply();
+  });
+
+  /* Who has agreed to be recorded. Subscribed rather than fetched because
+     consent is revocable from any device: an advisor who withdraws it on their
+     phone must see the Call button stop arming a recorder here, without a
+     reload. The rows only drive what the page draws — the httpAction re-reads
+     the table server-side before it keeps a byte of audio. */
+  client.onUpdate(q("consent", "forClients"), {}, (value) => {
+    setCallConsents(value as Consent[]);
     apply();
   });
 

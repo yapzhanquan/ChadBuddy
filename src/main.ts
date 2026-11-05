@@ -12,8 +12,8 @@
 
 import { NOW } from "../data/clock.ts";
 import type { ClientKey } from "../data/types.ts";
-import { apDone, approvals, ideas, pendingApprovals, queues, toggleApproval } from "./copy.ts";
-import type { Idea, QueueKind, QueueRow } from "./copy.ts";
+import { apDone, approvals, ideas, pendingApprovals, toggleApproval } from "./copy.ts";
+import type { Idea, QueueKind } from "./copy.ts";
 import type { ClientView, RecMessage, Tone } from "./derive.ts";
 import {
   ADVISOR, INK, MARK, clientById, clients, dateShort, findClient, humanGap, replyClock,
@@ -27,13 +27,16 @@ import { funnelElement } from "./funnel.tsx";
 import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
-import { acceptProposal, askAgent, clientMeta, declineProposal, initLive, liveHoldings, liveNotes, queueSend, recordHandoff, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
+import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
+import { consentFor, hasConsent } from "./callconsent.ts";
+import { meetingPage, setAskingConsent, setMyNotes, setNoteView, setOpenMeeting, meetingRows } from "./meetingpage.ts";
+import { markSummarySent, meeting, onMeetingChange, setCaptureRoom, startMeeting, stopMeeting } from "./meetingrec.ts";
 import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
 import { initSuggest, resolveSuggestion, runSuggest, suggestions } from "./suggest.ts";
 import { initTrail } from "./trail.ts";
-import { openProposals, proposalReply, proposalWhen } from "./proposals.ts";
+import { openProposals, proposalReply } from "./proposals.ts";
 import { autopilotRows } from "./autopilot.ts";
 import type { AutoRow } from "./autopilot.ts";
 import { digestFor, emotionTone, keyPointsFor, latestEmotion } from "./emotions.ts";
@@ -181,6 +184,33 @@ interface State {
   /** The edited text, held apart so cancelling restores the agent's original. */
   editText: string;
   /**
+   * Which client's recording prompt is open, or null.
+   *
+   * Held in state rather than dropped into the DOM by hand because every other
+   * panel on this screen survives a re-render by being re-rendered, and a
+   * subscription can fire mid-sentence. A prompt that vanishes because a
+   * message arrived would be a prompt the advisor answers twice.
+   */
+  consentAsk: ClientKey | null;
+  /**
+   * A capture the advisor believes is running right now, or null.
+   *
+   * This exists because Rust cannot tell us. The recorders live inside the
+   * tgweb window's renderer, and the blobs only leave it when the recorder
+   * stops — so re-navigating that window mid-call destroys the document, and
+   * the audio with it, silently. The shell has no way to know a call is in
+   * progress; the dashboard is the only place that knows it asked for one.
+   *
+   * It is INFORMATION, not a gate. An earlier version disabled the Call button
+   * while this was set, and every signal that should have cleared it turned
+   * out to be unreachable, so one recorded call killed calling until restart.
+   * Losing a recording is visible and redoable; a dead Call button is neither.
+   * It now clears itself when the call row lands (see onCallEnded in live.ts),
+   * on ringEnd for incoming calls, on the manual button, or on a timer — in
+   * that order of reliability.
+   */
+  capture: { key: ClientKey; since: number } | null;
+  /**
    * Whether the shell reports the window as hidden from screen capture.
    * Set from Rust's answer, never from the request — see setContentProtected.
    */
@@ -240,6 +270,8 @@ const state: State = {
   replyVia: "tg",
   replyDraft: "",
   editText: "",
+  consentAsk: null,
+  capture: null,
   // Off by default: the island should be visible in a screen recording made
   // deliberately, and hidden only when the advisor says so.
   hidden: false,
@@ -605,7 +637,7 @@ function navItems(): Array<{ page: Page; label: string; count: number }> {
     { page: "calendar", label: "calendar", count: owed.overdue + tasksOn(startOfDay(nowMs())).filter((t) => !t.done).length },
     { page: "desk", label: "desk", count: deskView().needAction },
     { page: "clients", label: "clients", count: totals.clients },
-    { page: "calls", label: "calls", count: owed.toReturn + openProposals().length },
+    { page: "calls", label: "meetings", count: owed.toReturn + openProposals().length },
   ];
 }
 
@@ -681,7 +713,13 @@ function header(): string {
 function footer(): string {
   return `
     <div class="foot">
-      <span>${totals.clients} clients · ${totals.messages} messages · ledger verbatim-checked, ${totals.discarded} discarded</span>
+      <span>${totals.clients} clients · ${totals.messages} messages · ledger verbatim-checked, ${totals.discarded} discarded${
+        /* Chats that are tracked but have nothing read yet. They cannot be
+           scored — there is nothing to score — so they are absent from the book
+           above, and this says so rather than letting the count quietly differ
+           from the number of chats picked. */
+        totals.unmeasured > 0 ? ` · ${totals.unmeasured} tracked, nothing read yet` : ""
+      }</span>
       <span class="prov"><i aria-hidden="true"></i>scores provisional — stage 2 engine pending</span>
     </div>`;
 }
@@ -3479,21 +3517,254 @@ function keyInfoTile(c: ClientView): string {
 }
 
 /**
+ * The sentence, written down once so it is the same sentence every time.
+ *
+ * Kept short and in the first person because it has to be said out loud, on a
+ * call, by someone who is about to talk about money. An advisor reading a
+ * paragraph off a screen sounds like they are reading a paragraph off a
+ * screen, and the client hears a legal notice rather than a colleague being
+ * straight with them.
+ */
+const CONSENT_LINE =
+  "I take notes with an assistant — it records our calls so I don’t miss anything. Is that OK?";
+
+/** The longest a capture is allowed to be assumed live. See state.capture. */
+const CAPTURE_MAX_MS = 45 * 60_000;
+
+let captureTimer = 0;
+
+/**
+ * Mark a capture as running, and arrange for that belief to expire.
+ *
+ * An earlier version of this comment claimed nothing tells the page a call
+ * ended. That was wrong, and the bug it caused was the worst kind: the first
+ * recorded call left this flag set forever, every Call button went dead, and
+ * the only way out was a button the advisor had no reason to know about.
+ *
+ * Two real end-signals exist and `endCaptureIfOver` below listens to both —
+ * the bridge's ringEnd, and the call-log line the bridge writes into the
+ * thread when the call's service message arrives. The timer stayed, but only
+ * as the last of three, because a wrong "recording" is recoverable and a Call
+ * button that stopped working for no visible reason is how an advisor decides
+ * the product is broken.
+ *
+ * 45 minutes matches the hard cap the capture script itself honours, so the
+ * two beliefs cannot drift apart in the direction that loses audio.
+ */
+function beginCapture(key: ClientKey): void {
+  state.capture = { key, since: Date.now() };
+  window.clearTimeout(captureTimer);
+  captureTimer = window.setTimeout(() => {
+    state.capture = null;
+    render();
+  }, CAPTURE_MAX_MS);
+}
+
+/**
+ * The call ended somewhere else, and we found out about it.
+ *
+ * Called from the ring subscription and from message arrival. Guarded on
+ * `since` so a call-log row for an OLDER call — the backfill files plenty —
+ * cannot end a capture that just started.
+ */
+function endCaptureIfOver(key: ClientKey | null, ts: number): void {
+  const cap = state.capture;
+  if (!cap) return;
+  if (key !== null && key !== cap.key) return;
+  if (ts < cap.since) return;
+  endCapture();
+  render();
+}
+
+function endCapture(): void {
+  window.clearTimeout(captureTimer);
+  state.capture = null;
+}
+
+/**
+ * Open the Telegram window on a client, with the recorder armed or not.
+ *
+ * One function so the four ways into a call — the button, the two answers to
+ * the prompt, and the ring — cannot disagree about what gets recorded. The OS
+ * deep link stays the fallback for a window that will not open; it carries no
+ * record flag because there is nothing of ours running inside the Telegram
+ * desktop app to carry one.
+ */
+function dialClient(key: ClientKey, record: boolean, dial = true): void {
+  const meta = clientMeta(key);
+  if (!meta || meta.sourceId === "" || meta.sourceId.startsWith("seed:")) return;
+  const id = meta.sourceId;
+  if (record) beginCapture(key);
+  void openTelegram(id, dial, record, key).catch((err: unknown) => {
+    /* Say what went wrong. This catch used to discard the error and fall
+       straight through to the deep link, which made every possible failure —
+       a stale binary that does not know the `record` argument, a window that
+       was never created, a peer the validator rejected — look identical from
+       the outside: the Call button doing nothing at all.
+
+       The commonest cause by far is a shell built before the arguments
+       changed, because `tauri dev` only rebuilds Rust when it notices the
+       crate change. It costs one line to name that rather than have someone
+       re-debug the frontend. */
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[chadbuddy] open_telegram failed: ${msg}`);
+
+    // The window never opened, so nothing is recording — say so before
+    // falling back, or the pill claims a capture that does not exist.
+    if (record) endCapture();
+
+    showNotif({
+      kind: "message",
+      client: key,
+      title: "Telegram window",
+      body: msg.includes("not in tauri")
+        ? "Only the desktop app can place calls."
+        : `Could not open it — ${msg.slice(0, 60)}`,
+      meta: "opening Telegram directly instead",
+      tag: "CALL",
+      tone: "critical",
+      initials: "!",
+      mode: "record",
+      dwell: 7000,
+    });
+
+    openExternal(`tg://user?id=${id}`);
+    render();
+  });
+}
+
+/**
+ * The client behind a Telegram peer id, or null for a stranger.
+ *
+ * An inbound ring arrives as a source id and a name, because the bridge sees
+ * signalling and nothing else — but consent is filed per client key, so the
+ * answer path has to walk back. Linear over the book on purpose: it runs once
+ * per ring, and a second index would be a second thing to keep in step with
+ * live.ts's meta map for no measurable gain.
+ */
+function keyForSource(src: string): ClientKey | null {
+  if (src === "") return null;
+  for (const c of clients) {
+    if (clientMeta(c.key)?.sourceId === src) return c.key;
+  }
+  return null;
+}
+
+/**
+ * Consent, visible without being asked for.
+ *
+ * A small chip next to the Call button, because the advisor needs to know what
+ * the button is about to do *before* they press it — and because a permission
+ * you cannot see is a permission you cannot withdraw. Revoking is one click
+ * from the same place, on purpose.
+ */
+function consentChip(c: ClientView): string {
+  const row = consentFor(c.key);
+  if (row?.granted === true) {
+    return `<button class="viachip vv" data-act="consent-revoke" data-client="${c.key}" style="margin:0;cursor:pointer"
+      title="Recorded with their consent since ${e(dateShort.format(row.grantedTs))} — click to withdraw it"
+      >● recording ok · revoke</button>`;
+  }
+  return `<span class="viachip vc" style="margin:0" title="Calls to this client are not recorded">○ not recorded</span>`;
+}
+
+/**
  * Call them, without leaving to find them.
  *
  * Honest about what it is: Telegram voice runs on MTProto's own call stack,
- * which a webview cannot host — so this deep-links straight into the Telegram
- * app's call screen for this exact person. One click here, one click there.
- * The button only exists when there is a real Telegram peer behind the card:
- * seeded clients have nobody to ring.
+ * which a webview cannot host — so this opens Telegram Web in ChadBuddy's own
+ * window, on this exact person's chat. The button only exists when there is a
+ * real Telegram peer behind the card: seeded clients have nobody to ring.
+ *
+ * Two things gate it now. Consent decides whether the recorder is armed — no
+ * row means the click opens the prompt first, not the call. And a capture
+ * already running disables it outright: there is one tgweb window, so dialling
+ * anyone re-navigates the document the recorders live in and the audio of the
+ * call in progress is gone with no error anywhere. That is the one failure in
+ * this feature with no recovery, so it is the one the UI refuses to allow.
  */
 function callButton(c: ClientView): string {
   const meta = clientMeta(c.key);
   if (!isTauri || !meta || meta.sourceId === "" || meta.sourceId.startsWith("seed:")) return "";
   // Only an app that can ring this person built a call link; WhatsApp's Cloud API cannot.
   if (!meta.links.some((l) => l.kind === "call")) return "";
-  return `<button class="btn callbtn" data-act="call-tg" data-client="${c.key}"
-    title="Opens the call screen in Telegram">☏ Call</button>`;
+
+  const busy = state.capture !== null;
+  const armed = hasConsent(c.key);
+
+  /* The Call button is NEVER disabled, and that is a deliberate reversal.
+     It used to grey out while a capture was believed live, to stop a second
+     call navigating over the document the recorders live in. The protection
+     was real and the cost was not worth it: every signal that would have
+     cleared the flag turned out to be unreachable — call-log rows are minted
+     as `sender:"advisor"` and live.ts drops those before they reach onArrive,
+     and an outgoing call never creates a ring row, so the ring subscription
+     never changes either. One recorded call therefore killed calling until
+     restart.
+
+     A lost recording is an annoyance the advisor can see and redo. A Call
+     button that stopped working for no stated reason is how someone decides
+     the product is broken. So the flag is now information, not a gate: the
+     chip says a recording is running, the button still calls, and starting a
+     second call abandons the first recording loudly rather than being
+     forbidden quietly. */
+  const control =
+    `<button class="btn" data-act="${armed ? "call-tg" : "consent-ask"}" data-client="${c.key}"
+        title="${armed ? "Opens the call screen in Telegram and records it" : "Opens the call screen in Telegram — asks about recording first"}"
+        >☏ Call${armed ? " & record" : ""}</button>` +
+    (busy
+      ? `<button class="btn sm" data-act="capture-done"
+          title="Clears the recording indicator. It also clears itself when the call ends.">Call ended</button>`
+      : "");
+
+  /* Whose call is being recorded matters: one tgweb window means one capture
+     at a time, so a chip reading "recording" on every client's page would be
+     telling most of them a lie. `mine` separates the page that is actually
+     being recorded from the pages that merely know a call is up. */
+  const mine = state.capture?.key === c.key;
+  // Matched on key, not id: findClient indexes by id and falls back to a
+  // stranger, and naming the wrong person on a recording chip is worse than
+  // naming nobody.
+  const other = clients.find((x) => x.key === state.capture?.key)?.name ?? "another client";
+  const badge = busy
+    ? `<span class="viachip ${mine ? "vv" : "vc"}" style="margin:0"
+        title="Started ${e(stamp.format(state.capture?.since ?? Date.now()))}${mine ? "" : ` with ${e(other)}`}"
+        >● ${mine ? "recording" : "call in progress"}</span>`
+    : consentChip(c);
+
+  return `<span class="callbtn" style="display:flex;align-items:center;gap:7px">
+    ${badge}
+    ${control}
+  </span>`;
+}
+
+/**
+ * The ask, with the words already written.
+ *
+ * Deliberately not a modal. It sits in the flow of the page under the header,
+ * so it can be ignored — and so the advisor can read the sentence off it while
+ * the client is already on the line, which is when this actually gets used.
+ *
+ * "Not now" still dials. That is the whole design of this panel: declining to
+ * be recorded is not declining the call, and a consent prompt that quietly
+ * takes the call hostage teaches advisors to click whichever button makes it
+ * go away. The only thing the two buttons change is whether a recorder starts.
+ */
+function consentPrompt(c: ClientView): string {
+  if (state.consentAsk !== c.key) return "";
+  return `
+    <div class="tile consentask" style="gap:8px;flex:none">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="lbl">Before recording</span>
+        <span class="mt" style="margin-left:auto">Say this to ${e(c.name.split(" ")[0]!)}, then answer below</span>
+      </div>
+      <p class="cite" style="font-family:inherit;font-size:12.5px;line-height:1.55;letter-spacing:0">${e(CONSENT_LINE)}</p>
+      <div style="display:flex;align-items:center;gap:7px">
+        <button class="btn acc" data-act="consent-grant" data-client="${c.key}">They agreed — start recording</button>
+        <button class="btn" data-act="consent-decline" data-client="${c.key}">Not now</button>
+        <span class="mt" style="margin-left:auto;font-size:9.5px">Either way the call goes through — “Not now” just doesn’t record it.</span>
+      </div>
+    </div>`;
 }
 
 /**
@@ -3558,6 +3829,8 @@ function clientDetail(c: ClientView): string {
         ${pulse(c)}
         ${callButton(c)}
       </div>
+
+      ${consentPrompt(c)}
 
       <div class="dcols">
         <!-- who they are -->
@@ -3728,91 +4001,15 @@ function openLedgerTile(c: ClientView): string {
 
 /* ── page: queues ────────────────────────────────────────────────── */
 
-function queueRow(r: QueueRow): string {
-  const cites = r.who ? citeChips(r.cites, r.who) : "";
-  return `
-    <div class="lrow" style="${r.dim ? "opacity:.72" : ""}">
-      <span class="sq" style="background:${tint(markOf(r.tone), 16)};color:${inkOf(r.tone)}">${e(r.initials)}</span>
-      <span class="who">
-        <span class="n">${e(r.name)}</span>
-        <span class="w">${e(r.when)}</span>
-      </span>
-      <span class="kindcol">
-        <span class="kind" style="color:${inkOf(r.kindTone)};background:${r.kindDashed ? "transparent" : `${tint(markOf(r.kindTone), 16)}`};border:1px ${r.kindDashed ? "dashed" : "solid"} ${r.kindDashed ? `${tint(markOf(r.kindTone), 50)}` : "transparent"}">${e(r.kind)}</span>
-      </span>
-      <span class="bodycol">
-        <span class="tx" style="color:${r.dim ? "var(--t2)" : "var(--t1)"}">${e(r.text)}</span>
-        <span class="cites">${cites}<span class="why">${e(r.why)}</span></span>
-      </span>
-      <span class="actcol">
-        <span class="st" style="color:${inkOf(r.stateTone)}">${e(r.state)}</span>
-        ${r.btn ? `<span class="acts"><button class="btn${r.primary ? " acc" : ""}">${e(r.btn)}</button>${r.btn2 ? `<button class="btn ghost">${e(r.btn2)}</button>` : ""}</span>` : ""}
-      </span>
-    </div>`;
-}
 
-/**
- * A client offered a time; these cards are the advisor answering.
- *
- * Rendered in the same .lrow language as the queue under them, on the calls
- * page because that is where "who needs a decision from me about talking to
- * them" already lives. Nothing here has touched the calendar: the whole
- * point of the proposal path is that accepting IS the first write. The card
- * shows the sentence verbatim with its cite, the exact reply that will go
- * out, and the clash if the slot is already taken — the three things a yes
- * needs to be an informed one.
- */
-function proposalCards(): string {
-  const open = openProposals();
-  if (open.length === 0) return "";
 
-  return open
-    .map((p) => {
-      const initials = p.name.split(" ").map((w) => w[0] ?? "").slice(0, 2).join("").toUpperCase();
-      return `
-    <div class="lrow">
-      <span class="sq" style="background:${tint("var(--gold)", 16)};color:var(--gold)">${e(initials)}</span>
-      <span class="who">
-        <span class="n">${e(p.name)}</span>
-        <span class="w">${e(proposalWhen(p))}</span>
-      </span>
-      <span class="kindcol">
-        <span class="kind" style="color:var(--gold);background:transparent;border:1px dashed ${tint("var(--gold)", 50)}">asked in chat</span>
-      </span>
-      <span class="bodycol">
-        <span class="tx" style="color:var(--t1)">“${e(p.text)}”</span>
-        <span class="cites">${citeChips([p.cite], p.key as ClientKey)}<span class="why">${
-          p.conflict
-            ? `clashes with “${e(p.conflict)}”`
-            : `reply on accept: “${e(proposalReply(p))}”`
-        }</span></span>
-      </span>
-      <span class="actcol">
-        <span class="st" style="color:${p.conflict ? "var(--i-warn)" : "var(--t3)"}">${p.conflict ? "slot taken" : "awaiting you"}</span>
-        <span class="acts">
-          <button class="btn acc" data-act="proposal-book" data-pid="${e(p.id)}">Book &amp; reply</button>
-          <button class="btn ghost" data-act="proposal-decline" data-pid="${e(p.id)}">Decline</button>
-        </span>
-      </span>
-    </div>`;
-    })
-    .join("");
-}
-
-function queuePage(kind: QueueKind): string {
-  const q = queues[kind];
-  return `
-    <div class="page">
-      <div class="qhead">
-        <span class="hero-h d">${e(q.title)}</span>
-        <span class="mt">${e(q.meta)}</span>
-      </div>
-      <div class="qlist sc">
-        ${kind === "calls" ? proposalCards() : ""}
-        ${q.rows.map(queueRow).join("")}
-        <p class="qfoot">${e(q.foot)}</p>
-      </div>
-    </div>`;
+/* The calls tab is the meeting workspace. QueueKind has exactly one member,
+   so the generic queue renderer that used to live here had one caller and one
+   case; it is gone rather than kept as a shape nothing else fills. The
+   proposal cards it used to show moved onto the day page, where a time a
+   client offered is already being answered. */
+function queuePage(_kind: QueueKind): string {
+  return meetingPage();
 }
 
 /* ── render ──────────────────────────────────────────────────────── */
@@ -4868,16 +5065,228 @@ island.addEventListener("click", (ev) => {
        OS deep link survives only as the fallback for when the window cannot
        be created. */
     case "call-tg": {
-      const who = hit.dataset.client;
-      const meta2 = who ? clientMeta(who) : null;
-      if (meta2 && meta2.sourceId !== "" && !meta2.sourceId.startsWith("seed:")) {
-        const id = meta2.sourceId;
-        const call = meta2.links.find((l) => l.kind === "call");
-        if (call?.protocol) {
-          const fallback = call.protocol;
-          void openTelegram(id).catch(() => openExternal(fallback));
-        }
+      // Only reachable when consent is already on file — without it the button
+      // carries consent-ask instead, and the recorder is never armed by
+      // accident.
+      if (!key) return;
+      /* Calling while one capture is believed live is allowed, and says so.
+         Navigating the Telegram window does end whatever was recording, but
+         refusing the call was the worse failure — see callButton. */
+      if (state.capture !== null && state.capture.key !== key) {
+        console.warn("[chadbuddy] starting a new call — any recording still running is abandoned");
       }
+      dialClient(key, hasConsent(key));
+      state.consentAsk = null;
+      render();
+      return;
+    }
+
+    /* Nobody has asked this client yet. The click opens the sentence rather
+       than the call: the prompt is the thing that makes the recording a
+       decision the other person took part in, and a prompt shown after the
+       recorder starts is a recording taken without asking. */
+    case "consent-ask":
+      if (key) state.consentAsk = key;
+      render();
+      return;
+
+    /* They said yes, out loud, on the line. Written down before the window
+       opens — the httpAction re-reads this table when the audio arrives, so a
+       recording armed ahead of the row is a recording thrown away on landing.
+       If the write fails the call still happens, unrecorded: losing a call
+       because the consent ledger was unreachable would be the wrong trade. */
+    case "consent-grant": {
+      if (!key) return;
+      const btn = hit as HTMLButtonElement;
+      btn.disabled = true;
+      btn.textContent = "Saving…";
+      void grantConsent(key, "spoken-on-call")
+        .then(() => {
+          state.consentAsk = null;
+          dialClient(key, true);
+          render();
+        })
+        .catch((err: unknown) => {
+          console.error("[chadbuddy] consent not recorded", err);
+          btn.disabled = false;
+          btn.textContent = "They agreed — start recording";
+          showNotif({
+            kind: "reminder", client: null, title: "Consent not saved",
+            body: "The call will go through without recording.",
+            meta: "", tag: "CALL", tone: "critical", dwell: 6000,
+          });
+          state.consentAsk = null;
+          dialClient(key, false);
+          render();
+        });
+      return;
+    }
+
+    /* "Not now" still dials. A declined consent is a declined recording, not a
+       declined call — and the moment this button starts blocking calls is the
+       moment advisors learn to press the other one regardless of the answer
+       they actually got. */
+    case "consent-decline":
+      if (!key) return;
+      state.consentAsk = null;
+      dialClient(key, false);
+      render();
+      return;
+
+    /* Withdrawing it. A tombstone server-side rather than a delete, so the
+       record still shows that consent existed and when it stopped. */
+    case "consent-revoke": {
+      if (!key) return;
+      const btn = hit as HTMLButtonElement;
+      btn.disabled = true;
+      void revokeConsent(key)
+        .then(() => render())
+        .catch((err: unknown) => {
+          btn.disabled = false;
+          console.error("[chadbuddy] consent not revoked", err);
+        });
+      return;
+    }
+
+    /* The advisor telling us the recorded call is over. Rust cannot know — the
+       recorders are in the tgweb window's renderer — so this is the only
+       signal that exists, short of the 45-minute expiry that backs it up. */
+    case "capture-done":
+      endCapture();
+      render();
+      return;
+
+    /* ── the meeting workspace ─────────────────────────────────────────
+       Recording is started from a calendar row or ad hoc, and in both cases
+       consent is checked before the microphone is asked for. The page refuses
+       rather than asking and then discarding, because a client who has not
+       agreed should not have their voice captured and then deleted on
+       principle — they should not have it captured. */
+    case "meet-start": {
+      const who = hit.dataset.client as ClientKey | undefined;
+      const title = hit.dataset.title ?? "Meeting";
+      if (!who) return;
+      if (!hasConsent(who)) {
+        /* Asked on this page. Diverting to the client page lost the meeting
+           the advisor was in the middle of starting, which is the one thing
+           they were doing. */
+        setAskingConsent(who, title);
+        render();
+        return;
+      }
+      void startMeeting(who, title).then(() => render());
+      return;
+    }
+
+    case "meet-adhoc": {
+      /* No calendar row, so somebody has to say who this is with. The
+         currently selected client is the obvious candidate and is still
+         confirmed rather than assumed — filing one client's words under
+         another is the one unrecoverable error here, and the verbatim gate
+         cannot catch it because the quote would be real. */
+      const who = state.sel;
+      if (!who) return;
+      const title = `Meeting with ${clients.find((c) => c.key === who)?.name ?? who}`;
+      if (!hasConsent(who)) {
+        setAskingConsent(who, title);
+        render();
+        return;
+      }
+      void startMeeting(who, title).then(() => render());
+      return;
+    }
+
+    case "meet-consent-yes": {
+      const who = hit.dataset.client as ClientKey | undefined;
+      const title = hit.dataset.title ?? "Meeting";
+      if (!who) return;
+      void grantConsent(who, "spoken-on-call")
+        .then(() => {
+          setAskingConsent(null);
+          return startMeeting(who, title);
+        })
+        .then(() => render())
+        .catch(() => render());
+      return;
+    }
+
+    /* Declining still opens the meeting, unrecorded. The advisor was about to
+       have it either way, and refusing to proceed would be answering a
+       question nobody asked. */
+    case "meet-consent-no": {
+      setAskingConsent(null);
+      render();
+      return;
+    }
+
+    case "meet-consent-cancel":
+      setAskingConsent(null);
+      render();
+      return;
+
+    case "meet-stop": {
+      /* Read from the DOM rather than state: the textarea is the truth while
+         it has focus, and a keystroke may not have reached the store yet. */
+      const box = document.getElementById("mynotes") as HTMLTextAreaElement | null;
+      void stopMeeting(box?.value ?? "").then(() => render());
+      return;
+    }
+
+    case "meet-open":
+      setOpenMeeting(hit.dataset.meeting ?? null);
+      render();
+      return;
+
+    case "meet-close":
+      setOpenMeeting(null);
+      render();
+      return;
+
+    case "meet-view":
+      setNoteView(hit.dataset.meeting ?? "", hit.dataset.view === "mine" ? "mine" : "enhanced");
+      render();
+      return;
+
+    /* Approve and send. The summary goes through the same outbox every other
+       message uses, and the button holds its result for a few seconds — the
+       news desk taught that lesson: a send button that snaps back looks like
+       it did nothing, and the natural response is to press it again. */
+    case "meet-send": {
+      const id = hit.dataset.meeting ?? "";
+      const m = meetingRows.find((x) => x.meetingId === id);
+      if (!m || !m.summary || m.sentTs) return;
+      const btn = hit as HTMLButtonElement;
+      btn.disabled = true;
+      btn.textContent = "Sending…";
+      void queueSend(m.clientKey as ClientKey, m.summary)
+        .then(async () => {
+          await markSummarySent(id);
+          btn.textContent = "Sent ✓";
+          showNotif({
+            kind: "reminder",
+            client: m.clientKey as ClientKey,
+            title: "Summary queued",
+            body: "the bridge delivers it in about a second",
+            meta: "meeting write-up",
+            tag: "SENT",
+            tone: "butter",
+            dwell: 6000,
+          });
+        })
+        .catch((err: unknown) => {
+          btn.disabled = false;
+          btn.textContent = "Approve & send to client";
+          showNotif({
+            kind: "reminder",
+            client: m.clientKey as ClientKey,
+            title: "Not sent",
+            body: err instanceof Error ? err.message : String(err),
+            meta: "meeting write-up",
+            tag: "FAILED",
+            tone: "critical",
+            dwell: 7000,
+          });
+        });
       return;
     }
 
@@ -5187,9 +5596,28 @@ island.addEventListener("click", (ev) => {
       const btn = hit as HTMLButtonElement;
       btn.disabled = true;
       btn.textContent = "Sending…";
+      /* The button holds the outcome instead of snapping back.
+         It used to reset to "Approve & send" the instant the queue accepted
+         the draft, and the only confirmation was a toast. On the open
+         dashboard a toast is easy to miss entirely, so the one control the
+         advisor is looking at appeared untouched — and the natural response to
+         a button that looks like it did nothing is to press it again. Measured:
+         three presses, three outbox rows, three deliveries, and a client who
+         received the same message about the Fed three times.
+         So a success sticks for a few seconds and stays disabled while it
+         does, which both SAYS it worked and makes the repeat press impossible.
+         A failure re-enables immediately — that one does want pressing again. */
       const finish = (title: string, body: string, tone: "butter" | "critical"): void => {
-        btn.disabled = false;
-        btn.textContent = "Approve & send";
+        if (tone === "critical") {
+          btn.disabled = false;
+          btn.textContent = "Approve & send";
+        } else {
+          btn.textContent = "Sent ✓";
+          window.setTimeout(() => {
+            btn.disabled = false;
+            btn.textContent = "Approve & send";
+          }, 4000);
+        }
         showNotif({ kind: "reminder", client: who, title, body: body.slice(0, 60), meta: "stage outreach", tag: tone === "critical" ? "FAILED" : "SENT", tone, dwell: 6000 });
       };
       const attachment = state.roomFile ?? undefined;
@@ -5422,11 +5850,22 @@ island.addEventListener("click", (ev) => {
     case "ask-preset":
       ask(clientById(state.sel.toLowerCase()), hit.dataset.q ?? "");
       return;
-    /* Answer: open the owned Telegram window on the caller, no dial intent. */
+    /* Answer: open the owned Telegram window on the caller, no dial intent.
+       An inbound call is recorded on exactly the same terms as an outbound
+       one — consent already on file, or nothing. There is no prompt here on
+       purpose: the phone is ringing, the pill is one button, and a consent
+       question the advisor answers on the client's behalf while trying to pick
+       up is not consent. An unknown caller records nothing. */
     case "ring-answer": {
       const src = hit.dataset.source ?? "";
       if (src !== "") {
-        void openTelegram(src, false).catch(() => openExternal(`tg://user?id=${src}`));
+        const who = keyForSource(src);
+        const rec = who !== null && hasConsent(who) && state.capture === null;
+        if (who !== null) {
+          dialClient(who, rec, false);
+        } else {
+          void openTelegram(src, false).catch(() => openExternal(`tg://user?id=${src}`));
+        }
       }
       setState("idle");
       return;
@@ -5592,6 +6031,15 @@ island.addEventListener("input", (ev) => {
     state.q = el.value;
     refocus = ".qbox";
     render();
+  } else if (el.dataset.act === "meet-room") {
+    setCaptureRoom((el as HTMLInputElement).checked);
+    render();
+  } else if (el.id === "mynotes") {
+    /* No render, for the reason reply-input gives below: nothing on screen
+       depends on the draft, and re-rendering per keystroke fights the caret.
+       The notes are kept per meeting so switching to Enhanced and back does
+       not lose what was typed. */
+    if (meeting.live) setMyNotes(meeting.live.meetingId, el.value);
   } else if (act === "reply-input") {
     /* No render: nothing on screen depends on the draft, and re-rendering
        per keystroke would fight the caret. State is only the lifeboat for
@@ -5779,9 +6227,26 @@ function clearRinging(): void {
   ringingSrc = null;
 }
 
+/* The recorder redraws the page when it starts, stops or fails, and ticks the
+   clock once a second while it is running. A separate interval rather than the
+   day ticker because that one runs on wall-clock minute boundaries, and a
+   recording timer that only moved at :00 would look broken. */
+onMeetingChange(() => render());
+window.setInterval(() => {
+  if (meeting.live) render();
+}, 1000);
+
 const live = initLive(
   () => {
-    state.sel = clients[0]?.key ?? state.sel;
+    /* Pick a client only when the current one is GONE, never on every update.
+       This used to reassign on every live tick, and since the book is sorted
+       worst-first that meant reading one client's page and being thrown back
+       to the most decayed one the instant any subscription fired — a message
+       arriving, a note being written, the minute ticking over. It looked
+       random because the trigger was invisible.
+       A selection the advisor made outranks anything this callback thinks. */
+    const stillThere = clients.some((c) => c.key === state.sel);
+    if (!stillThere) state.sel = clients[0]?.key ?? state.sel;
     render();
   },
   /* A real message arriving is exactly what the alert state was built for:
@@ -5806,11 +6271,27 @@ const live = initLive(
        convex/scheduling.ts runs on ingest, so it works when the app is shut.
        Doing it here as well would put two writers on the same sentence. The
        block it creates arrives back through the calendar subscription. */
+
+    /* A call-log line would be a fine end-of-call signal and it is NOT usable
+       here: live.ts drops every message whose sender is the advisor before it
+       reaches this callback, and call logs are minted as advisor rows. The
+       working signal is the onCallEnded callback below, which reads the call
+       row itself. Written down because this looked like the obvious hook and
+       cost a debugging round to rule out. */
   },
   (r) => {
     if (r) showRinging(r);
-    else clearRinging();
+    else {
+      clearRinging();
+      /* ringEnd fires on PhoneCallDiscarded — the earliest word that an
+         INCOMING call is over. Outgoing calls never create a ring row, so
+         this never fires for them; onCallEnded below is what covers those. */
+      endCaptureIfOver(null, Date.now());
+    }
   },
+  /* The call row landed, which means the call is finished. This is the signal
+     that actually works for a call the advisor placed. */
+  (key, ts) => endCaptureIfOver(key as ClientKey, ts),
 );
 
 /* Tasks after live is decided: the seam subscribes to Convex when there is

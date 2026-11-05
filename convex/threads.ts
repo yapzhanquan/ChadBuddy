@@ -60,15 +60,6 @@ export const list = query({
           .withIndex("by_client_ts", (q) => q.eq("clientId", c._id).gte("ts", floor))
           .collect();
         const chat = await chatBySource(ctx.db, platformOf(c), c.sourceId);
-        const firstEver = await ctx.db
-          .query("messages")
-          .withIndex("by_client_ts", (q) => q.eq("clientId", c._id))
-          .first();
-        const lastEver = await ctx.db
-          .query("messages")
-          .withIndex("by_client_ts", (q) => q.eq("clientId", c._id))
-          .order("desc")
-          .first();
 
         return {
           key: c.key,
@@ -84,10 +75,6 @@ export const list = query({
           links: chat?.links ?? [],
           /** The app this client's chat is on, as a label to show. */
           chatApp: PLATFORM_LABEL[platformOf(c)],
-          /* First and last message ever, so a client silent for longer than
-             the window still has a last-contact date on the page. */
-          ...(firstEver ? { firstTs: firstEver.ts } : {}),
-          ...(lastEver ? { lastTs: lastEver.ts } : {}),
           messages: messages
             .sort((a, b) => a.ts - b.ts)
             .map((m) => ({

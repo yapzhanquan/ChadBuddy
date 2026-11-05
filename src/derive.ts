@@ -273,8 +273,12 @@ export interface RecMessage {
   id: string;
   who: "advisor" | "client";
   text: string;
-  /** "voice" = transcribed note; "call" = advisor-only log; "email" = inbound mail. */
-  via?: "voice" | "call" | "email";
+  /**
+   * "voice" = transcribed note; "call" = advisor-only log; "email" = inbound
+   * mail; "spoken" = one turn of a recorded, transcribed call. Mirrors the
+   * `via` union on SeedMessage and, through it, convex/schema.ts.
+   */
+  via?: "voice" | "call" | "email" | "spoken";
   time: string;
   /** Divider above the bubble, when the delay is worth naming. */
   gap: string;
@@ -482,13 +486,8 @@ function build(thread: SeedThread): ClientView {
   const bySource = new Map(led.entries.map((e) => [e.sourceMessageId, e]));
   const cited = new Set(open.map((e) => e.sourceMessageId));
 
-  /* A thread can be empty: the window covers 120 days, and a client silent
-     for longer is exactly who this page must still show. Their dates then
-     come from the live thread's all-time first/last, never from nothing. */
-  const first = thread.messages[0];
-  const last = thread.messages[thread.messages.length - 1];
-  const firstContact = first ? tsOf(first) : (thread.firstTs ?? thread.lastTs ?? NOW);
-  const lastContact = last ? tsOf(last) : (thread.lastTs ?? firstContact);
+  const first = thread.messages[0]!;
+  const last = thread.messages[thread.messages.length - 1]!;
   const tone = toneOf(s);
   const clientCount = thread.messages.filter((m) => m.from === "client").length;
 
@@ -524,8 +523,8 @@ function build(thread: SeedThread): ClientView {
 
     messageCount: thread.messages.length,
     clientMessageCount: clientCount,
-    firstContact,
-    lastContact,
+    firstContact: tsOf(first),
+    lastContact: tsOf(last),
 
     windows: w,
     open,
@@ -534,11 +533,11 @@ function build(thread: SeedThread): ClientView {
     ledgerTone: open.length === 0 ? "good" : owedByYou > 0 ? "critical" : "warn",
 
     facts: [
-      { glyph: "◷", k: "First message", v: dateLong.format(firstContact) },
+      { glyph: "◷", k: "First message", v: dateLong.format(tsOf(first)) },
       { glyph: "☏", k: "Phone", v: thread.handle },
       { glyph: "✉", k: "Channel", v: `${thread.chatApp ?? "Telegram"} · phone · meetings` },
       { glyph: "✦", k: "Messages", v: `${thread.messages.length} · ${clientCount} theirs` },
-      { glyph: "◔", k: "Last contact", v: stamp.format(lastContact) },
+      { glyph: "◔", k: "Last contact", v: stamp.format(tsOf(last)) },
       { glyph: "☎", k: "Calls", v: callLine(thread.key) },
       { glyph: "⌂", k: "Adviser", v: ADVISOR },
     ],
@@ -598,6 +597,7 @@ function emptyTotals() {
   return {
     clients: 0, messages: 0, ledgerEntries: 0, discarded: 0, openItems: 0,
     owedByAdvisor: 0, owedByClient: 0, needAttention: 0, decaying: 0, silent: 0,
+    unmeasured: 0,
   };
 }
 
@@ -613,7 +613,24 @@ let lastSource: SeedThread[] = [];
 /** Recompute the view model from a set of threads. Seed or live, same path. */
 export function rebuild(source: SeedThread[] = lastSource): void {
   lastSource = source;
-  clients = source
+
+  /**
+   * A thread with no messages is not a quiet client, it is an unmeasured one,
+   * and build() cannot honestly produce a view for it: every window, both
+   * contact dates and all six signals are read off the messages. Scoring it
+   * would mean inventing a first contact, which is the one thing this file
+   * exists not to do — so it is counted and left out of the book instead.
+   *
+   * It is also not hypothetical. A chat joins the book the moment it is picked,
+   * which happens before a single message has been read, and the bridge will
+   * report it as "0 messages read". Handing one of those to build() read
+   * messages[0] of an empty array and threw — inside the live subscription,
+   * before onRender(), so every update and every minute tick died there and the
+   * whole page stopped repainting.
+   */
+  const measurable = source.filter((t) => t.messages.length > 0);
+
+  clients = measurable
     .map(build)
     // Silent churn first: it's the case a human would never surface unaided.
     .sort((a, b) => Number(b.score.silent) - Number(a.score.silent) || b.score.composite - a.score.composite);
@@ -629,6 +646,10 @@ export function rebuild(source: SeedThread[] = lastSource): void {
     needAttention: clients.filter((c) => c.score.status !== "healthy").length,
     decaying: clients.filter((c) => !c.score.silent && c.score.status === "decaying").length,
     silent: clients.filter((c) => c.score.silent).length,
+    /* Tracked, but nothing to read yet. Named rather than hidden: the book
+       showing eleven names when twelve chats are tracked is a discrepancy the
+       adviser should be able to account for. */
+    unmeasured: source.length - measurable.length,
   };
 }
 

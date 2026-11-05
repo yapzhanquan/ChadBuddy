@@ -92,12 +92,67 @@ export function conversationStarts(all: SeedMessage[]): Set<string> {
 }
 
 /**
+ * Which `via` values count as relationship activity. An ALLOWLIST, on purpose.
+ *
+ * Every number in this file answers one question: is this relationship still
+ * alive? So a row counted here is a row that makes a client look engaged, and
+ * the test for any `via` literal is not "is it a message?" but "is this the
+ * client and the advisor actually talking to each other?"
+ *
+ * (a) Why an allowlist and not a denylist. A denylist — `via !== "spoken"` —
+ * is correct exactly until the next literal lands. The moment anyone adds
+ * `"sms-digest"`, `"meeting"`, or whatever comes after, a denylist silently
+ * counts it: nothing fails, no test goes red, and every decay number quietly
+ * inflates. The failure is invisible and it points in the direction that
+ * flatters us. An allowlist fails the other way — an unknown literal is simply
+ * not counted until a human comes to this line and decides it belongs. Under-
+ * counting is a conservative, noticeable error; over-counting is the product
+ * lying about the exact thing it exists to measure. That asymmetry is the
+ * whole argument.
+ *
+ * (b) The consequence, stated plainly: adding a `via` literal to
+ * convex/schema.ts does NOT automatically make it activity. Inclusion is a
+ * deliberate decision taken *here*, by someone who has asked whether that kind
+ * of row should be able to keep a decaying relationship looking alive. If you
+ * widened the union and landed on this comment, that question is now yours.
+ *
+ * What is excluded today, and why:
+ *
+ *   "spoken" — one turn of a recorded, transcribed call. Real client words,
+ *     but recorded call speech is not thread activity: a single 20-minute call
+ *     produces hundreds of turns, and counting them would let one call bury
+ *     months of silence. A relationship in decay would read as thriving, which
+ *     is the one failure this file may not have. Call engagement is a genuine
+ *     signal — it is just a *different* signal, and it belongs in its own
+ *     measurement rather than smuggled into message counts.
+ *
+ *   "call" — and this closes a PRE-EXISTING BUG; it is not a side effect of
+ *     the "spoken" work and should not be read as an accident. `via: "call"`
+ *     rows are advisor-only metadata log lines minted by convex/ingest.ts
+ *     (call logs, voice-note digests) — never client activity — and they have
+ *     been counting toward reply latency and question cadence all along. A
+ *     digest line landing after an advisor message looked like a fast client
+ *     reply. The allowlist drops them for free, so expect baseline and recent
+ *     numbers to shift: that movement is the bug leaving, not a regression.
+ */
+function countsAsActivity(m: SeedMessage): boolean {
+  return m.via === undefined || m.via === "voice" || m.via === "email";
+}
+
+/**
  * Signals over (from, to]. Conversation boundaries are computed on the full
  * thread first, so a window edge cannot invent an initiation that never
  * happened.
  */
 export function measure(thread: SeedThread, from: number, to: number): Signals {
-  const all = thread.messages;
+  // Filtered FIRST, before anything derived from it exists. conversationStarts()
+  // reads the whole array and decides boundaries from the silence between
+  // adjacent rows, so a non-activity row left in here would not merely add one
+  // to a count — it would break a silence in half, split one conversation into
+  // two, and invent an initiation that never happened. The latency loop pairs
+  // adjacent rows the same way. There is no correct place to apply this filter
+  // later on.
+  const all = thread.messages.filter(countsAsActivity);
   const starts = conversationStarts(all);
   const inWindow = (m: SeedMessage) => tsOf(m) > from && tsOf(m) <= to;
 

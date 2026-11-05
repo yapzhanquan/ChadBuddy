@@ -141,7 +141,8 @@ if (hasBackend && !demoOverride) {
       `armed: ${bit("agent", has("OPENAI_API_KEY") || has("AGENT_API_KEY"))} · ` +
         `${bit("calendar", has("GOOGLE_CLIENT_ID"))} · ` +
         `${bit("email", has("GMAIL_APP_PASSWORD"))} · ` +
-        `${bit("phone", has("PHONE_WEBHOOK_TOKEN"))}`,
+        `${bit("phone", has("PHONE_WEBHOOK_TOKEN"))} · ` +
+        `${bit("calls", has("CALL_INGEST_TOKEN"))}`,
     );
     if (!has("OPENAI_API_KEY") && !has("AGENT_API_KEY")) {
       warn("the AI is off — bunx convex env set OPENAI_API_KEY <key>  (ask a teammate for it)");

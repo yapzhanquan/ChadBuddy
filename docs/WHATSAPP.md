@@ -186,7 +186,7 @@ duplicates each made tests fail (2, 7 and 1 failures).
 Built:
 - `bridge/whatsapp/config.ts`: reads the `WHATSAPP_*` variables. It is "on"
   only when all four required ones are set; partial config is reported by
-  name and treated as off. Defaults are `v27.0` and port 4322 (your
+  name and treated as off. Defaults are `v27.0` and port 4330 (your
   `.env.local` pins `v23.0`, which works).
 - `bridge/whatsapp/server.ts`: the receiver (`Bun.serve`, loopback,
   `/webhook/whatsapp`). It reads the raw bytes, then checks the signature
@@ -792,7 +792,7 @@ doesn't exist yet and is created in Phase 1.
 | `WHATSAPP_VERIFY_TOKEN` | yes | the `GET` subscription handshake |
 | `WHATSAPP_BUSINESS_ACCOUNT_ID` | no (Phases 3–4), yes (Phase 5) | `subscribed_apps`, per-WABA override |
 | `WHATSAPP_API_VERSION` | no | defaults to `v27.0` |
-| `WHATSAPP_WEBHOOK_PORT` | no | defaults to **4322**. Avoids 3000 (the other project), 4321 (web), 3210/6791 (docker Convex). |
+| `WHATSAPP_WEBHOOK_PORT` | no | defaults to **4330**. Avoids 3000 (the other project), 4321 (web), 3210/6791 (docker Convex). |
 
 WhatsApp is enabled only when all four required variables are set. The
 bridge checks they are non-empty and prints only which are missing, never a
@@ -850,7 +850,7 @@ takes a `fetch` parameter, and the tests pass a fake.
 
 **Phase 3.** The webhook server inside the bridge, behind the env flags, and a
 `wa:tunnel` script that runs `cloudflared tunnel --url
-http://localhost:4322`. Uses the test number. **Before the callback URL is
+http://localhost:4330`. Uses the test number. **Before the callback URL is
 changed or overridden, ask you (Q2).**
 
 **Phase 4.** The send path, `platformMessageId`, async failure, and the

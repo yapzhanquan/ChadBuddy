@@ -35,7 +35,7 @@ import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { gate, type Claim } from "./verbatim";
+import { gate, gateNotes, type Claim, type RejectReason } from "./verbatim";
 
 const MODEL = process.env["AGENT_MODEL"] ?? "gpt-5.5";
 const BASE_URL = (process.env["AGENT_BASE_URL"] ?? "https://api.openai.com/v1").replace(/\/+$/, "");
@@ -85,15 +85,23 @@ const IDEA_SCHEMA = {
   properties: {
     notes: {
       type: "array",
-      description: "Durable facts about the person, each with verbatim evidence.",
+      description:
+        "Durable facts about the person, each quoted from a message the CLIENT sent.",
       items: {
         type: "object",
         additionalProperties: false,
         required: ["note", "sourceId", "quote"],
         properties: {
           note: { type: "string", description: "The fact, under 15 words, no advice" },
-          sourceId: { type: "string", description: "A message id exactly as shown" },
-          quote: { type: "string", description: "Copied character-for-character from that message" },
+          sourceId: {
+            type: "string",
+            // Stated here as well as in SYSTEM because the schema description is
+            // what the model has in front of it while filling this exact field.
+            // The runtime check in runPass is the thing that enforces it; this
+            // is only meant to reduce how often that check has to fire.
+            description: "A message id exactly as shown, and it MUST be a message whose sender is client — never the advisor",
+          },
+          quote: { type: "string", description: "Copied character-for-character from that client message" },
         },
       },
     },
@@ -171,7 +179,18 @@ family, dates that matter, stated preferences, money facts, things they are
 proud or worried about. These are what let the advisor open the next call
 like someone who remembered. Same evidence rule: each note carries the
 message id and an EXACT quote, or it is discarded. At most 6, each under 15
-words, no advice, no sentiment-guessing. An empty list is fine.`;
+words, no advice, no sentiment-guessing. An empty list is fine.
+
+NOTES HAVE ONE EXTRA RULE, and it is not optional. A note's \`sourceId\` MUST
+be a message whose sender is "client". Never the advisor's. The advisor
+restating something back — "with your daughter starting secondary school in
+January…" — is NOT the client saying it, even though the words are right
+there and quoting them would be verbatim. A note sourced to an advisor line
+is rejected, whatever the quote. If the client disclosed the fact themselves
+somewhere in the thread, cite THAT message; if they never did, leave the note
+out. Notes are read back to the client as their own words, so a fact they
+never said is the worst thing in this list. This restriction applies to
+\`notes\` only — \`claims\` on an idea may cite either side.`;
 
 interface ModelIdea {
   rank: string;
@@ -271,10 +290,37 @@ async function runPass(
     // The gate. Nothing reaches the database without passing through here.
     const byId = new Map(thread.messages.map((m) => [m.externalId, m.text]));
 
+    /**
+     * The client's half of the thread, and why notes get their own map.
+     *
+     * `byId` above is every message, advisor and client alike, which is right
+     * for ideas and wrong for notes. An idea is advice about what to do next,
+     * and "you promised a fund comparison at D-012" is a good recommendation
+     * whose evidence can only be an ADVISOR message. A note, per
+     * convex/schema.ts, is "what the agent noticed about the PERSON" — a fact
+     * the client disclosed, stored to be read back to them as *their* fact.
+     *
+     * The two maps are the whole fix. Ideas keep the thread; notes get the
+     * client's half. `gateNotes` in convex/verbatim.ts holds the full account
+     * of the failure this was written against — the note "Daughter starts
+     * secondary school in January." sourced to I-019, an advisor message —
+     * along with the asymmetry that makes under-noting the safe error, and the
+     * bridge/emotion/extract.py precedent this now matches.
+     */
+    const clientById = new Map(
+      thread.messages.filter((m) => m.sender === "client").map((m) => [m.externalId, m.text]),
+    );
+
     const keptIdeas: Array<Omit<ModelIdea, "claims"> & { cites: string[] }> = [];
-    const rejections: Array<{ claim: string; sourceId: string; quote: string; reason: "no-such-message" | "quote-not-verbatim" | "no-surviving-cites" }> = [];
+    const rejections: Array<{ claim: string; sourceId: string; quote: string; reason: RejectReason }> = [];
 
     for (const idea of parsed.ideas ?? []) {
+      /* `byId` — the whole thread — on purpose, and not an oversight left
+         behind by the notes change below. An idea is advice about what the
+         advisor should do next, and "you said you'd send a fund comparison"
+         is evidence that can only exist in an advisor message. Narrowing this
+         to the client's half would throw away the unkept-promise class of
+         recommendation, which is among the most useful things here. */
       const { kept, rejected } = gate(idea.claims ?? [], byId);
 
       for (const r of rejected) {
@@ -297,19 +343,27 @@ async function runPass(
       keptIdeas.push({ ...rest, cites: [...new Set(kept.map((c) => c.sourceId))] });
     }
 
-    /* Notes pass the same gate as claims — a note is a claim about a person,
-       and a personalisation fact the client never said is worse than none:
-       it gets repeated back to them at the exact moment trust is being built. */
-    const keptNotes: Array<{ text: string; cite: string }> = [];
-    for (const n of parsed.notes ?? []) {
-      const { kept, rejected } = gate(
-        [{ statement: n.note, sourceId: n.sourceId, quote: n.quote }],
-        byId,
-      );
-      if (kept.length > 0) keptNotes.push({ text: n.note, cite: n.sourceId });
-      for (const r of rejected) {
-        rejections.push({ claim: r.statement, sourceId: r.sourceId, quote: r.quote, reason: r.reason });
-      }
+    /* Notes pass everything a claim passes, plus authorship: the quote must be
+       real AND the mouth it came out of must be the client's. A personalisation
+       fact the client never said is worse than no note at all — it gets
+       repeated back to them at the exact moment trust is being built.
+
+       `gateNotes` rather than `gate` with a narrower map, so that a note
+       sourced to a real advisor message is rejected as "not-the-client" rather
+       than as "no-such-message". The message exists; the sourcing was wrong.
+       Those are different problems with different fixes, and reporting the
+       second as the first would hide a model regression behind a number that
+       already exists. Nothing is filtered away silently — every failure lands
+       in `rejected`, which is the rate this product's trustworthiness is
+       actually measured by. */
+    const { kept: okNotes, rejected: badNotes } = gateNotes(
+      (parsed.notes ?? []).map((n) => ({ statement: n.note, sourceId: n.sourceId, quote: n.quote })),
+      byId,
+      clientById,
+    );
+    const keptNotes = okNotes.map((n) => ({ text: n.statement, cite: n.sourceId }));
+    for (const r of badNotes) {
+      rejections.push({ claim: r.statement, sourceId: r.sourceId, quote: r.quote, reason: r.reason });
     }
 
     await ctx.runMutation(internal.agentData.recordAnalysis, {

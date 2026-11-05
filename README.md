@@ -154,6 +154,46 @@ The window has no titlebar and is skipped in the taskbar, so the dashboard grows
 its own `quit` button when it detects the shell. Icons are Voltage's, as
 placeholders.
 
+## Call notes
+
+A Telegram call can be recorded, transcribed a speaker at a time, and turned
+into the same cited Key information the agent reads out of chat. Off unless
+`CALL_INGEST_TOKEN` is set on both the shell and the Convex deployment.
+
+**What is and is not encrypted here, precisely.** Telegram call audio is
+end-to-end encrypted between the endpoints, and the bridge is not one of them —
+`convex/calls.ts` files metadata because metadata is genuinely all a second
+MTProto session can see. The call runs in the `tgweb` window, which *is* an
+endpoint, and holds the decrypted stream the way any participant's client does.
+`src-tauri/src/capture.js` records it there. Nothing in this feature touches a
+key or weakens a transport; it records a call the advisor is on.
+
+**Both sides, kept apart.** The microphone and the far-side stream arrive as
+separate objects, so they are recorded separately and never mixed. Speaker
+attribution is therefore structural rather than inferred — no diarisation, no
+confidence score, no way for the client's sentence to be filed as the
+advisor's. The one path that could still do that is acoustic echo on speakers,
+so the capture forces `echoCancellation` on and `convex/calltalk.ts` drops an
+advisor turn that overlaps a client turn too closely.
+
+**What is kept.** The turns, as `via: "spoken"` messages in the thread — real
+rows with real `externalId`s, which is what lets the verbatim gate work on them
+unchanged and a cite chip scroll to one. **The audio is deleted** once
+transcribed, in a `finally`, on every path including failure.
+
+**Consent is a table, not a toggle.** `callConsent`, asked once per client and
+remembered, tombstoned rather than deleted on revocation — a consent that
+vanished cannot be told from one that never existed. It is re-checked in
+`convex/http.ts` before a byte is stored, because a gate inside a page the user
+controls is a button.
+
+Recorded speech is deliberately **not** counted as thread activity:
+`src/signals.ts` counts from an allowlist, so a call cannot make a decaying
+relationship look alive. Adding a `via` literal is a decision to be made at
+that line, never an automatic inclusion.
+
+See [docs/call-notes.md](docs/call-notes.md).
+
 ## Layout
 
 ```
@@ -172,6 +212,10 @@ src/
 scripts/
   verify-seed.ts      Stage 1 proof, descriptive only
 src-tauri/            the overlay window
+  src/capture.js      call capture, injected before Telegram's own scripts
+convex/
+  calltalk.ts         two tracks in, gated turns out, audio deleted
+  consent.ts          the call-recording consent ledger
 ```
 
 No social media anywhere in this build. WhatsApp data only.

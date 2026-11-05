@@ -139,13 +139,34 @@ export default defineSchema({
     ts: v.number(),
     text: v.string(),
     /**
-     * How it arrived, when not typed: "voice" is a transcribed voice note —
-     * the client's real words, a legitimate quote surface — and "call" is
-     * an advisor-only log line (call metadata, voice-note digests). Nothing
-     * in a thread is ever sent to a client, so both are advisor-only by
-     * construction; the flag exists so the page can say so.
+     * How it arrived, when not typed.
+     *
+     *   "voice"  — a transcribed voice note. The client's real words, and a
+     *              legitimate quote surface.
+     *   "call"   — an advisor-only log line: call metadata, voice-note digests.
+     *   "email"  — captured from the mail thread.
+     *   "spoken" — one turn of a recorded call, transcribed. Also the real
+     *              words of whoever `sender` says spoke them, and the only
+     *              `via` where an advisor row carries quotable speech.
+     *
+     * Nothing in a thread is ever sent to a client, so all of these are
+     * advisor-only by construction; the flag exists so the page can say so.
+     *
+     * ── the rule that must travel with this union ──────────────────────────
+     * Anything added here is NOT automatically a signal. src/signals.ts counts
+     * conversation activity from an ALLOWLIST, deliberately, because a new
+     * `via` that silently joined the count would make a decaying relationship
+     * look alive — the product lying about the one thing it measures. Add a
+     * literal here and decide there, in that order.
      */
-    via: v.optional(v.union(v.literal("voice"), v.literal("call"), v.literal("email"))),
+    via: v.optional(
+      v.union(
+        v.literal("voice"),
+        v.literal("call"),
+        v.literal("email"),
+        v.literal("spoken"),
+      ),
+    ),
   })
     // The index data/types.ts:13 specifies, kept verbatim.
     .index("by_client_ts", ["clientId", "ts"])
@@ -285,10 +306,18 @@ export default defineSchema({
     claim: v.string(),
     sourceId: v.string(),
     quote: v.string(),
+    /* Mirrors RejectReason in convex/verbatim.ts. Keep the two in step —
+       a literal that exists there and not here fails the write, which is the
+       correct direction for a table whose whole job is to not lose things.
+
+       "not-the-client" is the odd one out and is explained at its definition:
+       the quote was real, but it came from a message the advisor wrote, and a
+       note is a fact about the PERSON. */
     reason: v.union(
       v.literal("no-such-message"),
       v.literal("quote-not-verbatim"),
       v.literal("no-surviving-cites"),
+      v.literal("not-the-client"),
     ),
     ts: v.number(),
     model: v.string(),
@@ -551,6 +580,137 @@ export default defineSchema({
     notes: v.string(),
     importedAt: v.number(),
   }).index("by_client", ["clientKey"]),
+
+  /**
+   * Consent to have a call with this client recorded and transcribed.
+   *
+   * Asked once, remembered, and re-checked SERVER-SIDE before any audio is
+   * accepted — a gate that lives only in the UI is not a consent ledger, it is
+   * a button. `convex/http.ts` checks this before it stores a single byte.
+   *
+   * `revokedTs` is a tombstone rather than a delete. A consent that vanished
+   * cannot be told apart from one that never existed, and that difference is
+   * the whole audit. Revoking also removes the `via: "spoken"` rows it
+   * authorised, so the facts derived from them disappear with it.
+   *
+   * If ambient capture ever lands, it belongs in this table too — one consent
+   * ledger, not two, because the client is consenting to being recorded, not
+   * to a particular microphone.
+   */
+  callConsent: defineTable({
+    clientKey: v.string(),
+    /** "spoken-on-call" = they said yes aloud and the advisor confirmed it. */
+    method: v.union(v.literal("spoken-on-call"), v.literal("written")),
+    /** externalId of the disclosure, where the agreement is in the thread. */
+    cite: v.optional(v.string()),
+    grantedTs: v.number(),
+    revokedTs: v.optional(v.number()),
+    /** Who took it. The advisor is the only actor today. */
+    takenBy: v.string(),
+  }).index("by_client", ["clientKey"]),
+
+  /**
+   * One recorded call: the envelope, never the audio.
+   *
+   * The audio itself lives in Convex storage for exactly as long as it takes
+   * to transcribe, and `convex/calltalk.ts` deletes it in a `finally`. This row
+   * is what survives, so "how many calls were recorded and what came of them"
+   * is answerable without keeping a second of sound.
+   *
+   * `state: "refused"` is a first-class outcome, not an error — a call declined
+   * for want of consent is the rule working, and the page should say so.
+   */
+  callSessions: defineTable({
+    callId: v.string(),
+    clientKey: v.string(),
+    startedTs: v.number(),
+    durationSec: v.number(),
+    /** Turns actually filed into the thread. */
+    turns: v.optional(v.number()),
+    state: v.union(
+      v.literal("received"),
+      v.literal("transcribing"),
+      v.literal("filed"),
+      v.literal("refused"),
+      v.literal("failed"),
+    ),
+    reason: v.optional(v.string()),
+    /** Which track produced nothing, when one did. Silence is a bug, not a fact. */
+    emptyTracks: v.optional(v.array(v.string())),
+    updatedTs: v.number(),
+  })
+    .index("by_call", ["callId"])
+    .index("by_client", ["clientKey"])
+    .index("by_started", ["startedTs"]),
+
+  /**
+   * What the capture script saw, in order.
+   *
+   * Exists because three rounds of this feature were debugged by reasoning
+   * about code instead of reading evidence, and each round shipped a fix for
+   * the wrong cause. The script's own diagnostics went to the dev server's
+   * stdout, which is unreadable from anywhere except the terminal that happens
+   * to be running it, and gone the moment it scrolls.
+   *
+   * Capped and boring on purpose: a line, a time, and which call it belonged
+   * to. It is a debugging aid, not a record of anything a client said, and it
+   * must never carry transcript text.
+   */
+  captureLog: defineTable({
+    ts: v.number(),
+    line: v.string(),
+    peer: v.optional(v.string()),
+  }).index("by_ts", ["ts"]),
+
+  /**
+   * One recorded meeting — the envelope, never the audio.
+   *
+   * Distinct from `callSessions` because the two are not the same event. A
+   * call is a Telegram call captured inside the tgweb window; a meeting is
+   * whatever happens in front of the advisor's laptop — a room, a Zoom, a
+   * Teams bridge — captured by ChadBuddy's own page. They share the
+   * transcription and filing pipeline and nothing else.
+   *
+   * `clientKey` is required by the time anything is filed, because a fact has
+   * to land on somebody. The calendar supplies it when the event names a
+   * client and the advisor picks it when it does not; it is never inferred
+   * from the transcript. Filing one client's words under another is the single
+   * unrecoverable error this system can make, and the verbatim gate cannot
+   * catch it — the quote would be perfectly real.
+   */
+  meetings: defineTable({
+    meetingId: v.string(),
+    clientKey: v.string(),
+    /** The calendar row this came from, when it came from one. */
+    eventId: v.optional(v.id("events")),
+    title: v.string(),
+    startedTs: v.number(),
+    endedTs: v.optional(v.number()),
+    durationSec: v.number(),
+    /** Which sources carried audio. Named so a half recording reads as one. */
+    tracks: v.optional(v.array(v.string())),
+    emptyTracks: v.optional(v.array(v.string())),
+    /** Turns filed into the thread. */
+    turns: v.optional(v.number()),
+    /** The Granola-shaped summary, once written. Prose and bullets, and every
+     *  claim inside it cites a turn that survived the gate. */
+    summary: v.optional(v.string()),
+    /** Set when the advisor has approved and sent it. Nothing auto-sends. */
+    sentTs: v.optional(v.number()),
+    state: v.union(
+      v.literal("recording"),
+      v.literal("uploaded"),
+      v.literal("transcribing"),
+      v.literal("filed"),
+      v.literal("refused"),
+      v.literal("failed"),
+    ),
+    reason: v.optional(v.string()),
+    updatedTs: v.number(),
+  })
+    .index("by_meeting", ["meetingId"])
+    .index("by_client", ["clientKey"])
+    .index("by_started", ["startedTs"]),
 
   pairing: defineTable({
     platform: v.string(),

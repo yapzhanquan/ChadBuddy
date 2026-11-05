@@ -25,8 +25,8 @@ export const REQUIRED = [
 ] as const;
 
 export const DEFAULT_API_VERSION = "v27.0";
-/** Clear of 3000 (the clinic project), 4321 (web), 3210/3211/6791 (docker Convex). */
-export const DEFAULT_WEBHOOK_PORT = 4322;
+/** Clear of 3000 (the clinic project), 4321 (web), 4322 (demo), 3210/3211/6791 (docker Convex). */
+export const DEFAULT_WEBHOOK_PORT = 4330;
 /** The one path the receiver answers on. */
 export const WEBHOOK_PATH = "/webhook/whatsapp";
 

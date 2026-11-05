@@ -205,9 +205,24 @@ export function watchHotRect(island: HTMLElement): void {
  * Telegram Web in a ChadBuddy-owned window, opened on one client's chat.
  * Returns the invoke promise so the caller can fall back to the OS deep link
  * when window creation fails.
+ *
+ * `record` arms the capture hooks the Rust side injects before any page script
+ * runs, and `key` tells the upload which client's thread the turns belong to.
+ * Both default to off and empty, so every existing call site keeps its old
+ * behaviour: a window opened without them records nothing, which is the right
+ * way round for a flag that turns on a microphone.
+ *
+ * The page asking for `record: true` is not what makes the recording legal —
+ * the httpAction re-checks the consent table before it stores anything, and
+ * this argument is only the advisor's request. See src/callconsent.ts.
+ *
+ * Still `rawInvoke?.` rather than the defensive `invoke` wrapper, because the
+ * caller wants the rejection: outside Tauri, and when window creation fails,
+ * the click falls back to the OS deep link. A swallowed error there would be a
+ * button that silently does nothing.
  */
-export function openTelegram(peer: string, dial = true): Promise<unknown> {
-  return rawInvoke?.("open_telegram", { peer, dial }) ?? Promise.reject(new Error("not in tauri"));
+export function openTelegram(peer: string, dial = true, record = false, key = ""): Promise<unknown> {
+  return rawInvoke?.("open_telegram", { peer, dial, record, key }) ?? Promise.reject(new Error("not in tauri"));
 }
 
 export function openExternal(url: string): void {

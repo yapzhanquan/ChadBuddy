@@ -6,8 +6,10 @@ dist
 out
 *.tgz
 
-# env — every variant, however it is named ("`.env whatsapp`" included);
-# only the empty template is tracked.
+# env. Every variant, however it is named: a .env.local.bak or .env.local.old
+# left by an editor is a full set of live credentials, and so was a file
+# called "`.env whatsapp`" found in this checkout. Only the empty template
+# is tracked.
 .env
 .env.local
 .env.*.local

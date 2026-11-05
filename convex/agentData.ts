@@ -150,6 +150,19 @@ export const clientEmails = internalQuery({
       .map((c) => ({ key: c.key, email: c.email! })),
 });
 
+/** How many notes stand for this client. Used to decide whether the pass that
+ *  just ran after a call actually put anything on the page. */
+export const noteCount = internalQuery({
+  args: { clientId: v.id("clients") },
+  handler: async (ctx, { clientId }) =>
+    (
+      await ctx.db
+        .query("notes")
+        .withIndex("by_client", (q) => q.eq("clientId", clientId))
+        .collect()
+    ).length,
+});
+
 export const recordAnalysis = internalMutation({
   args: {
     clientId: v.id("clients"),
@@ -178,10 +191,13 @@ export const recordAnalysis = internalMutation({
         claim: v.string(),
         sourceId: v.string(),
         quote: v.string(),
+        /* Mirrors RejectReason in convex/verbatim.ts and the `rejected` table
+           in convex/schema.ts. All three move together. */
         reason: v.union(
           v.literal("no-such-message"),
           v.literal("quote-not-verbatim"),
           v.literal("no-surviving-cites"),
+          v.literal("not-the-client"),
         ),
       }),
     ),
@@ -196,16 +212,123 @@ export const recordAnalysis = internalMutation({
       await ctx.db.delete(stale._id);
     }
 
-    /* Notes are a reading of the thread as it stands, not an archive —
-       replaced wholesale, same as ideas. */
-    for (const stale of await ctx.db
-      .query("notes")
-      .withIndex("by_client", (q) => q.eq("clientId", clientId))
-      .collect()) {
-      await ctx.db.delete(stale._id);
-    }
-    for (const n of notes) {
-      await ctx.db.insert("notes", { ...n, clientId, updatedAt: now });
+    /* Notes are a reading of the thread as it stands, not an archive — so a
+       pass that returns notes replaces the previous ones wholesale, same as
+       ideas.
+       A pass that returns NONE leaves them alone, and that exception is the
+       point. Notes come back from a language model and the model is not
+       deterministic about them: the same thread analysed twice, with identical
+       code, returned three notes and then none. Wholesale replacement turned
+       that variance into a Key information panel that emptied itself — an
+       advisor finishes a call, watches the facts appear, and finds them gone
+       after the next fifteen-minute cron for no reason anybody can see.
+       "The model found nothing this time" is not the same statement as "there
+       is nothing to know about this person", and only the first one is true
+       here. Deleting on the strength of the second is the panel lying. */
+    {
+      /* Merged, not replaced — and the reason is what a note IS.
+         An idea is a recommendation about right now, so a new pass supersedes
+         the last one and replacing wholesale is correct. A note is a durable
+         fact about a person: "planned UK travel from 14 September", "wants to
+         exchange yen". That does not stop being true because this pass did not
+         happen to mention it. Measured on this thread — three passes, same
+         code, same messages: 3 notes, then 1, then 1. Replacement meant two
+         real facts a client had stated out loud vanished from Key information
+         with nothing to explain it.
+         So a note survives until the message it quotes does. Which keeps the
+         honesty intact from the other direction: consent revocation deletes
+         the `via:"spoken"` rows, their cites stop resolving, and the notes
+         built on them are swept below rather than lingering as orphans. */
+      const live = new Set(
+        (
+          await ctx.db
+            .query("messages")
+            .withIndex("by_client_ts", (q) => q.eq("clientId", clientId))
+            .collect()
+        ).map((m) => m.externalId),
+      );
+
+      const existing = await ctx.db
+        .query("notes")
+        .withIndex("by_client", (q) => q.eq("clientId", clientId))
+        .collect();
+
+      /* Kept, by cite, as token sets. Exact-text matching is not enough: the
+         model restates the same fact differently every pass, and this thread
+         collected "Plans UK travel from 14 September to 20 October",
+         "Traveling to UK 14 September to 20 October" and "Plans travel to the
+         UK from 14 September to 20 October" as three separate notes about one
+         sentence. Merging without this turns a durable panel into a pile.
+         Same token-overlap idea convex/calltalk.ts uses to spot echo. */
+      const kept = new Map<string, Array<Set<string>>>();
+
+      /* Filler the model varies freely between phrasings of one fact. Leaving
+         it in is what let "Needs an investment plan" and "Wants an investment
+         plan put together" look like different facts. */
+      const FILLER = new Set([
+        "a", "an", "the", "to", "of", "for", "and", "or", "in", "on", "at",
+        "is", "was", "be", "his", "her", "their", "them", "him", "they",
+        "client", "asked", "wants", "needs", "plans", "planned", "planning",
+        "would", "like", "still", "about", "from", "with", "that", "this",
+      ]);
+
+      const tokens = (text: string): Set<string> =>
+        new Set(
+          text
+            .toLowerCase()
+            .replace(/[^a-z0-9\s]/g, " ")
+            .split(/\s+/)
+            .filter((w) => w !== "" && !FILLER.has(w)),
+        );
+
+      /* Containment, not Jaccard. One phrasing is routinely a longer version of
+         another — "Needs an investment plan" inside "Wants an investment plan
+         put together" — and Jaccard punishes the extra words hard enough to
+         call them different facts (0.43). Asking instead what fraction of the
+         SHORTER note appears in the longer one gets 0.67 and reads the way a
+         person would. Only ever compared within one cite, so being generous
+         here cannot merge facts from two different sentences. */
+      const sameFact = (a: Set<string>, b: Set<string>): boolean => {
+        let shared = 0;
+        for (const w of a) if (b.has(w)) shared++;
+        const smaller = Math.min(a.size, b.size);
+        return smaller > 0 && shared / smaller >= 0.6;
+      };
+
+      /* At most two facts per quoted sentence. A sentence can genuinely carry
+         two — "wants an investment plan" and "asking about the Claude IPO" came
+         out of one message — but a third is the model rewording, and an
+         unbounded merge is how Key information becomes a pile nobody reads. */
+      const PER_CITE = 2;
+
+      const duplicate = (cite: string, text: string): boolean => {
+        const prior = kept.get(cite) ?? [];
+        if (prior.length >= PER_CITE) return true;
+        const t = tokens(text);
+        return prior.some((prev) => sameFact(prev, t));
+      };
+      const remember = (cite: string, text: string): void => {
+        const list = kept.get(cite) ?? [];
+        list.push(tokens(text));
+        kept.set(cite, list);
+      };
+
+      // Oldest first, so the earliest phrasing of a fact is the one that stays.
+      for (const row of [...existing].sort((x, y) => x.updatedAt - y.updatedAt)) {
+        if (!live.has(row.cite) || duplicate(row.cite, row.text)) {
+          /* Either the message it quoted is gone — which is what makes consent
+             revocation sweep these — or an earlier note already says this. */
+          await ctx.db.delete(row._id);
+          continue;
+        }
+        remember(row.cite, row.text);
+      }
+
+      for (const n of notes) {
+        if (duplicate(n.cite, n.text)) continue;
+        remember(n.cite, n.text);
+        await ctx.db.insert("notes", { ...n, clientId, updatedAt: now });
+      }
     }
 
     for (const i of ideas) {
