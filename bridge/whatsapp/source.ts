@@ -17,8 +17,16 @@
  * seam multi-advisor support would widen (docs/WHATSAPP.md §8).
  */
 
-import { type BridgeCall, type BridgeChat, type BridgeMessage, type BridgeVoice, type Source } from "../types.ts";
-import { Graph, WhatsAppError, type Fetch } from "./graph.ts";
+import {
+  type BridgeCall,
+  type BridgeChat,
+  type BridgeMessage,
+  type BridgeVoice,
+  type Contact,
+  type ContactLink,
+  type Source,
+} from "../types.ts";
+import { Graph, WhatsAppError, reasonFor, type Fetch } from "./graph.ts";
 import { WaStore } from "./store.ts";
 import type { WaEvent } from "./webhook.ts";
 
@@ -57,6 +65,8 @@ export class WhatsAppSource implements Source {
   #onMessage: ((chatId: string, m: BridgeMessage) => void) | undefined;
   #onVoice: ((chatId: string, v: BridgeVoice) => void) | undefined;
   #onHistory: ((chatId: string) => void) | undefined;
+  #onSendFailed: ((platformMessageId: string, reason: string) => void) | undefined;
+  #waitingFailures: Array<[string, string]> = [];
   #waitingMessages: Array<[string, BridgeMessage]> = [];
   #waitingVoices: Array<[string, BridgeVoice]> = [];
   #waitingHistory = new Set<string>();
@@ -129,13 +139,37 @@ export class WhatsAppSource implements Source {
           void this.#fetchVoice(e);
           break;
         case "status":
-          // Delivery receipts are not messages. Failed sends are reconciled by the outbox.
+          this.#settle(e.messageId, e.status, e.errorCode, e.error);
           break;
         case "account":
           console.warn(`[wa] account update: ${e.event}`);
           break;
       }
     }
+  }
+
+  /**
+   * A delivery status for something the API sent. Never a message itself:
+   * "sent" (or anything later) moves the send into the thread; "failed"
+   * drops it and tells the outbox why. Statuses for sends this source does
+   * not know about — the app's own messages, a previous install's — are kept
+   * in case the send's response is still on its way, and otherwise ignored.
+   */
+  #settle(wamid: string, status: string, code: number | null, error: string | null): void {
+    const store = this.#need();
+    const reason = status === "failed" ? reasonFor(code, error ?? "").reason : null;
+    store.noteStatus(wamid, status, reason);
+    const pending = store.takePending(wamid);
+    if (status === "failed") {
+      if (pending) this.#emitFailure(wamid, reason ?? "WhatsApp could not deliver it.");
+      return;
+    }
+    if (pending) for (const m of store.addMessages(pending.chat, [pending.message])) this.#emitMessage(pending.chat, m);
+  }
+
+  #emitFailure(wamid: string, reason: string): void {
+    if (this.#onSendFailed) this.#onSendFailed(wamid, reason);
+    else this.#waitingFailures.push([wamid, reason]);
   }
 
   async #fetchVoice(e: Extract<WaEvent, { kind: "voice" }>): Promise<void> {
@@ -187,21 +221,58 @@ export class WhatsAppSource implements Source {
     this.#waitingHistory.clear();
   }
 
+  onSendFailed(cb: (platformMessageId: string, reason: string) => void): void {
+    this.#onSendFailed = cb;
+    for (const [id, reason] of this.#waitingFailures.splice(0)) cb(id, reason);
+  }
+
+  /**
+   * WhatsApp's click-to-chat link, with the draft typed in for the advisor to
+   * send from the app — the route that works outside the 24h window, because
+   * the app's own messages have no window. Any person with a phone number
+   * gets one, whichever platform their chat is on.
+   */
+  contactLinks(contact: Contact): ContactLink[] {
+    const phone = contact.phone ?? "";
+    if (!/^\d{7,15}$/.test(phone)) return [];
+    return [
+      {
+        app: "WhatsApp",
+        kind: "draft",
+        protocol: `whatsapp://send?phone=${phone}&text={text}`,
+        https: `https://wa.me/${phone}?text={text}`,
+      },
+    ];
+  }
+
   /** The Cloud API reports no calls. Required by the interface, so a no-op. */
   onCall(_cb: (chatId: string, call: BridgeCall) => void): void {}
 
   /**
-   * Send as the advisor's number. On success the message enters the thread
-   * here: Coexistence echoes only what the advisor types in the app, never
-   * what the API sends, so without this the sent message would never appear.
-   * Failures throw a WhatsAppError whose message is the advisor-facing reason.
+   * Send as the advisor's number. Returns the wamid.
+   *
+   * Accepted is not delivered. The message enters the thread when WhatsApp
+   * reports it sent — Coexistence never echoes API sends, so this adapter is
+   * the only thing that can put it there — and if WhatsApp reports it failed
+   * instead, onSendFailed says why and it never enters the thread at all.
+   * A refusal at send time throws a WhatsAppError with the advisor-facing
+   * reason; there is exactly one attempt either way.
    */
-  async sendMessage(chatId: string, text: string): Promise<void> {
+  async sendMessage(chatId: string, text: string): Promise<string> {
     const trimmed = text.trim();
     if (trimmed === "") throw new Error("Refusing to send an empty message.");
+    const store = this.#need();
     const wamid = await this.#graph.sendText(chatId, trimmed);
-    const sent: BridgeMessage = { sourceId: wamid, from: "advisor", ts: this.#now(), text: trimmed };
-    for (const m of this.#need().addMessages(chatId, [sent])) this.#emitMessage(chatId, m);
+    store.addPending(wamid, chatId, this.#now(), trimmed);
+
+    // The status webhook can beat this response back. If it already did, act on it now.
+    const early = store.statusOf(wamid);
+    if (early?.status === "failed") {
+      store.takePending(wamid);
+      throw new WhatsAppError(null, early.reason ?? "WhatsApp could not deliver it.");
+    }
+    if (early) this.#settle(wamid, early.status, null, null);
+    return wamid;
   }
 
   async close(): Promise<void> {

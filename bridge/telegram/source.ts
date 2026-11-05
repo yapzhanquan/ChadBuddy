@@ -18,7 +18,17 @@ import type { NewMessageEvent } from "telegram/events/index.js";
 import type { Api } from "telegram";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-import { DAY, WANTED_DAYS, type BridgeCall, type BridgeChat, type BridgeMessage, type BridgeVoice, type Source } from "../types.ts";
+import {
+  DAY,
+  WANTED_DAYS,
+  type BridgeCall,
+  type BridgeChat,
+  type BridgeMessage,
+  type BridgeVoice,
+  type Contact,
+  type ContactLink,
+  type Source,
+} from "../types.ts";
 
 const SESSION_FILE = ".tg/session.txt";
 
@@ -273,6 +283,41 @@ export class TelegramSource implements Source {
         ts: (msg?.date ?? Math.floor(Date.now() / 1000)) * 1000,
       });
     });
+  }
+
+  /**
+   * Telegram's links for a person. A draft link needs a username or a phone
+   * number Telegram can resolve — there is no official link that opens a
+   * chat by numeric id with text in it (core.telegram.org/api/links). The
+   * call and chat links need this platform's own peer id, so only a chat's
+   * own adapter can make them; they are what the page's Call button and its
+   * after-send receipt have always opened.
+   */
+  contactLinks(contact: Contact): ContactLink[] {
+    const links: ContactLink[] = [];
+    const username = contact.username ?? "";
+    const phone = contact.phone ?? "";
+    if (/^[A-Za-z0-9_]{4,32}$/.test(username)) {
+      links.push({
+        app: "Telegram",
+        kind: "draft",
+        protocol: `tg://resolve?domain=${username}&text={text}`,
+        https: `https://t.me/${username}?text={text}`,
+      });
+    } else if (/^\d{7,15}$/.test(phone)) {
+      links.push({
+        app: "Telegram",
+        kind: "draft",
+        protocol: `tg://resolve?phone=${phone}&text={text}`,
+        https: `https://t.me/+${phone}?text={text}`,
+      });
+    }
+    const own = contact.ownId ?? "";
+    if (/^-?\d+$/.test(own)) {
+      links.push({ app: "Telegram", kind: "call", protocol: `tg://user?id=${own}` });
+      links.push({ app: "Telegram", kind: "chat", https: `https://web.telegram.org/a/#${own}` });
+    }
+    return links;
   }
 
   async sendFile(chatId: string, file: { name: string; bytes: Uint8Array; caption: string }): Promise<void> {

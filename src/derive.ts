@@ -482,8 +482,13 @@ function build(thread: SeedThread): ClientView {
   const bySource = new Map(led.entries.map((e) => [e.sourceMessageId, e]));
   const cited = new Set(open.map((e) => e.sourceMessageId));
 
-  const first = thread.messages[0]!;
-  const last = thread.messages[thread.messages.length - 1]!;
+  /* A thread can be empty: the window covers 120 days, and a client silent
+     for longer is exactly who this page must still show. Their dates then
+     come from the live thread's all-time first/last, never from nothing. */
+  const first = thread.messages[0];
+  const last = thread.messages[thread.messages.length - 1];
+  const firstContact = first ? tsOf(first) : (thread.firstTs ?? thread.lastTs ?? NOW);
+  const lastContact = last ? tsOf(last) : (thread.lastTs ?? firstContact);
   const tone = toneOf(s);
   const clientCount = thread.messages.filter((m) => m.from === "client").length;
 
@@ -519,8 +524,8 @@ function build(thread: SeedThread): ClientView {
 
     messageCount: thread.messages.length,
     clientMessageCount: clientCount,
-    firstContact: tsOf(first),
-    lastContact: tsOf(last),
+    firstContact,
+    lastContact,
 
     windows: w,
     open,
@@ -529,11 +534,11 @@ function build(thread: SeedThread): ClientView {
     ledgerTone: open.length === 0 ? "good" : owedByYou > 0 ? "critical" : "warn",
 
     facts: [
-      { glyph: "◷", k: "First message", v: dateLong.format(tsOf(first)) },
+      { glyph: "◷", k: "First message", v: dateLong.format(firstContact) },
       { glyph: "☏", k: "Phone", v: thread.handle },
-      { glyph: "✉", k: "Channel", v: "Telegram · phone · meetings" },
+      { glyph: "✉", k: "Channel", v: `${thread.chatApp ?? "Telegram"} · phone · meetings` },
       { glyph: "✦", k: "Messages", v: `${thread.messages.length} · ${clientCount} theirs` },
-      { glyph: "◔", k: "Last contact", v: stamp.format(tsOf(last)) },
+      { glyph: "◔", k: "Last contact", v: stamp.format(lastContact) },
       { glyph: "☎", k: "Calls", v: callLine(thread.key) },
       { glyph: "⌂", k: "Adviser", v: ADVISOR },
     ],

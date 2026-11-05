@@ -179,27 +179,68 @@ fn open_telegram(app: AppHandle, peer: String, dial: Option<bool>) -> Result<(),
     Ok(())
 }
 
-/// Hand a URL to the operating system — the Telegram deep link, mailto.
+/// Hand a URL to the operating system — Telegram and WhatsApp deep links, mailto.
 ///
 /// The scheme allowlist is the entire security model, and it is enough:
 /// everything after the scheme is data to the registered protocol handler,
-/// never a command line. An http url would also "work" here, which is exactly
-/// why it is not on the list — the page has no business opening browsers.
+/// never a command line. An arbitrary http url would also "work" here, which
+/// is exactly why it is not on the list — the page has no business opening
+/// browsers. The two https entries for the apps are their documented
+/// browser fallbacks, used only when the app itself is not installed.
+///
+/// The URL goes to the shell's URL handler directly, not through `cmd /C
+/// start`: cmd reads `&` as a command separator, so a draft link —
+/// `whatsapp://send?phone=…&text=…` — would lose its text, or worse, have the
+/// rest of the line run as a command.
 #[tauri::command]
 fn open_external(url: String) -> Result<(), String> {
     let allowed = url.starts_with("tg://")
+        || url.starts_with("whatsapp://")
         || url.starts_with("mailto:")
         || url.starts_with("https://mail.google.com/")
-        || url.starts_with("https://web.telegram.org/");
+        || url.starts_with("https://web.telegram.org/")
+        || url.starts_with("https://t.me/")
+        || url.starts_with("https://wa.me/");
     if !allowed {
         return Err(format!("refusing to open non-allowlisted url: {url}"));
     }
-    // `start` needs the empty-title argument or it eats the url as a title.
-    std::process::Command::new("cmd")
-        .args(["/C", "start", "", &url])
+    if url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
+        return Err("refusing a url with spaces, quotes or control characters".to_string());
+    }
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", &url])
         .spawn()
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Whether an app is registered for a link scheme ("whatsapp", "tg").
+///
+/// Lets the page open the installed app — which Windows hands to the copy
+/// already running, rather than starting another — and fall back to the
+/// browser link only when there is no app, instead of Windows asking which
+/// app to look for in the Store.
+///
+/// Two places count: the classic registration (HKCR\<scheme>), and a default
+/// app chosen for the scheme, which is where a Store-installed app can show
+/// up instead. Only the first was testable on the machine this was written
+/// on — neither app was installed there.
+#[tauri::command]
+fn protocol_installed(scheme: String) -> bool {
+    if scheme.is_empty() || !scheme.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return false;
+    }
+    let found = |key: String| {
+        std::process::Command::new("reg")
+            .args(["query", &key])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    };
+    found(format!(r"HKCR\{scheme}"))
+        || found(format!(
+            r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{scheme}\UserChoice"
+        ))
 }
 
 #[tauri::command]
@@ -248,6 +289,7 @@ pub fn run() {
             set_content_protected,
             focus_window,
             open_external,
+            protocol_installed,
             open_telegram,
             tg_diag
         ])

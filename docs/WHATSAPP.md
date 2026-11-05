@@ -34,7 +34,7 @@ Answers recorded the same day:
 | 1 · Multi-platform plumbing, Telegram only | **done 2026-11-05.** All checks pass, and the restart proof passed against a throwaway docker Convex. Awaiting review. See the Phase 1 log below. |
 | 2 · WhatsApp adapter, offline | **done 2026-11-05.** 41 offline tests, mutation-checked. See the Phase 2 log. |
 | 3 · Live receive, test number | **built and proven locally, 2026-11-05**, including through a public tunnel. **Waiting on you:** pointing the Meta app's callback at the tunnel (it stops the clinic project receiving), then a message from your phone. See the Phase 3 log. |
-| 4 · Send through the outbox | not started |
+| 4 · Send through the outbox | **built and proven locally, 2026-11-05**, including the hand-off buttons in the real page. **Waiting on you:** one real send to your allow-listed number, and a click test of "Open in WhatsApp". See the Phase 4 log. |
 | 5 · Connect WhatsApp (Coexistence) | not started. Waits on Tech Provider status or a Solution Partner (BSP). |
 | 6 · Chat-export import | not started |
 
@@ -244,6 +244,101 @@ mutations behind an env flag the author's machine sets. (Q13)
    paste the printed callback URL and your verify token into Meta → WhatsApp →
    Configuration, and subscribe the `messages` field.
 3. Message the test number from your phone. It should appear in the dashboard.
+
+### Phase 4 log (2026-11-05)
+
+Q11/Q12 settled by your instruction: **both** apps' buttons are offered,
+each opens its own app with the draft typed in, and the running app is
+reused.
+
+Built:
+- **Delivery, honestly.** `WhatsAppSource.sendMessage` returns the wamid.
+  The message enters the thread only when a `sent`/`delivered`/`read` status
+  arrives; a `failed` status calls `onSendFailed` with the mapped reason and
+  the message never enters the thread. The thread feeds the decay engine's
+  view of the advisor's replies, so a reply the client never got must not
+  count. A status that beats the send's own response back is kept and
+  honoured (store tables `pending`, `statuses`). The bridge records the wamid
+  on the outbox row (`markSent({platformMessageId})`), and
+  `outbox.deliveryFailed` turns a row that is still `sent` into `failed` with
+  the reason. Never re-queued.
+- **Attachments on a platform without `sendFile`** now fail with "attachments
+  can't be sent on whatsapp yet" instead of silently sending the text alone.
+  Telegram is unaffected.
+- **Contact links** (`ContactLink` in `bridge/types.ts`). Each adapter builds
+  them: WhatsApp gives a `draft` link for any phone number
+  (`whatsapp://send?phone=…&text=…`, browser fallback `https://wa.me/…`).
+  Telegram gives a `draft` link by username or phone (`tg://resolve?…`,
+  fallback `t.me`), plus `call` (`tg://user?id=`) and `chat` (Telegram Web)
+  for its own chats. The bridge asks **every** connected source for every
+  chat and stores the result as `chats.links`. `threads.list` returns
+  `links` and `chatApp` (a label). The page never compares a platform: it
+  renders buttons from the links and shows the label.
+- **Page:** "Open in <app>" buttons in the reply composer, both draft rooms
+  and on idea cards (disabled when the idea isn't a send). The chat toggle
+  and placeholder say the client's app. The ☏ Call button, the after-send
+  "watch it land" step, and the "↗ <app>" button on suggestion rows each
+  appear only when the client has the matching link, so WhatsApp clients no
+  longer get Telegram's call screen. A hand-off writes an outbox row in the
+  new `handed` state (`outbox.recordHandoff`), never `queued`, and the
+  activity log shows it as "Opened in WhatsApp for you to send".
+- **Tauri shell** (`src-tauri/src/lib.rs`): `open_external` allows
+  `whatsapp://`, `https://wa.me/` and `https://t.me/`, refuses spaces, quotes
+  and control characters, and **opens through `rundll32
+  url.dll,FileProtocolHandler` instead of `cmd /C start`**. cmd reads `&` as a
+  command separator, which would have cut the text off every draft link (and
+  run the remainder as a command). New `protocol_installed(scheme)` checks
+  `HKCR\<scheme>` or a default-app choice, so the page opens the installed
+  app (Windows hands it to the running copy) and uses the browser link only
+  when there is no app.
+
+Verified:
+- 90 bridge tests (new: sent-status → thread, failed-status → reason and no
+  thread entry, early status, statuses for unknown sends, WhatsApp and
+  Telegram link building including injection attempts). `cargo check`
+  passes; the one warning (`let mut w`, lib.rs:141) predates this branch.
+- **Local proof** (`scripts-local/phase4-proof.ts`, throwaway Convex; the
+  bridge is stopped before anything is queued, so nothing can reach Meta),
+  9/9. The WhatsApp client is labelled "WhatsApp" with exactly the WhatsApp
+  draft link and no call/chat link. Seed clients read as Telegram with no
+  links. A hand-off is `handed` and never pending. `deliveryFailed` turns
+  sent into failed with the reason, and an unknown id changes nothing. A
+  rerun caught `deliveryFailed` patching an older row with the same id;
+  fixed to act only on rows still `sent`.
+- **The real page in headless Edge** (`scripts-local/ui-proof.ts`) against
+  the throwaway Convex: the WhatsApp client opens with the toggle "WhatsApp",
+  placeholder "Message Mei on WhatsApp…", one "Open in WhatsApp" button, and
+  no Call button. Screenshot checked.
+- Throwaway Convex, test store, web server and browser profile removed. The
+  real local Convex has the new schema pushed and still holds no data.
+
+Not verifiable here, and needs you:
+- **A real API send**: one message to your allow-listed number, inside the
+  24h window (message the test number first), then one outside it to see the
+  131047 reason. Only on your word.
+- **A click on "Open in WhatsApp"** in the Tauri app. Neither WhatsApp nor
+  Telegram is installed on this machine, so the "reuse the running app" path
+  and the Store-app detection in `protocol_installed` are untested. The
+  `rundll32` route keeps `&` by how it is documented to work; a click
+  confirms it.
+
+**Fixed on the way (pre-existing): live mode crashed on any client with no
+messages in the 120-day window.** `src/derive.ts` read the first and last
+message without checking there was one. On 2026-11-05 the demo client Grace
+Lim (H, all messages in June) had aged out of the window, so `?live` failed
+to load at all ("Cannot read properties of undefined (reading 'at')") and the
+page stayed on the seed. Exactly those clients are the ones the backend
+deliberately keeps ("a client who has said nothing in 120 days is the single
+most important row"). `threads.list` now also returns each client's
+first/last message time ever (`firstTs`/`lastTs`), and the page uses them
+when the window is empty. Verified: the grid loads all 6 clients, including H.
+
+**Q13 grows:** besides `demoStory`/`demoWork`, the bridge's startup import of
+`data/import/holdings.sample.csv` attaches the author's demo holdings and
+emails by client key. In the UI proof, the WhatsApp test client (E) was given
+`yaphongsan+vince@…` as its email. On your real database, your first real
+clients would inherit Vince's and Wen Shung's demo holdings and email
+addresses, and email replies would go to those addresses.
 
 **Before Phase 3:** nothing outstanding from Phase 1. Telegram stays
 unconfigured on this machine. A real-bridge restart test with Telegram needs
@@ -802,6 +897,15 @@ a QR code of the `wa.me` link to scan with the phone instead?
 creates a second client for the same person until identities are linked.
 Offer the cross-app button from v1 anyway, or only the client's own app until
 linking exists?
+
+**Q13 · Author-specific demo data writes into real clients.** `seed.demoStory`,
+`seed.demoWork` and the sample holdings import run on every bridge start and
+attach the original author's demo content (invented client messages, tasks,
+key points, holdings, email addresses) to whichever clients hold keys A–H.
+Proposed fix: only touch clients whose `sourceId` starts with `seed:`, and
+skip the sample holdings when the database has real clients, or gate all
+three behind an env flag set on the author's machine. Needs your call,
+because it changes the author's demo too.
 
 ---
 

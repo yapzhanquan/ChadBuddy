@@ -45,6 +45,16 @@ export interface SeedThread {
   /** Telegram handle, masked the way the advisor's phone would show it. */
   handle: string;
   messages: SeedMessage[];
+  /** Live only: the app this chat is on, as a label ("Telegram", "WhatsApp"). */
+  chatApp?: string;
+  /**
+   * Live only: epoch ms of the client's first and last message ever, not just
+   * inside the 120-day window `messages` covers. A client silent for longer
+   * than the window has no messages here at all, and is the case that matters
+   * most — these are what let the page still say when they last spoke.
+   */
+  firstTs?: number;
+  lastTs?: number;
 }
 
 /** Epoch ms for a seed message. */

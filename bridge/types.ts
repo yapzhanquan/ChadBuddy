@@ -100,6 +100,39 @@ export interface BridgeChat {
 }
 
 /**
+ * A way to reach a person in an app, built by the adapter that knows the app.
+ *
+ * The page renders these as buttons and fills `{text}`; it never learns a URL
+ * format or which platform a client is on. That is what lets "Open in
+ * WhatsApp" and "Open in Telegram" sit side by side without a platform check
+ * anywhere in src/.
+ */
+export interface ContactLink {
+  /** The button's name for the app: "WhatsApp", "Telegram". */
+  app: string;
+  /**
+   * draft — the chat, with `{text}` already typed in, for the advisor to send;
+   * call  — the app's call screen for this person;
+   * chat  — just the chat, e.g. to watch a sent message land.
+   */
+  kind: "draft" | "call" | "chat";
+  /** Opens the installed app; handed to the running copy if there is one. */
+  protocol?: string;
+  /** Opens through the browser, for when the app is not installed. */
+  https?: string;
+}
+
+/** What is known about a person, for building links in any app. */
+export interface Contact {
+  /** Digits only, international, no +. */
+  phone?: string;
+  /** Without the @. */
+  username?: string;
+  /** This platform's own chat id — present only when asking a chat's own platform. */
+  ownId?: string;
+}
+
+/**
  * What every platform adapter implements.
  *
  * `history` is the one place the platforms genuinely differ in capability, and
@@ -164,8 +197,21 @@ export interface Source {
    * consequences outside the machine. Everything else can be re-run; this
    * cannot be un-sent. The bridge is the sole holder of the socket, so this is
    * the one path from an approved draft to a real conversation.
+   *
+   * May return the platform's id for the sent message, when delivery is
+   * confirmed later and can still fail (see onSendFailed).
    */
-  sendMessage(chatId: string, text: string): Promise<void>;
+  sendMessage(chatId: string, text: string): Promise<string | void>;
+
+  /**
+   * A send that was accepted and then failed to deliver, by the id
+   * sendMessage returned. Optional: a platform that fails only synchronously
+   * never calls it. `reason` is written for the advisor.
+   */
+  onSendFailed?(cb: (platformMessageId: string, reason: string) => void): void;
+
+  /** Links into this platform's app for a person. Optional; none means no buttons. */
+  contactLinks?(contact: Contact): ContactLink[];
 
   close(): Promise<void>;
 }

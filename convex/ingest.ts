@@ -21,6 +21,7 @@ import { internalMutation, internalQuery, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import { contactLink } from "./schema";
 import {
   DEFAULT_PLATFORM,
   chatBySource,
@@ -62,6 +63,7 @@ export const upsertChats = mutation({
         lastTs: v.number(),
         msgCount: v.number(),
         spanDays: v.number(),
+        links: v.optional(v.array(contactLink)),
       }),
     ),
   },

@@ -168,15 +168,44 @@ export async function queueSend(key: ClientKey, text: string, ideaRank?: string,
   return res.to;
 }
 
+/** A way into an app for one person, built by the bridge (bridge/types.ts ContactLink). */
+export interface ContactLink {
+  app: string;
+  kind: "draft" | "call" | "chat";
+  protocol?: string;
+  https?: string;
+}
+
 /**
  * Per-client facts that ride threads:list but are not messages: the platform
- * sourceId (for the Telegram deep link) and the email on file. Held here so
- * the render path can ask synchronously.
+ * sourceId (for the Telegram call window), the email on file, the app their
+ * chat is on (a label — shown, never compared) and the links into apps that
+ * can reach them. Held here so the render path can ask synchronously.
  */
-const meta = new Map<string, { sourceId: string; email: string | null }>();
+export interface ClientMeta {
+  sourceId: string;
+  email: string | null;
+  chatApp: string;
+  links: ContactLink[];
+}
+const meta = new Map<string, ClientMeta>();
 
-export function clientMeta(key: ClientKey): { sourceId: string; email: string | null } | null {
+export function clientMeta(key: ClientKey): ClientMeta | null {
   return meta.get(key) ?? null;
+}
+
+/**
+ * The advisor took a draft to an app to send it there. Recorded, not sent:
+ * the message reaches the thread when the app reports it.
+ */
+export async function recordHandoff(key: ClientKey, text: string, app: string, ideaRank?: string): Promise<void> {
+  if (!convex) return;
+  await convex.mutation(mut("outbox", "recordHandoff"), {
+    key,
+    text,
+    app,
+    ...(ideaRank === undefined ? {} : { ideaRank }),
+  });
 }
 
 /**
@@ -495,8 +524,19 @@ function pushStages(): void {
   client.onUpdate(q("threads", "list"), {}, (value) => {
     const next = value as SeedThread[];
 
-    for (const row of value as Array<{ key: string; sourceId?: string; email?: string | null }>) {
-      meta.set(row.key, { sourceId: row.sourceId ?? "", email: row.email ?? null });
+    for (const row of value as Array<{
+      key: string;
+      sourceId?: string;
+      email?: string | null;
+      chatApp?: string;
+      links?: ContactLink[];
+    }>) {
+      meta.set(row.key, {
+        sourceId: row.sourceId ?? "",
+        email: row.email ?? null,
+        chatApp: row.chatApp ?? "Telegram",
+        links: row.links ?? [],
+      });
     }
 
     if (!primed) {

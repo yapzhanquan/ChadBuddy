@@ -232,11 +232,39 @@ describe("the picker", () => {
   });
 });
 
+/** A status webhook for something the API sent. */
+const status = (id: string, state: string, code?: number) => ({
+  object: "whatsapp_business_account",
+  entry: [
+    {
+      id: "w",
+      changes: [
+        {
+          field: "messages",
+          value: {
+            metadata: { display_phone_number: "15550783881", phone_number_id: PHONE_ID },
+            statuses: [
+              {
+                id,
+                status: state,
+                timestamp: String(T0),
+                recipient_id: CLIENT,
+                ...(code === undefined ? {} : { errors: [{ code, title: "x", message: "x" }] }),
+              },
+            ],
+          },
+        },
+      ],
+    },
+  ],
+});
+
 describe("sending", () => {
-  test("posts a text to +<digits> and puts the sent message in the thread as the advisor's", async () => {
+  test("posts a text to +<digits>, returns the wamid, and enters the thread only once WhatsApp says sent", async () => {
     const s = await connected();
     s.listen();
-    await s.source.sendMessage(CLIENT, "  Thursday 4pm works  ");
+    const wamid = await s.source.sendMessage(CLIENT, "  Thursday 4pm works  ");
+    expect(wamid).toBe("wamid.SENT1");
     const post = s.graph.calls.find((c) => c.method === "POST");
     expect(post?.body).toEqual({
       messaging_product: "whatsapp",
@@ -245,8 +273,50 @@ describe("sending", () => {
       type: "text",
       text: { preview_url: false, body: "Thursday 4pm works" },
     });
+    expect(s.messages).toHaveLength(0);
+
+    s.source.receive(parseWebhook(status("wamid.SENT1", "sent")));
+    s.source.receive(parseWebhook(status("wamid.SENT1", "delivered")));
     expect(s.messages).toEqual([[CLIENT, { sourceId: "wamid.SENT1", from: "advisor", ts: NOW, text: "Thursday 4pm works" }]]);
     expect((await s.source.history(CLIENT, 0)).map((m) => m.sourceId)).toEqual(["wamid.SENT1"]);
+  });
+
+  test("accepted then failed: the outbox is told why, and the message never enters the thread", async () => {
+    const s = await connected();
+    s.listen();
+    const failures: Array<[string, string]> = [];
+    s.source.onSendFailed((id, reason) => failures.push([id, reason]));
+    await s.source.sendMessage(CLIENT, "Checking in");
+    s.source.receive(parseWebhook(status("wamid.SENT1", "failed", 131047)));
+    s.source.receive(parseWebhook(status("wamid.SENT1", "failed", 131047)));
+    expect(failures).toEqual([["wamid.SENT1", "Outside WhatsApp's 24h window, so reply from the app or use a template."]]);
+    expect(s.messages).toHaveLength(0);
+    expect(await s.source.history(CLIENT, 0)).toHaveLength(0);
+  });
+
+  test("a status that beats the send's own response back is still honoured", async () => {
+    const s = await connected();
+    s.listen();
+    s.source.receive(parseWebhook(status("wamid.SENT1", "sent")));
+    await s.source.sendMessage(CLIENT, "Fast network");
+    expect(s.messages.map(([, m]) => m.sourceId)).toEqual(["wamid.SENT1"]);
+  });
+
+  test("an early failure status makes the send itself throw, with the reason", async () => {
+    const s = await connected();
+    s.source.receive(parseWebhook(status("wamid.SENT1", "failed", 131026)));
+    await expect(s.source.sendMessage(CLIENT, "hi")).rejects.toThrow("Not a WhatsApp number");
+  });
+
+  test("statuses for messages this source never sent change nothing", async () => {
+    const s = await connected();
+    s.listen();
+    const failures: string[] = [];
+    s.source.onSendFailed((id) => failures.push(id));
+    s.source.receive(parseWebhook(status("wamid.FROMAPP", "failed", 131000)));
+    s.source.receive(parseWebhook(status("wamid.FROMAPP2", "read")));
+    expect(failures).toHaveLength(0);
+    expect(s.messages).toHaveLength(0);
   });
 
   test("outside the 24h window: a clear reason, one attempt, nothing stored", async () => {
@@ -285,5 +355,26 @@ describe("sending", () => {
     const s = await connected();
     await expect(s.source.sendMessage(CLIENT, "   ")).rejects.toThrow("empty");
     expect(s.graph.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+});
+
+describe("contact links", () => {
+  test("a phone number gets a WhatsApp draft link: the app first, the browser as fallback", async () => {
+    const s = await connected();
+    expect(s.source.contactLinks({ phone: CLIENT })).toEqual([
+      {
+        app: "WhatsApp",
+        kind: "draft",
+        protocol: `whatsapp://send?phone=${CLIENT}&text={text}`,
+        https: `https://wa.me/${CLIENT}?text={text}`,
+      },
+    ]);
+  });
+
+  test("no phone, or something that is not one, gets no link", async () => {
+    const s = await connected();
+    expect(s.source.contactLinks({ username: "someone" })).toEqual([]);
+    expect(s.source.contactLinks({ phone: "12" })).toEqual([]);
+    expect(s.source.contactLinks({ phone: "6012&x=1" })).toEqual([]);
   });
 });

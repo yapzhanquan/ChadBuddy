@@ -27,7 +27,9 @@ export interface OutboxRow {
   kind: string | null;
   ideaRank: string | null;
   fileName: string | null;
-  state: "queued" | "sent" | "failed";
+  state: "queued" | "sent" | "failed" | "handed";
+  /** For "handed": the app the advisor took the draft to. */
+  handedTo?: string | null;
   queuedTs: number;
   sentTs: number | null;
   error: string | null;
@@ -53,6 +55,7 @@ export type AutoKind =
   | "auto-reply"
   | "sent"
   | "queued"
+  | "handed"
   | "failed"
   | "task"
   | "suggestion"
@@ -83,6 +86,7 @@ const GLYPH: Record<AutoKind, string> = {
   "auto-reply": "⟳",
   sent: "✓",
   queued: "…",
+  handed: "↗",
   failed: "✕",
   task: "▸",
   suggestion: "?",
@@ -131,6 +135,15 @@ export function autopilotRows(limit = 40): AutoRow[] {
         kind: "sent",
         glyph: GLYPH.sent,
         label: `Sent after your approval · ${nameOf(r.key)}`,
+      });
+    } else if (r.state === "handed") {
+      // Nothing was sent from here: the advisor took the draft to the app.
+      out.push({
+        ...base,
+        ts: r.queuedTs,
+        kind: "handed",
+        glyph: GLYPH.handed,
+        label: `Opened in ${r.handedTo ?? "the app"} for you to send · ${nameOf(r.key)}`,
       });
     } else if (r.state === "failed") {
       out.push({

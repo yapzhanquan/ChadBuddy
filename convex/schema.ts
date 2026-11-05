@@ -29,6 +29,18 @@ import { v } from "convex/values";
  */
 const platform = v.optional(v.union(v.literal("telegram"), v.literal("whatsapp")));
 
+/**
+ * Ways to reach a person in an app, built by the bridge's adapters (see
+ * ContactLink in bridge/types.ts). Stored, not computed, so the page renders
+ * buttons from data and never learns a URL format or a platform.
+ */
+export const contactLink = v.object({
+  app: v.string(),
+  kind: v.union(v.literal("draft"), v.literal("call"), v.literal("chat")),
+  protocol: v.optional(v.string()),
+  https: v.optional(v.string()),
+});
+
 export default defineSchema({
   /**
    * Every conversation the account can see, tracked or not — this is what the
@@ -48,6 +60,8 @@ export default defineSchema({
     msgCount: v.number(),
     /** Age in days of the oldest message. Below ~120 there is no baseline to decay from. */
     spanDays: v.number(),
+    /** Draft, call and chat links into whichever apps can reach this person. */
+    links: v.optional(v.array(contactLink)),
   })
     .index("by_platform_source", ["platform", "sourceId"])
     // Legacy rows with no platform are only reachable through this one.
@@ -305,13 +319,26 @@ export default defineSchema({
     /** An attached file, held in Convex storage until the bridge delivers. */
     fileId: v.optional(v.id("_storage")),
     fileName: v.optional(v.string()),
-    state: v.union(v.literal("queued"), v.literal("sent"), v.literal("failed")),
+    /**
+     * "handed" is a draft the advisor took to an app to send themselves — the
+     * route outside WhatsApp's 24h window. Nothing here sends it; the message
+     * enters the thread when the app reports it (an echo, a Telegram event).
+     */
+    state: v.union(v.literal("queued"), v.literal("sent"), v.literal("failed"), v.literal("handed")),
+    /** For "handed": which app it went to. */
+    handedTo: v.optional(v.string()),
     queuedTs: v.number(),
     sentTs: v.optional(v.number()),
+    /**
+     * The platform's id for a sent message, where delivery is confirmed later
+     * and can still fail — so a later failure finds its row.
+     */
+    platformMessageId: v.optional(v.string()),
     error: v.optional(v.string()),
   })
     .index("by_state", ["state"])
-    .index("by_client", ["clientId"]),
+    .index("by_client", ["clientId"])
+    .index("by_platform_message", ["platformMessageId"]),
 
   /**
    * Connection state, single row. The bridge writes it; the island subscribes.

@@ -52,7 +52,58 @@ export class WaStore {
         key   TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS pending (
+        wamid TEXT PRIMARY KEY,
+        chat  TEXT NOT NULL,
+        ts    INTEGER NOT NULL,
+        text  TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS statuses (
+        wamid  TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        reason TEXT
+      );
     `);
+  }
+
+  /*
+   * Sends in flight. An API send is accepted long before it is delivered, and
+   * the thread is a record of what the client actually received — the decay
+   * engine reads the advisor's replies — so a sent message waits here until a
+   * status says it went, and is dropped if one says it failed. A status can
+   * also beat the send's own response back, so statuses are kept too.
+   */
+
+  addPending(wamid: string, chat: string, ts: number, text: string): void {
+    this.#db
+      .prepare("INSERT OR IGNORE INTO pending (wamid, chat, ts, text) VALUES ($w, $c, $ts, $t)")
+      .run({ w: wamid, c: chat, ts, t: text });
+  }
+
+  /** Remove and return a send in flight, or null if it is not one. */
+  takePending(wamid: string): { chat: string; message: BridgeMessage } | null {
+    const row = this.#db.prepare("SELECT chat, ts, text FROM pending WHERE wamid = $w").get({ w: wamid }) as
+      | { chat: string; ts: number; text: string }
+      | null;
+    if (!row) return null;
+    this.#db.prepare("DELETE FROM pending WHERE wamid = $w").run({ w: wamid });
+    return { chat: row.chat, message: { sourceId: wamid, from: "advisor", ts: row.ts, text: row.text } };
+  }
+
+  noteStatus(wamid: string, status: string, reason: string | null): void {
+    // A failure is final; a later "read" must not paper over it.
+    this.#db
+      .prepare(
+        `INSERT INTO statuses (wamid, status, reason) VALUES ($w, $s, $r)
+         ON CONFLICT(wamid) DO UPDATE SET status = $s, reason = $r WHERE statuses.status <> 'failed'`,
+      )
+      .run({ w: wamid, s: status, r: reason });
+  }
+
+  statusOf(wamid: string): { status: string; reason: string | null } | null {
+    return (this.#db.prepare("SELECT status, reason FROM statuses WHERE wamid = $w").get({ w: wamid }) as
+      | { status: string; reason: string | null }
+      | null) ?? null;
   }
 
   /**

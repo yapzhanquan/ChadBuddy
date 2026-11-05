@@ -27,7 +27,7 @@ import { funnelElement } from "./funnel.tsx";
 import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
-import { acceptProposal, askAgent, clientMeta, declineProposal, initLive, liveHoldings, liveNotes, queueSend, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
+import { acceptProposal, askAgent, clientMeta, declineProposal, initLive, liveHoldings, liveNotes, queueSend, recordHandoff, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
 import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
@@ -54,7 +54,7 @@ import type { NewsCard } from "./desk.ts";
 import { newsBoard } from "./desk.ts";
 import { deskView, dismissBrief, snoozeBrief } from "./desk.ts";
 import { initDrag } from "./drag.ts";
-import { focusWindow, isTauri, openExternal, openTelegram, quit, reportHotRect, setContentProtected, watchHotRect } from "./shell.ts";
+import { focusWindow, isTauri, openExternal, openLink, openTelegram, quit, reportHotRect, setContentProtected, watchHotRect } from "./shell.ts";
 
 /* ── tiny helpers ────────────────────────────────────────────────── */
 
@@ -2106,7 +2106,13 @@ function needsReviewCard(): string {
         <div class="ctxacts">
           <button class="btn acc sm" data-act="sugg-accept" data-sugg="${e(s.id)}">✓ Add to plan</button>
           <button class="btn sm" data-act="sugg-dismiss" data-sugg="${e(s.id)}">✕ No</button>
-          <button class="btn sm" data-act="${s.kind === "email" ? "ext-gmail" : "ext-tg"}" data-client="${s.clientKey}">↗ ${s.kind === "email" ? "Gmail" : "Telegram"}</button>
+          ${
+            s.kind === "email"
+              ? `<button class="btn sm" data-act="ext-gmail" data-client="${s.clientKey}">↗ Gmail</button>`
+              : s.clientKey && chatLink(s.clientKey)
+                ? `<button class="btn sm" data-act="ext-tg" data-client="${s.clientKey}">↗ ${e(chatAppOf(s.clientKey))}</button>`
+                : ""
+          }
         </div>
       </div>`;
     })
@@ -2699,6 +2705,39 @@ function canTelegram(key: ClientKey): boolean {
   return m !== null && m.sourceId !== "" && !m.sourceId.startsWith("seed:");
 }
 
+/** A web chat to open for this client, if their app has one (Telegram Web does). */
+function chatLink(key: ClientKey): { https?: string } | undefined {
+  return clientMeta(key)?.links.find((l) => l.kind === "chat");
+}
+
+/** The app this client's chat is on, as the bridge labelled it. Shown, never compared. */
+function chatAppOf(key: ClientKey): string {
+  return clientMeta(key)?.chatApp ?? "Telegram";
+}
+
+/**
+ * "Open in WhatsApp" / "Open in Telegram": one button per app that can reach
+ * this person, from links the bridge built. Each opens that app on the chat
+ * with the draft typed in, and the advisor presses send there — the way out
+ * of WhatsApp's 24h window, since the app's own messages have none. The page
+ * reads `app` as a label and nothing else; which apps appear is the bridge's
+ * call, not a platform check here.
+ */
+function handoffButtons(key: ClientKey, from: "reply" | "room" | "idea", rank?: string, disabled = false): string {
+  const own = chatAppOf(key);
+  return (clientMeta(key)?.links ?? [])
+    .filter((l) => l.kind === "draft")
+    .map((l) => {
+      const elsewhere =
+        l.app === own ? "" : " Their reply there arrives as a separate client until the two accounts are linked.";
+      return `<button class="btn ghost" data-act="handoff" data-client="${e(key)}" data-from="${from}"${
+        rank === undefined ? "" : ` data-rank="${e(rank)}"`
+      } data-app="${e(l.app)}"${disabled ? " disabled" : ""}
+        title="Opens ${e(l.app)} on this chat with the draft typed in. You press send there.${e(elsewhere)}">Open in ${e(l.app)}</button>`;
+    })
+    .join("");
+}
+
 /** An address on file is all email needs — no chat has to exist behind it. */
 function canEmail(key: ClientKey): boolean {
   return (clientMeta(key)?.email ?? "") !== "";
@@ -2720,7 +2759,7 @@ function reachable(key: ClientKey): boolean {
 function sendButton(key: ClientKey): string {
   const em = state.replyVia === "em";
   const ok = em ? canEmail(key) : canTelegram(key);
-  const why = em ? "No email address on file for this client" : "No Telegram chat behind this client — seeded book data";
+  const why = em ? "No email address on file for this client" : "No chat behind this client — seeded book data";
   return `<button class="btn acc" data-act="room-send" data-client="${key}"${
     ok ? "" : ` disabled title="${e(why)}"`
   }>${ok ? "Approve &amp; send" : em ? "No address to send to" : "No chat to send to"}</button>`;
@@ -2981,10 +3020,11 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
             <textarea id="roomdraft" data-keep>${e(state.roomText ?? draft)}</textarea>
             <div class="ctxacts">
               <span class="seg2" style="display:inline-flex">
-                <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">Telegram</button>
+                <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">${e(chatAppOf(c.key))}</button>
                 <button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
               </span>
               ${sendButton(c.key)}
+              ${handoffButtons(c.key, "room")}
               <button class="btn" data-act="room-attach">⊕ Attach file</button>
               <button class="btn" data-act="room-regen">↻ Regenerate</button>
               <input type="file" id="roomfile" style="display:none">
@@ -3103,7 +3143,7 @@ function clientTile(c: ClientView): string {
         <span class="n"><span class="v" style="color:${owed ? inkOf(c.ledgerTone) : "var(--t1)"}">${owed}</span><span class="lbl">open items</span></span>
       </span>
 
-      <span class="go">☏ Telegram · ${c.clientMessageCount} theirs <b>Open →</b></span>
+      <span class="go">☏ ${e(chatAppOf(c.key))} · ${c.clientMessageCount} theirs <b>Open →</b></span>
     </button>`;
 }
 
@@ -3221,7 +3261,7 @@ function answer(c: ClientView, intent: AskIntent): AskTurn {
     case "history":
       return {
         from: "agent",
-        text: `<b>${c.messageCount}</b> messages since ${e(dateShort.format(c.firstContact))}, ${c.clientMessageCount} of them theirs. Last contact ${e(dateShort.format(c.lastContact))} — ${days} days ago. Telegram, the phone log and meeting notes — nothing else was read.<br>${e(c.headline)}`,
+        text: `<b>${c.messageCount}</b> messages since ${e(dateShort.format(c.firstContact))}, ${c.clientMessageCount} of them theirs. Last contact ${e(dateShort.format(c.lastContact))} — ${days} days ago. ${e(chatAppOf(c.key))}, the phone log and meeting notes — nothing else was read.<br>${e(c.headline)}`,
       };
 
     default:
@@ -3267,6 +3307,7 @@ function askTurn(t: AskTurn, c: ClientView): string {
               ${i.intent === "send" ? "" : "disabled"}
               title="${i.intent === "send" ? "Send this draft to the client as you" : "Not a send — this recommendation is to " + e(i.intent)}"
             >${e(i.btn)}</button>
+            ${handoffButtons(c.key, "idea", i.rank, i.intent !== "send")}
             ${
               isEditing(c.key, i.rank)
                 ? `<button class="btn ghost" data-act="edit-cancel">Revert</button>`
@@ -3449,6 +3490,8 @@ function keyInfoTile(c: ClientView): string {
 function callButton(c: ClientView): string {
   const meta = clientMeta(c.key);
   if (!isTauri || !meta || meta.sourceId === "" || meta.sourceId.startsWith("seed:")) return "";
+  // Only an app that can ring this person built a call link; WhatsApp's Cloud API cannot.
+  if (!meta.links.some((l) => l.kind === "call")) return "";
   return `<button class="btn callbtn" data-act="call-tg" data-client="${c.key}"
     title="Opens the call screen in Telegram">☏ Call</button>`;
 }
@@ -3487,15 +3530,16 @@ function composer(c: ClientView): string {
   return `
     <div class="composer">
       <div class="cvia">
-        <button class="cv${via === "tg" ? " on" : ""}" data-act="reply-via" data-via="tg">Telegram</button>
+        <button class="cv${via === "tg" ? " on" : ""}" data-act="reply-via" data-via="tg">${e(chatAppOf(c.key))}</button>
         <button class="cv${via === "em" ? " on" : ""}" data-act="reply-via" data-via="em"
           ${emailReady ? "" : `title="No email on file — add one in Basic information"`}>Email${emailReady ? "" : " ·?"}</button>
       </div>
       <textarea class="replybox" data-act="reply-input" rows="2"
-        placeholder="${via === "tg" ? `Message ${e(c.name.split(" ")[0]!)} on Telegram…` : `Email ${e(c.name.split(" ")[0]!)}…`}">${e(state.replyDraft)}</textarea>
+        placeholder="${via === "tg" ? `Message ${e(c.name.split(" ")[0]!)} on ${e(chatAppOf(c.key))}…` : `Email ${e(c.name.split(" ")[0]!)}…`}">${e(state.replyDraft)}</textarea>
       <div class="crow">
         <span class="mt">${via === "tg" ? "sends as you, lands in this thread" : emailReady ? `to ${e(meta?.email ?? "")}` : "add an email first"}</span>
         <button class="btn acc" data-act="reply-send" data-client="${c.key}">Send</button>
+        ${via === "tg" ? handoffButtons(c.key, "reply") : ""}
       </div>
     </div>`;
 }
@@ -4094,10 +4138,11 @@ function stageRoom(key: ClientKey, stage: Stage): string {
               <textarea id="roomdraft" data-keep>${e(state.roomText ?? draft)}</textarea>
               <div class="ctxacts">
                 <span class="seg2" style="display:inline-flex">
-                  <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">Telegram</button>
+                  <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">${e(chatAppOf(c.key))}</button>
                   <button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
                 </span>
                 ${sendButton(c.key)}
+                ${handoffButtons(c.key, "room")}
                 <button class="btn" data-act="room-regen">↻ Regenerate</button>
                 <button class="btn" data-act="room-attach">⊕ Attach file</button>
                 <input type="file" id="roomfile" style="display:none" aria-hidden="true">
@@ -4123,8 +4168,9 @@ function stageRoom(key: ClientKey, stage: Stage): string {
  */
 function showSendExternally(who: ClientKey, via: "tg" | "em"): void {
   if (via === "tg") {
-    const src = clientMeta(who)?.sourceId ?? "";
-    openExternal(src !== "" ? `https://web.telegram.org/a/#${src}` : "https://web.telegram.org/a/");
+    // Only an app with a web chat to watch built a chat link.
+    const chat = clientMeta(who)?.links.find((l) => l.kind === "chat");
+    if (chat?.https) openExternal(chat.https);
   } else {
     const em = clientMeta(who)?.email ?? "";
     openExternal(`https://mail.google.com/mail/u/0/#search/${encodeURIComponent(em !== "" ? `in:sent to:${em}` : "in:sent")}`);
@@ -4826,8 +4872,39 @@ island.addEventListener("click", (ev) => {
       const meta2 = who ? clientMeta(who) : null;
       if (meta2 && meta2.sourceId !== "" && !meta2.sourceId.startsWith("seed:")) {
         const id = meta2.sourceId;
-        void openTelegram(id).catch(() => openExternal(`tg://user?id=${id}`));
+        const call = meta2.links.find((l) => l.kind === "call");
+        if (call?.protocol) {
+          const fallback = call.protocol;
+          void openTelegram(id).catch(() => openExternal(fallback));
+        }
       }
+      return;
+    }
+
+    /* Take the draft to the app: record it, then open the app on the chat
+       with the text typed in. The advisor sends it there; the message comes
+       back into the thread when the app reports it. */
+    case "handoff": {
+      const who = hit.dataset.client as ClientKey | undefined;
+      const app = hit.dataset.app ?? "";
+      const link = who ? clientMeta(who)?.links.find((l) => l.kind === "draft" && l.app === app) : undefined;
+      if (!who || !link) return;
+      let text = "";
+      let rank: string | undefined;
+      if (hit.dataset.from === "reply") text = state.replyDraft;
+      else if (hit.dataset.from === "room")
+        text = (document.getElementById("roomdraft") as HTMLTextAreaElement | null)?.value ?? "";
+      else {
+        rank = hit.dataset.rank;
+        const idea = rank === undefined ? undefined : (ideas[who] ?? []).find((x) => x.rank === rank);
+        text = rank !== undefined && isEditing(who, rank) ? state.editText : (idea?.draft ?? "");
+      }
+      text = text.trim();
+      if (text === "") return;
+      void recordHandoff(who, text, app, rank).catch((err) =>
+        console.error("[chadbuddy] hand-off not recorded", err instanceof Error ? err.message : err),
+      );
+      void openLink(link, text);
       return;
     }
 
@@ -5057,8 +5134,8 @@ island.addEventListener("click", (ev) => {
     }
     case "ext-tg": {
       if (!key) return;
-      const src = clientMeta(key)?.sourceId ?? "";
-      openExternal(src !== "" ? `https://web.telegram.org/a/#${src}` : "https://web.telegram.org/a/");
+      const chat = chatLink(key);
+      if (chat?.https) openExternal(chat.https);
       return;
     }
 

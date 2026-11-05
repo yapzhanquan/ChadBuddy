@@ -214,6 +214,38 @@ export function openExternal(url: string): void {
   void rawInvoke?.("open_external", { url });
 }
 
+/** Whether the OS has an app for a link scheme. False outside the shell. */
+async function protocolInstalled(scheme: string): Promise<boolean> {
+  try {
+    return (await rawInvoke?.("protocol_installed", { scheme })) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Open an app link built by the bridge, with `{text}` filled in.
+ *
+ * The app's own scheme first: Windows hands it to the copy already running,
+ * which switches to that chat and types the draft — no second window, no
+ * reopening the app on every click. The https link is the fallback when no
+ * app is installed; in a plain browser tab it is the only option. Either way
+ * the advisor still presses send in the app: nothing here sends.
+ */
+export async function openLink(link: { protocol?: string; https?: string }, text: string): Promise<void> {
+  const fill = (template: string): string => template.replace("{text}", encodeURIComponent(text));
+  if (isTauri) {
+    const scheme = link.protocol?.split(":")[0] ?? "";
+    if (link.protocol && (await protocolInstalled(scheme))) {
+      openExternal(fill(link.protocol));
+      return;
+    }
+    if (link.https) openExternal(fill(link.https));
+    return;
+  }
+  if (link.https) window.open(fill(link.https), "_blank", "noopener");
+}
+
 export function quit(): void {
   invoke("quit");
 }

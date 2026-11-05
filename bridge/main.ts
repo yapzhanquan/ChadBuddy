@@ -19,7 +19,16 @@ import type { FunctionReference } from "convex/server";
 
 import { TelegramSource } from "./telegram/source.ts";
 import { whatsappSources } from "./whatsapp/index.ts";
-import { DAY, WANTED_DAYS, type BridgeChat, type BridgeMessage, type Platform, type Source } from "./types.ts";
+import {
+  DAY,
+  WANTED_DAYS,
+  type BridgeChat,
+  type BridgeMessage,
+  type Contact,
+  type ContactLink,
+  type Platform,
+  type Source,
+} from "./types.ts";
 import { readHoldingsCsv } from "../shared/holdingsCsv.ts";
 import { MISSING_CONVEX, convexUrl as resolveConvexUrl } from "../scripts/convex-url.ts";
 
@@ -165,6 +174,7 @@ const API = {
   pendingSends: q("outbox", "pending"),
   markSent: m("outbox", "markSent"),
   markFailed: m("outbox", "markFailed"),
+  deliveryFailed: m("outbox", "deliveryFailed"),
   setPairing: m("ingest", "setPairing"),
   upsertChats: m("ingest", "upsertChats"),
   ingestBatch: m("ingest", "ingestBatch"),
@@ -204,9 +214,38 @@ async function ingest(source: Source, sourceId: string, messages: BridgeMessage[
   return inserted;
 }
 
+/** Every connected source, so links can be built in every app, not just the chat's own. */
+let active: Source[] = [];
+
+/**
+ * What a chat's handle says about the person: "@name" is a username, a run of
+ * digits is a phone number. Telegram writes phones bare, WhatsApp with a +.
+ */
+function contactOf(chat: BridgeChat): Contact {
+  if (chat.handle.startsWith("@")) return { username: chat.handle.slice(1) };
+  const phone = chat.handle.replace(/\D/g, "");
+  return phone.length >= 7 ? { phone } : {};
+}
+
+/**
+ * Attach every app's links to each chat. A chat's own platform also gets its
+ * id, for links only it can build (Telegram's call screen). A person with a
+ * phone number gets a draft link in every app that can make one — that is
+ * the "open in Telegram or WhatsApp" choice, decided by data, not by the page.
+ */
+function withLinks(source: Source, chats: BridgeChat[]): Array<BridgeChat & { links: ContactLink[] }> {
+  return chats.map((chat) => {
+    const contact = contactOf(chat);
+    const links = active.flatMap(
+      (s) => s.contactLinks?.(s === source ? { ...contact, ownId: chat.sourceId } : contact) ?? [],
+    );
+    return { ...chat, links };
+  });
+}
+
 async function publishChats(source: Source): Promise<BridgeChat[]> {
   const chats = await source.listChats(50);
-  await convex.mutation(API.upsertChats, { platform: source.platform, chats });
+  await convex.mutation(API.upsertChats, { platform: source.platform, chats: withLinks(source, chats) });
   console.log(`[bridge] published ${chats.length} ${source.platform} chats to the picker`);
   return chats;
 }
@@ -281,7 +320,7 @@ async function promoteChat(source: Source, chat: BridgeChat, why: string): Promi
   if (promoting.has(key)) return;
   promoting.add(key);
 
-  await convex.mutation(API.upsertChats, { platform: source.platform, chats: [chat] });
+  await convex.mutation(API.upsertChats, { platform: source.platform, chats: withLinks(source, [chat]) });
   const picked = (await convex.mutation(API.pickClients, {
     platform: source.platform,
     sourceIds: [chat.sourceId],
@@ -499,6 +538,15 @@ async function startSource(source: Source): Promise<void> {
     })();
   });
 
+  /* Accepted, then not delivered (WhatsApp says so after the fact). The row
+     goes from sent to failed with the reason; nothing is re-sent. */
+  source.onSendFailed?.((platformMessageId, reason) => {
+    void convex
+      .mutation(API.deliveryFailed, { platformMessageId, error: reason })
+      .then(() => console.error(`[send failed] ${source.platform} · ${reason}`))
+      .catch((err) => console.error(`[send failed] could not record: ${err instanceof Error ? err.message : err}`));
+  });
+
   source.onCall((chatId, call) => {
     void convex
       .mutation(API.telegramCall, {
@@ -529,6 +577,7 @@ async function main(): Promise<void> {
     if (await connectSource(source)) connected.push(source);
   }
   if (connected.length === 0) process.exit(1);
+  active = connected;
 
   await syncHoldings();
   // Demo book of dated work: idempotent (demo: refs), so every startup is free.
@@ -602,6 +651,9 @@ async function main(): Promise<void> {
         try {
           const source = running.get(row.platform);
           if (!source) throw new Error(`no ${row.platform} connection on this bridge`);
+          // Sending the text alone would quietly drop what the advisor attached.
+          if (row.fileUrl && !source.sendFile) throw new Error(`attachments can't be sent on ${row.platform} yet`);
+          let platformMessageId: string | void = undefined;
           if (row.fileUrl && source.sendFile) {
             const res = await fetch(row.fileUrl);
             if (!res.ok) throw new Error(`attachment fetch ${res.status}`);
@@ -612,9 +664,12 @@ async function main(): Promise<void> {
               caption: row.text,
             });
           } else {
-            await source.sendMessage(row.sourceId, row.text);
+            platformMessageId = await source.sendMessage(row.sourceId, row.text);
           }
-          await convex.mutation(API.markSent, { id: row._id });
+          await convex.mutation(API.markSent, {
+            id: row._id,
+            ...(typeof platformMessageId === "string" ? { platformMessageId } : {}),
+          });
           console.log(`[sent] ${row.sourceId}: ${row.text.slice(0, 60)}${row.fileUrl ? " +file" : ""}`);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);

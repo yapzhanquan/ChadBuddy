@@ -23,6 +23,12 @@ export const platformValidator = v.union(v.literal("telegram"), v.literal("whats
 
 export type Platform = "telegram" | "whatsapp";
 
+/**
+ * The app's name, for the page to show. The page renders this label and never
+ * compares it, so "which platform is this client on" stays out of src/.
+ */
+export const PLATFORM_LABEL: Record<Platform, string> = { telegram: "Telegram", whatsapp: "WhatsApp" };
+
 /** The platform everything was before there was a choice. */
 export const DEFAULT_PLATFORM: Platform = "telegram";
 

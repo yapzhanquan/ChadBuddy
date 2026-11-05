@@ -98,9 +98,61 @@ export const uploadUrl = mutation({
 });
 
 export const markSent = mutation({
-  args: { id: v.id("outbox") },
-  handler: async (ctx, { id }) => {
-    await ctx.db.patch(id, { state: "sent", sentTs: Date.now() });
+  args: { id: v.id("outbox"), platformMessageId: v.optional(v.string()) },
+  handler: async (ctx, { id, platformMessageId }) => {
+    await ctx.db.patch(id, {
+      state: "sent",
+      sentTs: Date.now(),
+      ...(platformMessageId === undefined ? {} : { platformMessageId }),
+    });
+  },
+});
+
+/**
+ * A send that was accepted and then not delivered — WhatsApp reports this
+ * after the fact. Turns the row from sent to failed with the reason. Never
+ * re-queues: whether to try again is the advisor's call.
+ */
+export const deliveryFailed = mutation({
+  args: { platformMessageId: v.string(), error: v.string() },
+  handler: async (ctx, { platformMessageId, error }) => {
+    // Ids are the platform's and unique in practice; acting only on rows still
+    // marked sent keeps a failure from rewriting a row that already settled.
+    const rows = await ctx.db
+      .query("outbox")
+      .withIndex("by_platform_message", (q) => q.eq("platformMessageId", platformMessageId))
+      .take(8);
+    const sent = rows.filter((r) => r.state === "sent");
+    for (const row of sent) await ctx.db.patch(row._id, { state: "failed", error });
+    return { matched: sent.length > 0 };
+  },
+});
+
+/**
+ * The advisor took a draft to an app to send it themselves. Recorded so the
+ * history shows what was done with the draft; it sends nothing, so it is
+ * never in `pending` and the bridge never sees it.
+ */
+export const recordHandoff = mutation({
+  args: { key: v.string(), text: v.string(), app: v.string(), ideaRank: v.optional(v.string()) },
+  handler: async (ctx, { key, text, app, ideaRank }) => {
+    const trimmed = text.trim();
+    if (trimmed === "") return null;
+    const client = await ctx.db
+      .query("clients")
+      .withIndex("by_key", (q) => q.eq("key", key))
+      .unique();
+    if (!client) throw new Error(`No tracked client with key ${key}`);
+    return await ctx.db.insert("outbox", {
+      clientId: client._id,
+      platform: platformOf(client),
+      sourceId: client.sourceId,
+      text: trimmed,
+      ...(ideaRank === undefined ? {} : { ideaRank }),
+      state: "handed",
+      handedTo: app,
+      queuedTs: Date.now(),
+    });
   },
 });
 
@@ -134,6 +186,7 @@ export const history = query({
       ideaRank: r.ideaRank ?? null,
       fileName: r.fileName ?? null,
       state: r.state,
+      handedTo: r.handedTo ?? null,
       queuedTs: r.queuedTs,
       sentTs: r.sentTs ?? null,
       error: r.error ?? null,
