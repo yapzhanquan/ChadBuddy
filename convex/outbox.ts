@@ -19,6 +19,7 @@
 
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { platformOf } from "./platform";
 
 /**
  * Queue an approved message.
@@ -53,6 +54,7 @@ export const queueSend = mutation({
 
     const id = await ctx.db.insert("outbox", {
       clientId: client._id,
+      platform: platformOf(client),
       sourceId: client.sourceId,
       text: trimmed,
       ...(ideaRank === undefined ? {} : { ideaRank }),
@@ -66,7 +68,11 @@ export const queueSend = mutation({
   },
 });
 
-/** What the bridge should deliver. Subscribed to, so a click sends in about a second. */
+/**
+ * What the bridge should deliver. Subscribed to, so a click sends in about a
+ * second. `platform` is always present here — a row queued before platforms
+ * existed reads as Telegram — so the bridge routes without a default of its own.
+ */
 export const pending = query({
   args: {},
   handler: async (ctx) => {
@@ -78,6 +84,7 @@ export const pending = query({
     return await Promise.all(
       rows.map(async (r) => ({
         ...r,
+        platform: platformOf(r),
         fileUrl: r.fileId ? await ctx.storage.getUrl(r.fileId) : null,
       })),
     );

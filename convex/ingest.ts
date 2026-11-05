@@ -21,6 +21,15 @@ import { internalMutation, internalQuery, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import {
+  DEFAULT_PLATFORM,
+  chatBySource,
+  clientBySource as findClient,
+  platformOf,
+  platformValidator,
+  sourceKey,
+  type Platform,
+} from "./platform";
 
 /** Per-call ceiling. The bridge is responsible for chunking to this size. */
 export const BATCH_LIMIT = 200;
@@ -34,11 +43,15 @@ const messageShape = v.object({
 
 /**
  * Record the chats the account can see, so the advisor has something to pick
- * from. Upsert rather than replace: a chat's identity is its sourceId, and
- * losing the row would orphan any client already promoted from it.
+ * from. Upsert rather than replace: a chat's identity is (platform, sourceId),
+ * and losing the row would orphan any client already promoted from it.
+ *
+ * The upsert also stamps the platform onto a legacy row, so Telegram chats
+ * migrate off the no-platform fallback simply by being listed again.
  */
 export const upsertChats = mutation({
   args: {
+    platform: v.optional(platformValidator),
     chats: v.array(
       v.object({
         sourceId: v.string(),
@@ -52,14 +65,11 @@ export const upsertChats = mutation({
       }),
     ),
   },
-  handler: async (ctx, { chats }) => {
+  handler: async (ctx, { platform = DEFAULT_PLATFORM, chats }) => {
     for (const c of chats) {
-      const existing = await ctx.db
-        .query("chats")
-        .withIndex("by_source", (q) => q.eq("sourceId", c.sourceId))
-        .unique();
-      if (existing) await ctx.db.patch(existing._id, c);
-      else await ctx.db.insert("chats", c);
+      const existing = await chatBySource(ctx.db, platform, c.sourceId);
+      if (existing) await ctx.db.patch(existing._id, { ...c, platform });
+      else await ctx.db.insert("chats", { ...c, platform });
     }
     return chats.length;
   },
@@ -74,25 +84,22 @@ export const upsertChats = mutation({
  * therefore a no-op rather than a re-key.
  */
 export const pickClients = mutation({
-  args: { sourceIds: v.array(v.string()) },
-  handler: async (ctx, { sourceIds }) => {
+  args: { platform: v.optional(platformValidator), sourceIds: v.array(v.string()) },
+  handler: async (ctx, { platform = DEFAULT_PLATFORM, sourceIds }) => {
     const existing = await ctx.db.query("clients").collect();
     const taken = new Set(existing.map((c) => c.key));
-    const bySource = new Map(existing.map((c) => [c.sourceId, c]));
+    const bySource = new Map(existing.map((c) => [sourceKey(platformOf(c), c.sourceId), c]));
 
     const picked: Array<{ key: string; sourceId: string }> = [];
 
     for (const sourceId of sourceIds) {
-      const already = bySource.get(sourceId);
+      const already = bySource.get(sourceKey(platform, sourceId));
       if (already) {
         picked.push({ key: already.key, sourceId });
         continue;
       }
 
-      const chat = await ctx.db
-        .query("chats")
-        .withIndex("by_source", (q) => q.eq("sourceId", sourceId))
-        .unique();
+      const chat = await chatBySource(ctx.db, platform, sourceId);
       if (!chat) continue;
 
       const key = nextKey(taken);
@@ -100,6 +107,7 @@ export const pickClients = mutation({
 
       await ctx.db.insert("clients", {
         key,
+        platform,
         sourceId,
         name: chat.name,
         handle: chat.handle,
@@ -123,10 +131,11 @@ export const pickClients = mutation({
  */
 export const ingestBatch = mutation({
   args: {
+    platform: v.optional(platformValidator),
     sourceId: v.string(),
     messages: v.array(messageShape),
   },
-  handler: async (ctx, { sourceId, messages }) => {
+  handler: async (ctx, { platform = DEFAULT_PLATFORM, sourceId, messages }) => {
     if (messages.length > BATCH_LIMIT) {
       throw new Error(
         `ingestBatch got ${messages.length} messages; the limit is ${BATCH_LIMIT}. ` +
@@ -134,10 +143,7 @@ export const ingestBatch = mutation({
       );
     }
 
-    const client = await ctx.db
-      .query("clients")
-      .withIndex("by_source", (q) => q.eq("sourceId", sourceId))
-      .unique();
+    const client = await findClient(ctx.db, platform, sourceId);
     if (!client) throw new Error(`No tracked client for chat ${sourceId} — call pickClients first.`);
 
     let inserted = 0;
@@ -202,12 +208,9 @@ export const ingestBatch = mutation({
  */
 /** Which client tracks this chat, for actions that only hold a sourceId. */
 export const clientForSource = internalQuery({
-  args: { sourceId: v.string() },
-  handler: async (ctx, { sourceId }) => {
-    const c = await ctx.db
-      .query("clients")
-      .withIndex("by_source", (q) => q.eq("sourceId", sourceId))
-      .unique();
+  args: { platform: v.optional(platformValidator), sourceId: v.string() },
+  handler: async (ctx, { platform = DEFAULT_PLATFORM, sourceId }) => {
+    const c = await findClient(ctx.db, platform, sourceId);
     return c ? { clientId: c._id, key: c.key } : null;
   },
 });
@@ -326,10 +329,15 @@ export const setEmail = mutation({
   },
 });
 
-/** Connection state for the pairing UI. Single row, replaced in place. */
+/**
+ * Connection state for the pairing UI. One row per platform, replaced in
+ * place, so a WhatsApp outage and a healthy Telegram socket can both be true
+ * at once — and the island, which reads only Telegram's row, never notices
+ * WhatsApp exists.
+ */
 export const setPairing = mutation({
   args: {
-    platform: v.string(),
+    platform: platformValidator,
     state: v.union(
       v.literal("connecting"),
       v.literal("needs-login"),
@@ -342,7 +350,10 @@ export const setPairing = mutation({
     detail: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const row = await ctx.db.query("pairing").first();
+    const row = await ctx.db
+      .query("pairing")
+      .withIndex("by_platform", (q) => q.eq("platform", args.platform))
+      .first();
     const next = { ...args, updatedAt: Date.now() };
     if (row) await ctx.db.patch(row._id, next);
     else await ctx.db.insert("pairing", next);
@@ -379,9 +390,7 @@ const letter = (i: number): string => String.fromCharCode(65 + i);
 export async function clientBySource(
   ctx: MutationCtx,
   sourceId: string,
+  platform: Platform = DEFAULT_PLATFORM,
 ): Promise<Doc<"clients"> | null> {
-  return await ctx.db
-    .query("clients")
-    .withIndex("by_source", (q) => q.eq("sourceId", sourceId))
-    .unique();
+  return await findClient(ctx.db, platform, sourceId);
 }

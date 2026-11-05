@@ -74,7 +74,8 @@ client.onUpdate(api.threads.list, {}, (threads) => { rebuild(threads); render();
 | `emotions.forAll` | grounded emotion spans per client — label, intensity, and the verbatim quote each was read from |
 | `scheduling.proposals` | times clients have offered, awaiting the advisor — with the clash if the slot is taken |
 | `chats.recent` | picker rows — `isBot`, `isGroup`, `spanDays`, `scorable`, `reason` |
-| `chats.pairing` | connection state; `qr` is a PNG data URL when the QR path is used |
+| `chats.pairing` | Telegram's connection state; `qr` is a PNG data URL when the QR path is used |
+| `chats.pairings` | every platform's connection state, one row each |
 | `chats.tracked` | promoted clients with message counts |
 
 Mutations: `ingest.pickClients({sourceIds})`, `ingest.upsertChats`, `ingest.ingestBatch`, `ingest.setPairing`.

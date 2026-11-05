@@ -20,6 +20,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action } from "./_generated/server";
+import { platformValidator } from "./platform";
 
 const BASE_URL = (process.env["AGENT_BASE_URL"] ?? "https://api.openai.com/v1").replace(/\/+$/, "");
 const API_KEY = process.env["AGENT_API_KEY"] ?? process.env["OPENAI_API_KEY"] ?? "";
@@ -59,6 +60,7 @@ async function summarise(transcript: string): Promise<string | null> {
 
 export const ingest = action({
   args: {
+    platform: v.optional(platformValidator),
     chatSourceId: v.string(),
     sourceId: v.string(),
     ts: v.number(),
@@ -70,6 +72,7 @@ export const ingest = action({
     if (API_KEY === "") return { ok: false, note: "agent off — no OPENAI_API_KEY" };
 
     const client = await ctx.runQuery(internal.ingest.clientForSource, {
+      ...(a.platform === undefined ? {} : { platform: a.platform }),
       sourceId: a.chatSourceId,
     });
     if (!client) return { ok: false, note: "no client tracks this chat" };

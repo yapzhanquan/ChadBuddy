@@ -6,10 +6,13 @@ dist
 out
 *.tgz
 
-# env
+# env — every variant, however it is named ("`.env whatsapp`" included);
+# only the empty template is tracked.
 .env
 .env.local
 .env.*.local
+.env*
+!.env.example
 
 # caches
 .cache

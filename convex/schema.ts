@@ -21,6 +21,14 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+/**
+ * Which messaging platform a row came from. Missing means "telegram": every
+ * row written before WhatsApp existed has none, and convex/platform.ts is the
+ * one place that reads it, so those rows need no backfill. Written out here
+ * rather than imported from platform.ts so the schema imports nothing of ours.
+ */
+const platform = v.optional(v.union(v.literal("telegram"), v.literal("whatsapp")));
+
 export default defineSchema({
   /**
    * Every conversation the account can see, tracked or not — this is what the
@@ -28,7 +36,8 @@ export default defineSchema({
    * *shown and declined*, rather than hidden by a rule the advisor can't audit.
    */
   chats: defineTable({
-    /** Platform-native id: a Telegram peer id today. */
+    platform,
+    /** Platform-native id: a Telegram peer id, a WhatsApp wa_id. Unique per platform, not globally. */
     sourceId: v.string(),
     name: v.string(),
     handle: v.string(),
@@ -40,6 +49,8 @@ export default defineSchema({
     /** Age in days of the oldest message. Below ~120 there is no baseline to decay from. */
     spanDays: v.number(),
   })
+    .index("by_platform_source", ["platform", "sourceId"])
+    // Legacy rows with no platform are only reachable through this one.
     .index("by_source", ["sourceId"])
     .index("by_last", ["lastTs"]),
 
@@ -49,12 +60,14 @@ export default defineSchema({
    * turns the island into an answer button while a row is live.
    */
   ringing: defineTable({
+    platform,
     sourceId: v.string(),
     name: v.string(),
     startedTs: v.number(),
     active: v.boolean(),
   })
     .index("by_active", ["active"])
+    .index("by_platform_source", ["platform", "sourceId"])
     .index("by_source", ["sourceId"]),
 
   /**
@@ -82,6 +95,8 @@ export default defineSchema({
   clients: defineTable({
     /** Citation prefix — "A". Assigned in pick order, stable for life. */
     key: v.string(),
+    /** One client is one chat on one platform. The same person on two apps is two clients, for now. */
+    platform,
     sourceId: v.string(),
     name: v.string(),
     handle: v.string(),
@@ -97,6 +112,7 @@ export default defineSchema({
     email: v.optional(v.string()),
   })
     .index("by_key", ["key"])
+    .index("by_platform_source", ["platform", "sourceId"])
     .index("by_source", ["sourceId"]),
 
   messages: defineTable({
@@ -277,6 +293,8 @@ export default defineSchema({
    */
   outbox: defineTable({
     clientId: v.id("clients"),
+    /** Which bridge source delivers it. Copied from the client at queue time. */
+    platform,
     /** The chat to deliver to — platform-native id, same as clients.sourceId. */
     sourceId: v.string(),
     text: v.string(),
@@ -520,5 +538,5 @@ export default defineSchema({
     qr: v.optional(v.string()),
     detail: v.optional(v.string()),
     updatedAt: v.number(),
-  }),
+  }).index("by_platform", ["platform"]),
 });

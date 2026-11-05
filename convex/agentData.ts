@@ -12,6 +12,7 @@
 
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { platformOf } from "./platform";
 
 /**
  * Must match the window in threads.ts — see below.
@@ -118,6 +119,7 @@ export const autoQueue = internalMutation({
 
     await ctx.db.insert("outbox", {
       clientId,
+      platform: platformOf(client),
       sourceId: client.sourceId,
       text: trimmed,
       ideaRank,

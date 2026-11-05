@@ -18,7 +18,7 @@ import { anyApi } from "convex/server";
 import type { FunctionReference } from "convex/server";
 
 import { TelegramSource } from "./telegram/source.ts";
-import { DAY, WANTED_DAYS, type BridgeChat, type BridgeMessage, type Source } from "./types.ts";
+import { DAY, WANTED_DAYS, type BridgeChat, type BridgeMessage, type Platform, type Source } from "./types.ts";
 import { readHoldingsCsv } from "../shared/holdingsCsv.ts";
 import { MISSING_CONVEX, convexUrl as resolveConvexUrl } from "../scripts/convex-url.ts";
 
@@ -56,14 +56,34 @@ const BACKFILL_DAYS = Number(process.env["BRIDGE_BACKFILL_DAYS"] ?? "0");
    loopback, and Convex Cloud, where `convex dev` writes only CONVEX_DEPLOYMENT
    and the hostname is derived from it. */
 const convexUrl = resolveConvexUrl();
-const apiId = Number(process.env["TELEGRAM_API_ID"] ?? "");
-const apiHash = process.env["TELEGRAM_API_HASH"] ?? "";
 
 if (convexUrl === "") {
   console.error(MISSING_CONVEX);
   process.exit(1);
 }
-if (!Number.isInteger(apiId) || apiId <= 0 || apiHash === "") {
+
+/**
+ * Every platform this bridge can run, decided by what is configured.
+ *
+ * A platform with no credentials is simply absent rather than an error, so a
+ * Telegram-only machine runs exactly as it did before there was a choice. Only
+ * when nothing at all is configured does the bridge refuse to start — the same
+ * refusal, in the same words, that a missing Telegram config always got.
+ */
+function configuredSources(): Source[] {
+  const sources: Source[] = [];
+
+  const apiId = Number(process.env["TELEGRAM_API_ID"] ?? "");
+  const apiHash = process.env["TELEGRAM_API_HASH"] ?? "";
+  if (Number.isInteger(apiId) && apiId > 0 && apiHash !== "") {
+    sources.push(new TelegramSource(apiId, apiHash));
+  }
+
+  return sources;
+}
+
+const configured = configuredSources();
+if (configured.length === 0) {
   console.error("Missing TELEGRAM_API_ID / TELEGRAM_API_HASH in .env.local. See `bun run tg:check`.");
   process.exit(1);
 }
@@ -105,7 +125,6 @@ if (!Number.isInteger(apiId) || apiId <= 0 || apiHash === "") {
 }
 
 const convex = new ConvexHttpClient(convexUrl);
-const source: Source = new TelegramSource(apiId, apiHash);
 
 /**
  * Every Convex function this process depends on, named once.
@@ -142,13 +161,22 @@ const API = {
   setPairing: m("ingest", "setPairing"),
   upsertChats: m("ingest", "upsertChats"),
   ingestBatch: m("ingest", "ingestBatch"),
-  tracked: q("chats", "tracked"),
   demoWork: m("seed", "demoWork"),
   demoStory: m("seed", "demoStory"),
   recentChats: q("chats", "recent"),
 } as const;
 
-const say = (state: string, detail?: string): Promise<unknown> =>
+/** One picker row, as chats.recent returns it. */
+type ChatRow = { platform: Platform; sourceId: string; name: string; tracked: boolean };
+
+/*
+ * Everything below takes the source it acts for. A chat id only means
+ * something next to its platform — a Telegram peer id and a WhatsApp number
+ * are both strings of digits — so every Convex call carries `platform`, and
+ * nothing downstream of these calls ever has to ask which app a row came from.
+ */
+
+const say = (source: Source, state: string, detail?: string): Promise<unknown> =>
   convex.mutation(API.setPairing, {
     platform: source.platform,
     state,
@@ -156,10 +184,11 @@ const say = (state: string, detail?: string): Promise<unknown> =>
   });
 
 /** Chunked because a mutation that runs long is a mutation that fails. */
-async function ingest(sourceId: string, messages: BridgeMessage[]): Promise<number> {
+async function ingest(source: Source, sourceId: string, messages: BridgeMessage[]): Promise<number> {
   let inserted = 0;
   for (let i = 0; i < messages.length; i += BATCH) {
     const res = (await convex.mutation(API.ingestBatch, {
+      platform: source.platform,
       sourceId,
       messages: messages.slice(i, i + BATCH),
     })) as { inserted: number };
@@ -168,11 +197,17 @@ async function ingest(sourceId: string, messages: BridgeMessage[]): Promise<numb
   return inserted;
 }
 
-async function publishChats(): Promise<BridgeChat[]> {
+async function publishChats(source: Source): Promise<BridgeChat[]> {
   const chats = await source.listChats(50);
-  await convex.mutation(API.upsertChats, { chats });
-  console.log(`[bridge] published ${chats.length} chats to the picker`);
+  await convex.mutation(API.upsertChats, { platform: source.platform, chats });
+  console.log(`[bridge] published ${chats.length} ${source.platform} chats to the picker`);
   return chats;
+}
+
+/** The picker rows that belong to this source. */
+async function chatRows(source: Source): Promise<ChatRow[]> {
+  const rows = (await convex.query(API.recentChats, { limit: 200 })) as ChatRow[];
+  return rows.filter((r) => r.platform === source.platform);
 }
 
 /**
@@ -230,19 +265,23 @@ const PROMOTE_BACKFILL_DAYS = 45;
 /** A person who messaged while the bridge was down is caught this far back. */
 const SWEEP_HOURS = 48;
 
+/** Keyed by platform and chat, because the same digits can name two chats. */
 const promoting = new Set<string>();
+const promotionKey = (source: Source, sourceId: string): string => `${source.platform}:${sourceId}`;
 
-async function promoteChat(chat: BridgeChat, why: string): Promise<void> {
-  if (promoting.has(chat.sourceId)) return;
-  promoting.add(chat.sourceId);
+async function promoteChat(source: Source, chat: BridgeChat, why: string): Promise<void> {
+  const key = promotionKey(source, chat.sourceId);
+  if (promoting.has(key)) return;
+  promoting.add(key);
 
-  await convex.mutation(API.upsertChats, { chats: [chat] });
+  await convex.mutation(API.upsertChats, { platform: source.platform, chats: [chat] });
   const picked = (await convex.mutation(API.pickClients, {
+    platform: source.platform,
     sourceIds: [chat.sourceId],
   })) as Array<{ key: string }>;
 
   const history = await source.history(chat.sourceId, Date.now() - PROMOTE_BACKFILL_DAYS * DAY);
-  const inserted = await ingest(chat.sourceId, history);
+  const inserted = await ingest(source, chat.sourceId, history);
 
   console.log(
     `[auto] ${chat.name} promoted to client ${picked[0]?.key ?? "?"} (${why}) — ` +
@@ -263,11 +302,8 @@ const promotable = (c: BridgeChat): boolean => !c.isGroup && !c.isBot;
  * discovered in person. Capped, so a first run against a busy account cannot
  * promote half an address book in one go.
  */
-async function sweepMissed(chats: BridgeChat[]): Promise<void> {
-  const rows = (await convex.query(API.recentChats, { limit: 200 })) as Array<{
-    sourceId: string;
-    tracked: boolean;
-  }>;
+async function sweepMissed(source: Source, chats: BridgeChat[]): Promise<void> {
+  const rows = await chatRows(source);
   const trackedIds = new Set(rows.filter((r) => r.tracked).map((r) => r.sourceId));
 
   const missed = chats
@@ -279,7 +315,7 @@ async function sweepMissed(chats: BridgeChat[]): Promise<void> {
   const CAP = 10;
   for (const chat of missed.slice(0, CAP)) {
     try {
-      await promoteChat(chat, "messaged while the bridge was down");
+      await promoteChat(source, chat, "messaged while the bridge was down");
     } catch (err) {
       console.error(`[auto] could not promote ${chat.name}: ${err instanceof Error ? err.message : err}`);
     }
@@ -297,7 +333,7 @@ async function sweepMissed(chats: BridgeChat[]): Promise<void> {
  * burns an externalId. That property is worth more than the requests saved by
  * tracking a watermark, because a wrong watermark corrupts citations silently.
  */
-async function backfill(): Promise<void> {
+async function backfill(source: Source): Promise<void> {
   if (BACKFILL_DAYS <= 0) {
     console.log(
       "[bridge] live-only: no history pulled. The dashboard starts blank and fills\n" +
@@ -306,26 +342,17 @@ async function backfill(): Promise<void> {
     return;
   }
 
-  const clients = (await convex.query(API.tracked, {})) as Array<{
-    key: string;
-    name: string;
-  }>;
-  if (clients.length === 0) {
-    console.log("[bridge] no clients picked yet — nothing to backfill");
+  const tracked = (await chatRows(source)).filter((c) => c.tracked);
+  if (tracked.length === 0) {
+    console.log(`[bridge] no ${source.platform} clients picked yet — nothing to backfill`);
     return;
   }
 
-  const chats = (await convex.query(API.recentChats, { limit: 200 })) as Array<{
-    sourceId: string;
-    name: string;
-    tracked: boolean;
-  }>;
-
   const since = Date.now() - BACKFILL_DAYS * DAY;
 
-  for (const chat of chats.filter((c) => c.tracked)) {
+  for (const chat of tracked) {
     const history = await source.history(chat.sourceId, since);
-    const inserted = await ingest(chat.sourceId, history);
+    const inserted = await ingest(source, chat.sourceId, history);
     const span = history.length > 0 ? Math.floor((Date.now() - history[0]!.ts) / DAY) : 0;
     console.log(
       `[bridge] ${chat.name}: ${history.length} messages read, ${inserted} new, ${span}d span` +
@@ -336,34 +363,30 @@ async function backfill(): Promise<void> {
 
 /* ── run ─────────────────────────────────────────────────────────── */
 
-async function main(): Promise<void> {
-  await say("connecting");
+/** Open one source. A failure is reported on its own pairing row and returned, not thrown. */
+async function connectSource(source: Source): Promise<boolean> {
+  await say(source, "connecting");
   try {
     await source.connect();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    await say("needs-login", msg);
+    await say(source, "needs-login", msg);
     console.error(`[bridge] ${msg}`);
-    process.exit(1);
+    return false;
   }
-  await say("open");
-  console.log("[bridge] connected");
+  await say(source, "open");
+  console.log(`[bridge] ${source.platform} connected`);
+  return true;
+}
 
-  await syncHoldings();
-  // Demo book of dated work: idempotent (demo: refs), so every startup is free.
-  try {
-    const demo = (await convex.mutation(API.demoWork, {})) as { tasks: number; suggs: number };
-    if (demo.tasks + demo.suggs > 0) console.log(`[demo] seeded ${demo.tasks} tasks · ${demo.suggs} suggestions`);
-    const story = (await convex.mutation(API.demoStory, {})) as { messages: number; keypoints: number; notes: number };
-    if (story.messages + story.keypoints + story.notes > 0) {
-      console.log(`[demo] story: ${story.messages} messages · ${story.keypoints} keypoints · ${story.notes} notes`);
-    }
-  } catch (err) {
-    console.warn("[demo] task seed skipped:", err instanceof Error ? err.message : String(err));
-  }
-  const chats = await publishChats();
-  await sweepMissed(chats);
-  await backfill();
+/**
+ * Everything one source does once it is connected: publish its chats, catch up
+ * on whoever wrote while nothing was listening, backfill, then listen.
+ */
+async function startSource(source: Source): Promise<void> {
+  const chats = await publishChats(source);
+  await sweepMissed(source, chats);
+  await backfill(source);
 
   // Live arrivals. Only chats already promoted to clients are ingested —
   // everything else is noise until the advisor says otherwise.
@@ -383,7 +406,7 @@ async function main(): Promise<void> {
   source.onMessage((chatId, message) => {
     void (async () => {
       try {
-        const n = await ingest(chatId, [message]);
+        const n = await ingest(source, chatId, [message]);
         if (n > 0) console.log(`[live] ${chatId} · ${message.from}: ${message.text.slice(0, 60)}`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -393,12 +416,12 @@ async function main(): Promise<void> {
            message that triggered all of it. A chat with a fresh message is by
            definition near the top of the dialog list, so one listChats call
            finds it. */
-        if (msg.includes("No tracked client") && !promoting.has(chatId)) {
+        if (msg.includes("No tracked client") && !promoting.has(promotionKey(source, chatId))) {
           try {
             const chat = (await source.listChats(30)).find((c) => c.sourceId === chatId);
             if (chat && promotable(chat)) {
-              await promoteChat(chat, "new conversation");
-              await ingest(chatId, [message]);
+              await promoteChat(source, chat, "new conversation");
+              await ingest(source, chatId, [message]);
               return;
             }
           } catch (inner) {
@@ -423,7 +446,7 @@ async function main(): Promise<void> {
   source.onRinging?.(({ sourceId, ringing }) => {
     if (ringing) {
       console.log(`[ring] incoming call from ${sourceId}`);
-      void convex.mutation(API.ringStart, { sourceId }).catch((err) =>
+      void convex.mutation(API.ringStart, { platform: source.platform, sourceId }).catch((err) =>
         console.error("[ring] start failed:", err instanceof Error ? err.message : String(err)),
       );
     } else {
@@ -437,6 +460,7 @@ async function main(): Promise<void> {
     console.log(`[voice] note from ${chatId} · ${vmsg.durationSec}s — transcribing…`);
     void convex
       .action(API.voiceIngest, {
+        platform: source.platform,
         chatSourceId: chatId,
         sourceId: vmsg.sourceId,
         ts: vmsg.ts,
@@ -453,6 +477,7 @@ async function main(): Promise<void> {
   source.onCall((chatId, call) => {
     void convex
       .mutation(API.telegramCall, {
+        platform: source.platform,
         sourceId: chatId,
         outgoing: call.outgoing,
         missed: call.missed,
@@ -468,6 +493,47 @@ async function main(): Promise<void> {
       })
       .catch((err) => console.error(`[call] record failed: ${err instanceof Error ? err.message : err}`));
   });
+}
+
+async function main(): Promise<void> {
+  /* Connect every configured source. One that cannot connect says so on its
+     own pairing row and is left out; the bridge stops only when none can,
+     which is exactly what a Telegram-only bridge always did. */
+  const connected: Source[] = [];
+  for (const source of configured) {
+    if (await connectSource(source)) connected.push(source);
+  }
+  if (connected.length === 0) process.exit(1);
+
+  await syncHoldings();
+  // Demo book of dated work: idempotent (demo: refs), so every startup is free.
+  try {
+    const demo = (await convex.mutation(API.demoWork, {})) as { tasks: number; suggs: number };
+    if (demo.tasks + demo.suggs > 0) console.log(`[demo] seeded ${demo.tasks} tasks · ${demo.suggs} suggestions`);
+    const story = (await convex.mutation(API.demoStory, {})) as { messages: number; keypoints: number; notes: number };
+    if (story.messages + story.keypoints + story.notes > 0) {
+      console.log(`[demo] story: ${story.messages} messages · ${story.keypoints} keypoints · ${story.notes} notes`);
+    }
+  } catch (err) {
+    console.warn("[demo] task seed skipped:", err instanceof Error ? err.message : String(err));
+  }
+
+  /* Each source starts in its own try, so one platform failing to come up
+     cannot take another down with it. A source that fails here is closed and
+     dropped from routing; its pairing row says why. */
+  const running = new Map<Platform, Source>();
+  for (const source of connected) {
+    try {
+      await startSource(source);
+      running.set(source.platform, source);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[bridge] ${source.platform} failed to start: ${msg}`);
+      await say(source, "closed", msg).catch(() => {});
+      await source.close().catch(() => {});
+    }
+  }
+  if (running.size === 0) process.exit(1);
 
   console.log("[bridge] listening for new messages. Ctrl+C to stop.");
 
@@ -475,13 +541,19 @@ async function main(): Promise<void> {
    * The outbox: approved drafts leaving as real messages.
    *
    * A reactive subscription rather than a poll, so a click in the dashboard
-   * lands in Telegram in about a second. Its own ConvexClient because the HTTP
+   * lands in the chat in about a second. Its own ConvexClient because the HTTP
    * client cannot subscribe.
    *
    * Every row here was put there by a human pressing a button — convex/outbox.ts
    * is the only writer, and the agent has no path to it. Sending is the one
    * thing this process does that cannot be undone, so it is also the one thing
    * it refuses to do on its own initiative.
+   *
+   * Each row goes to the source for its platform. A row for a platform this
+   * bridge is not running is failed with that reason rather than left queued:
+   * a queued row would go out whenever that platform next came up, possibly
+   * hours after the advisor approved it, and a stale message is worse than a
+   * visible failure the advisor can re-send.
    */
   const live = new ConvexClient(convexUrl);
   const sending = new Set<string>();
@@ -489,6 +561,7 @@ async function main(): Promise<void> {
   live.onUpdate(API.pendingSends, {}, (value) => {
     const rows = value as Array<{
       _id: string;
+      platform: Platform;
       sourceId: string;
       text: string;
       fileUrl?: string | null;
@@ -502,6 +575,8 @@ async function main(): Promise<void> {
 
       void (async () => {
         try {
+          const source = running.get(row.platform);
+          if (!source) throw new Error(`no ${row.platform} connection on this bridge`);
           if (row.fileUrl && source.sendFile) {
             const res = await fetch(row.fileUrl);
             if (!res.ok) throw new Error(`attachment fetch ${res.status}`);
@@ -527,7 +602,16 @@ async function main(): Promise<void> {
     }
   });
 
-  const refresh = CHAT_REFRESH_MS > 0 ? setInterval(() => void publishChats(), CHAT_REFRESH_MS) : null;
+  const refresh =
+    CHAT_REFRESH_MS > 0
+      ? setInterval(() => {
+          for (const source of running.values()) {
+            publishChats(source).catch((err) =>
+              console.error(`[bridge] ${source.platform} chat refresh failed: ${err instanceof Error ? err.message : err}`),
+            );
+          }
+        }, CHAT_REFRESH_MS)
+      : null;
 
   /**
    * A Telegram hiccup must not take the bridge down with it.
@@ -553,8 +637,10 @@ async function main(): Promise<void> {
     if (refresh) clearInterval(refresh);
     await live.close().catch(() => {});
     console.log("\n[bridge] shutting down");
-    await say("closed").catch(() => {});
-    await source.close();
+    for (const source of running.values()) {
+      await say(source, "closed").catch(() => {});
+      await source.close().catch(() => {});
+    }
     process.exit(0);
   };
   process.on("SIGINT", () => void shutdown());

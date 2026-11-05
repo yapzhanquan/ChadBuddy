@@ -20,6 +20,7 @@
  */
 
 import { internalMutation } from "./_generated/server";
+import { platformOf } from "./platform";
 
 /**
  * How long a message may sit before a status reply is warranted.
@@ -97,6 +98,7 @@ export const tick = internalMutation({
 
       await ctx.db.insert("outbox", {
         clientId: c._id,
+        platform: platformOf(c),
         sourceId: c.sourceId,
         text:
           `${advisor} is ${what} until about ${until} — he's seen your message ` +

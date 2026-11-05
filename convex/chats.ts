@@ -15,6 +15,7 @@
 
 import { v } from "convex/values";
 import { query } from "./_generated/server";
+import { platformOf, sourceKey } from "./platform";
 
 /** Below this there is no baseline to measure decay against — see threads.ts. */
 const MIN_SPAN_DAYS = 120;
@@ -42,9 +43,13 @@ export const recent = query({
       .order("desc")
       .take(limit ?? 50);
 
-    const tracked = new Set((await ctx.db.query("clients").collect()).map((c) => c.sourceId));
+    // Keyed on the pair: a Telegram peer id and a WhatsApp number can share digits.
+    const tracked = new Set(
+      (await ctx.db.query("clients").collect()).map((c) => sourceKey(platformOf(c), c.sourceId)),
+    );
 
     return chats.map((c) => ({
+      platform: platformOf(c),
       sourceId: c.sourceId,
       name: c.name,
       handle: c.handle,
@@ -53,7 +58,7 @@ export const recent = query({
       lastTs: c.lastTs,
       spanDays: c.spanDays,
       msgCount: c.msgCount,
-      tracked: tracked.has(c.sourceId),
+      tracked: tracked.has(sourceKey(platformOf(c), c.sourceId)),
       /**
        * Whether this chat can actually be scored, and if not, why.
        *
@@ -78,13 +83,26 @@ export const recent = query({
   },
 });
 
-/** Connection state. Drives the pairing screen; `qr` is a PNG data URL when present. */
+/**
+ * Telegram's connection state. Drives the pairing screen and the island; `qr`
+ * is a PNG data URL when present. Telegram's row only, so the island looks
+ * exactly as it did before there was a second platform — `pairings` has all.
+ */
 export const pairing = query({
   args: {},
   handler: async (ctx) => {
-    const row = await ctx.db.query("pairing").first();
+    const row = await ctx.db
+      .query("pairing")
+      .withIndex("by_platform", (q) => q.eq("platform", "telegram"))
+      .first();
     return row ?? { platform: "telegram", state: "closed" as const, updatedAt: 0 };
   },
+});
+
+/** Every platform's connection state, one row each. */
+export const pairings = query({
+  args: {},
+  handler: async (ctx) => await ctx.db.query("pairing").take(10),
 });
 
 /** Tracked clients, with counts. Cheap enough for a status strip. */

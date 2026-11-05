@@ -14,6 +14,7 @@
 
 import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
+import { DEFAULT_PLATFORM, chatBySource, clientBySource, platformValidator, ringingBySource } from "./platform";
 
 const digitsOf = (s: string): string => s.replace(/\D/g, "");
 const tail = (s: string): string => digitsOf(s).slice(-8);
@@ -64,6 +65,7 @@ export const record = internalMutation({
  */
 export const fromTelegram = mutation({
   args: {
+    platform: v.optional(platformValidator),
     sourceId: v.string(),
     outgoing: v.boolean(),
     missed: v.boolean(),
@@ -71,10 +73,7 @@ export const fromTelegram = mutation({
     ts: v.number(),
   },
   handler: async (ctx, a) => {
-    const client = await ctx.db
-      .query("clients")
-      .withIndex("by_source", (q) => q.eq("sourceId", a.sourceId))
-      .unique();
+    const client = await clientBySource(ctx.db, a.platform ?? DEFAULT_PLATFORM, a.sourceId);
 
     const dupe = await ctx.db
       .query("phoneCalls")
@@ -122,18 +121,10 @@ export const fromTelegram = mutation({
 
 /** The phone started ringing. Name resolved here so the page needn't. */
 export const ringStart = mutation({
-  args: { sourceId: v.string() },
-  handler: async (ctx, { sourceId }) => {
-    const client = await ctx.db
-      .query("clients")
-      .withIndex("by_source", (q) => q.eq("sourceId", sourceId))
-      .unique();
-    const chat = client
-      ? null
-      : await ctx.db
-          .query("chats")
-          .withIndex("by_source", (q) => q.eq("sourceId", sourceId))
-          .unique();
+  args: { platform: v.optional(platformValidator), sourceId: v.string() },
+  handler: async (ctx, { platform = DEFAULT_PLATFORM, sourceId }) => {
+    const client = await clientBySource(ctx.db, platform, sourceId);
+    const chat = client ? null : await chatBySource(ctx.db, platform, sourceId);
     const name = client?.name ?? chat?.name ?? "Someone";
 
     // One live ring at a time: whatever was ringing before, isn't.
@@ -143,12 +134,9 @@ export const ringStart = mutation({
       .collect()) {
       await ctx.db.patch(r._id, { active: false });
     }
-    const existing = await ctx.db
-      .query("ringing")
-      .withIndex("by_source", (q) => q.eq("sourceId", sourceId))
-      .unique();
-    if (existing) await ctx.db.patch(existing._id, { name, startedTs: Date.now(), active: true });
-    else await ctx.db.insert("ringing", { sourceId, name, startedTs: Date.now(), active: true });
+    const existing = await ringingBySource(ctx.db, platform, sourceId);
+    if (existing) await ctx.db.patch(existing._id, { platform, name, startedTs: Date.now(), active: true });
+    else await ctx.db.insert("ringing", { platform, sourceId, name, startedTs: Date.now(), active: true });
   },
 });
 

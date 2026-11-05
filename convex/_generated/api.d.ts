@@ -23,6 +23,7 @@ import type * as http from "../http.js";
 import type * as ingest from "../ingest.js";
 import type * as news from "../news.js";
 import type * as outbox from "../outbox.js";
+import type * as platform from "../platform.js";
 import type * as presenceLive from "../presenceLive.js";
 import type * as scheduling from "../scheduling.js";
 import type * as seed from "../seed.js";
@@ -55,6 +56,7 @@ declare const fullApi: ApiFromModules<{
   ingest: typeof ingest;
   news: typeof news;
   outbox: typeof outbox;
+  platform: typeof platform;
   presenceLive: typeof presenceLive;
   scheduling: typeof scheduling;
   seed: typeof seed;
