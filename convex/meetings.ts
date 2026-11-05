@@ -206,6 +206,9 @@ export const process = internalAction({
 
       const client = await ctx.runQuery(internal.ingest.clientByKey, { key: a.clientKey });
       if (!client) return await fail(`no client with key ${a.clientKey}`);
+      // As calltalk.ts: with no key, the audio must not leave for a request
+      // that can only be refused. The finally below still deletes it.
+      if (API_KEY === "") return await fail("no SPEECH_API_KEY or OPENAI_API_KEY set");
 
       const mic = a.micId ? await ctx.storage.get(a.micId) : null;
       const room = a.roomId ? await ctx.storage.get(a.roomId) : null;
