@@ -18,6 +18,7 @@ import { anyApi } from "convex/server";
 import type { FunctionReference } from "convex/server";
 
 import { TelegramSource } from "./telegram/source.ts";
+import { whatsappSources } from "./whatsapp/index.ts";
 import { DAY, WANTED_DAYS, type BridgeChat, type BridgeMessage, type Platform, type Source } from "./types.ts";
 import { readHoldingsCsv } from "../shared/holdingsCsv.ts";
 import { MISSING_CONVEX, convexUrl as resolveConvexUrl } from "../scripts/convex-url.ts";
@@ -79,12 +80,18 @@ function configuredSources(): Source[] {
     sources.push(new TelegramSource(apiId, apiHash));
   }
 
+  // On only when every required WHATSAPP_* variable is set; see bridge/whatsapp/config.ts.
+  sources.push(...whatsappSources());
+
   return sources;
 }
 
 const configured = configuredSources();
 if (configured.length === 0) {
-  console.error("Missing TELEGRAM_API_ID / TELEGRAM_API_HASH in .env.local. See `bun run tg:check`.");
+  console.error(
+    "Missing TELEGRAM_API_ID / TELEGRAM_API_HASH in .env.local. See `bun run tg:check`.\n" +
+      "(or the WHATSAPP_* variables for WhatsApp — see `bun run wa:check`)",
+  );
   process.exit(1);
 }
 
@@ -472,6 +479,24 @@ async function startSource(source: Source): Promise<void> {
       .catch((err) =>
         console.error("[voice] ingest failed:", err instanceof Error ? err.message : String(err)),
       );
+  });
+
+  /* History that arrived after the fact (WhatsApp's onboarding sync). Only a
+     chat the advisor already tracks is backfilled — everything else waits in
+     the source's own store until it is promoted, and promotion reads it from
+     there. Idempotent like every backfill, so a repeated signal costs reads. */
+  source.onHistory?.((chatId) => {
+    void (async () => {
+      try {
+        const row = (await chatRows(source)).find((r) => r.sourceId === chatId);
+        if (!row?.tracked) return;
+        const history = await source.history(chatId, 0);
+        const inserted = await ingest(source, chatId, history);
+        if (inserted > 0) console.log(`[history] ${row.name}: ${inserted} older messages added`);
+      } catch (err) {
+        console.error(`[history] ${chatId} failed: ${err instanceof Error ? err.message : err}`);
+      }
+    })();
   });
 
   source.onCall((chatId, call) => {

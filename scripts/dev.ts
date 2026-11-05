@@ -27,6 +27,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { anyApi } from "convex/server";
 import type { FunctionReference } from "convex/server";
 import { browserConvexUrl, convexUrl } from "./convex-url.ts";
+import { whatsappEnv } from "../bridge/whatsapp/config.ts";
 
 type Spec = {
   tag: string;
@@ -114,10 +115,19 @@ if (demoOverride) {
   flags.add("--no-bridge");
 }
 
-// No Telegram session yet: the bridge would crash-loop asking for a login.
-if (!flags.has("--no-bridge") && !(await Bun.file(".tg/session.txt").exists())) {
-  warn("no Telegram session — bridge skipped. One-time: bun run tg:spike");
-  flags.add("--no-bridge");
+// The bridge needs at least one platform it can actually start. Telegram
+// without a session would crash-loop asking for a login; WhatsApp needs its
+// four required variables. Either one is enough.
+if (!flags.has("--no-bridge")) {
+  const telegram = await Bun.file(".tg/session.txt").exists();
+  const whatsapp = whatsappEnv().state === "on";
+  if (!telegram && !whatsapp) {
+    warn("no Telegram session and no WhatsApp config — bridge skipped.");
+    warn("one-time: bun run tg:spike   or set the WHATSAPP_* variables (bun run wa:check)");
+    flags.add("--no-bridge");
+  } else if (!telegram) {
+    warn("no Telegram session — the bridge runs WhatsApp only. Telegram: bun run tg:spike");
+  }
 }
 
 // What this deployment is armed with, so a missing key is a line here and

@@ -33,7 +33,7 @@ Answers recorded the same day:
 | 0 · Read and plan | **done, 2026-11-05.** Awaiting review. |
 | 1 · Multi-platform plumbing, Telegram only | **done 2026-11-05.** All checks pass, and the restart proof passed against a throwaway docker Convex. Awaiting review. See the Phase 1 log below. |
 | 2 · WhatsApp adapter, offline | **done 2026-11-05.** 41 offline tests, mutation-checked. See the Phase 2 log. |
-| 3 · Live receive, test number | not started. Needs the webhook decision in Q2 before the callback URL is touched. |
+| 3 · Live receive, test number | **built and proven locally, 2026-11-05**, including through a public tunnel. **Waiting on you:** pointing the Meta app's callback at the tunnel (it stops the clinic project receiving), then a message from your phone. See the Phase 3 log. |
 | 4 · Send through the outbox | not started |
 | 5 · Connect WhatsApp (Coexistence) | not started. Waits on Tech Provider status or a Solution Partner (BSP). |
 | 6 · Chat-export import | not started |
@@ -180,6 +180,70 @@ traffic ignored; sends (body shape, thread entry); and 131047, 190, 131056
 and unknown errors, each with exactly one attempt. **Mutation check:**
 skipping the signature check, accepting button labels, and emitting
 duplicates each made tests fail (2, 7 and 1 failures).
+
+### Phase 3 log (2026-11-05)
+
+Built:
+- `bridge/whatsapp/config.ts`: reads the `WHATSAPP_*` variables. It is "on"
+  only when all four required ones are set; partial config is reported by
+  name and treated as off. Defaults are `v27.0` and port 4322 (your
+  `.env.local` pins `v23.0`, which works).
+- `bridge/whatsapp/server.ts`: the receiver (`Bun.serve`, loopback,
+  `/webhook/whatsapp`). It reads the raw bytes, then checks the signature
+  (401), then routes by `phone_number_id` into the store, then answers 200; a
+  store failure answers 500 so Meta redelivers. It refuses to start without
+  `WHATSAPP_APP_SECRET`. Bodies over 5 MB get 413. Traffic for a number it
+  doesn't serve is acknowledged once and ignored.
+- `bridge/whatsapp/index.ts`: `whatsappSources()` is the only import the
+  bridge makes from this directory.
+- `bridge/main.ts`: adds WhatsApp sources, and on `onHistory` backfills a chat
+  only if it is tracked.
+- `scripts/dev.ts`: the bridge starts if **either** platform can (a Telegram
+  session or the WhatsApp config). WhatsApp-only is announced.
+- New scripts: `bun run wa:check` (names set + one read-only Graph call; prints
+  no values) and `bun run wa:tunnel` (cloudflared quick tunnel; prints the exact
+  callback URL to paste into Meta).
+- `bridge/whatsapp/server.test.ts`: 8 tests over real loopback HTTP.
+
+Verified:
+- `wa:check`: the token works for **Test Number +1 555-173-9613**.
+- **End to end, local** (`scripts-local/phase3-proof.ts`, gitignored): the
+  real bridge, WhatsApp only, against a throwaway docker Convex loaded with the
+  seed, fed signed Meta-shaped webhooks. 15/15. The handshake echoes the
+  challenge and a wrong token gets 403. Unsigned gets 401. A new DM
+  auto-promotes to client E. The echo is stored as the advisor's. Sticker,
+  status and redelivery add nothing. After a restart, the chat list comes from
+  the store, a redelivery adds 0, a new message adds 1, the key is unchanged
+  and the citation ids are unique. The WhatsApp pairing row is `open`.
+- **Through the public internet** (`scripts-local/tunnel-proof.ts`): the
+  bridge plus `wa:tunnel`. The Meta-style handshake via the trycloudflare URL
+  returns 200 with the challenge; a signed POST is ingested; unsigned gets 401.
+- The throwaway Convex, the test `.wa/` store and the proof key file were
+  deleted afterwards. The real local Convex holds no data.
+
+**Found on the way (pre-existing, not changed): demo seeding writes into real
+clients.** On every bridge start, `seed.demoStory` / `seed.demoWork`
+(convex/seed.ts) insert authored content into whichever clients hold keys
+A–F and H. That means invented *client messages* ("Anitha's wedding…" as
+A-069…D-045; "relocating to Singapore" minted on **F**), plus key points and
+dated tasks on E/F ("Reply to Vince…", "Answer Wen Shung…"). The code assumes
+the original author's database, where A–D and H are seed clients and E/F are
+two specific real Telegram chats. On any other database, real clients can
+receive invented messages. That breaks "every claim traces to a real message".
+The first proof run caught it: with no seed loaded, the WhatsApp client became
+A and received A-069. With the seed loaded first (what `bun run dev` does on an
+empty backend), your first two real clients become E and F, and **F would get
+the invented relocation message.** Suggested fix, not applied: only write
+story content into clients whose `sourceId` starts with `seed:`, or gate both
+mutations behind an env flag the author's machine sets. (Q13)
+
+**To finish Phase 3 (needs you):**
+1. Your OK to point "Auto reply Rag 1 (WA)"'s callback URL at the tunnel. The
+   clinic project stops receiving until it is switched back.
+2. Start the stack (`bun run dev`, or `bun run bridge` plus `bun run wa:tunnel`),
+   paste the printed callback URL and your verify token into Meta → WhatsApp →
+   Configuration, and subscribe the `messages` field.
+3. Message the test number from your phone. It should appear in the dashboard.
 
 **Before Phase 3:** nothing outstanding from Phase 1. Telegram stays
 unconfigured on this machine. A real-bridge restart test with Telegram needs

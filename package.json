@@ -21,6 +21,8 @@
     "test:backend": "bun test bridge/",
     "tg:check": "bun run bridge/telegram/check.ts",
     "tg:spike": "bun run bridge/telegram/spike.ts",
+    "wa:check": "bun run bridge/whatsapp/check.ts",
+    "wa:tunnel": "bun run bridge/whatsapp/tunnel.ts",
     "convex:dev": "bunx convex dev",
     "convex:deploy": "bunx convex dev --once",
     "convex:codegen": "bunx convex codegen",
