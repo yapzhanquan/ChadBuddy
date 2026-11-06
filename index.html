@@ -1499,6 +1499,9 @@ html[data-shell="tauri"] #desk{ display: none; }
   border-radius: var(--r-sm); padding: 3px 7px; }
 .emailrow .emailbox:focus{ outline: none; border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
 .emailrow .emailbox::placeholder{ color: var(--t4); }
+/* The input may shrink; the button may not — at 11px "Save" broke onto two lines. */
+.emailrow .emailbox{ min-width: 0; }
+.emailrow .btn{ flex: none; white-space: nowrap; }
 .btn.sm{ font-size: 11px; padding: 3px 9px; }
 
 /* Unrated marker on a month cell — the honest "?" */
