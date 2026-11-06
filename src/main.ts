@@ -13,11 +13,11 @@
 import { NOW } from "../data/clock.ts";
 import type { ClientKey } from "../data/types.ts";
 import { apDone, approvals, ideas, pendingApprovals, toggleApproval } from "./copy.ts";
-import type { Idea, QueueKind } from "./copy.ts";
+import type { QueueKind } from "./copy.ts";
 import type { ClientView, RecMessage, Tone } from "./derive.ts";
 import {
-  ADVISOR, INK, MARK, clientById, clients, dateShort, findClient, humanGap, replyClock,
-  stamp, totals, weekBars,
+  ADVISOR, INK, MARK, clientById, clients, dateShort, findClient, humanGap,
+  stamp, totals,
 } from "./derive.ts";
 import { openDays } from "./ledger.ts";
 import type { LedgerEntry } from "./ledger.ts";
@@ -27,7 +27,7 @@ import { funnelElement } from "./funnel.tsx";
 import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
-import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
+import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, isLive, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
 import { consentFor, hasConsent } from "./callconsent.ts";
 import { meetingPage, setAskingConsent, setMyNotes, setNoteView, setOpenMeeting, meetingRows } from "./meetingpage.ts";
 import { markSummarySent, meeting, onMeetingChange, setCaptureRoom, startMeeting, stopMeeting } from "./meetingrec.ts";
@@ -635,7 +635,7 @@ function navItems(): Array<{ page: Page; label: string; count: number }> {
      read as six competing to-do counts, and none could be trusted at a
      glance. The per-tab figures are still on each page. */
   return [
-    { page: "home", label: "overview", count: pendingApprovals().length },
+    { page: "home", label: "overview", count: isLive ? needsYouLive().length : pendingApprovals().length },
     { page: "agenda", label: "day", count: 0 },
     { page: "calendar", label: "calendar", count: 0 },
     { page: "desk", label: "desk", count: 0 },
@@ -688,7 +688,7 @@ function header(): string {
                       title="${e(c?.name ?? latest.key)}: “${e(latest.span.quote)}” — ${e(latest.span.sourceId)}"
                 >${e(latest.span.label)}</span>`;
       })()
-    : `<span class="orb emo absent" title="emotion — extraction not run against these threads"></span>`;
+    : ""; // no reading yet: show nothing rather than an empty hatched circle
 
   return `
     <div class="hdr">
@@ -712,9 +712,9 @@ function header(): string {
                      aria-label="${light ? "Switch to dark mode" : "Switch to light mode"}"
                      title="${light ? "Light mode — click for dark" : "Dark mode — click for light"}">${light ? "☀" : "☾"}</button>`;
         })()}
-        <button class="orb" title="Settings" aria-label="Settings">⚙</button>
-        <button class="orb" title="${totals.openItems} open items" aria-label="Open items">◔<span class="pip"></span></button>
-        <span class="orb me" title="${e(ADVISOR)}">${e(ADVISOR.split(" ").map((w) => w[0]).join(""))}</span>
+        ${/* Settings, "open items" and the initials avatar were here. None did
+             anything on click, so they were furniture that looked like
+             controls. The awaiting count lives on the overview tab's badge. */ ""}
       </div>
     </div>`;
 }
@@ -752,9 +752,7 @@ function greeting(): string {
   return "Good evening";
 }
 
-/** What the top recommendation for each client actually is. */
-const byIntent = (want: Idea["intent"]): number =>
-  clients.filter((c) => ideas[c.key]?.[0]?.intent === want).length;
+
 
 /* Computed per render inside overviewPage — as module constants they froze
    the seed before live ideas arrived, and the pills lied all day. */
@@ -2524,45 +2522,58 @@ function assistPage(): string {
     </div>`;
 }
 
+/**
+ * Who needs you, from live data only.
+ *
+ * The seed overview's "Needs you" and "Approval queue" are built from the
+ * authored demo files (data/calls, data/handled, the approvals list in
+ * copy.ts), so in live mode they showed numbers about calls and drafts that
+ * never happened. This list is the measured book instead: every client with
+ * something owed, or a relationship that has gone silent or is decaying,
+ * worst first, each row opening that client.
+ */
+function needsYouLive(): ClientView[] {
+  return clients
+    .filter((c) => c.open.length > 0 || c.score.silent || c.score.status === "decaying")
+    .sort(
+      (a, b) =>
+        b.open.length - a.open.length ||
+        Number(b.score.silent) - Number(a.score.silent) ||
+        b.score.composite - a.score.composite,
+    );
+}
+
+function needsYouLiveTile(): string {
+  const rows = needsYouLive();
+  const list = rows
+    .slice(0, 6)
+    .map(
+      (c) => `
+        <button class="nrow" data-act="open-client" data-client="${e(c.key)}" title="${e(c.headline)}">
+          <span class="g" style="color:${inkOf(c.tone)}">${e(c.initials)}</span>
+          <span class="col">
+            <span class="k">${e(c.name)}</span>
+            <span class="m">${e(c.statusWord.toLowerCase())}${c.open.length ? ` · ${c.open.length} owed` : ""}</span>
+          </span>
+        </button>`,
+    )
+    .join("");
+  return `
+    <div class="needs">
+      <div class="nhead">
+        <span class="lbl">needs you</span>
+        <span class="fig">${rows.length}</span>
+      </div>
+      <div class="nlist">${list || `<p class="nempty">Nobody is waiting on you.</p>`}</div>
+      ${rows.length > 6 ? `<button class="done" data-act="page" data-page="clients"><span class="col"><span class="k">All ${rows.length} clients →</span></span></button>` : ""}
+    </div>`;
+}
+
 function overviewPage(): string {
-
-  const wb = weekBars();
-  const rc = replyClock();
-  const bars = wb.days
-    .map(
-      (d) => `
-      <div class="col" title="${e(d.label)}: ${d.count} client message${d.count === 1 ? "" : "s"}">
-        ${d.isPeak ? `<span class="tip">${d.count} on ${e(d.label)}</span>` : ""}
-        <i style="height:${Math.max(2, d.height)}%;background:${d.isPeak ? "var(--butter)" : "color-mix(in oklab, var(--foreground) 24%, transparent)"}"></i>
-        <span class="day">${e(d.day)}</span>
-      </div>`,
-    )
-    .join("");
-
-  const clockKey = rc.key
-    .map((k) => `<div><i style="background:${k.mark}"></i><span>${e(k.name)} ${e(k.value)}</span></div>`)
-    .join("");
-
-  // Real split of what is waiting on you, by kind.
+  /* Live: only what is measured. Demo (?seed): the authored story, which is
+     what the approval queue and the seed inbox were written for. */
+  const demo = !isLive;
   const pending = pendingApprovals();
-  const readyToSend = byIntent("send");
-  const onHold = byIntent("hold");
-  const blocked = byIntent("blocked");
-  const kinds = [
-    { label: "send", n: pending.filter((a) => a.glyph === "→").length, fill: "var(--butter)" },
-    { label: "unblock", n: pending.filter((a) => a.glyph === "!" || a.glyph === "◇").length, fill: "var(--chip-dark)" },
-    { label: "dismiss", n: pending.filter((a) => a.glyph === "☏").length, fill: "color-mix(in oklab, var(--foreground) 14%, transparent)" },
-  ].filter((k) => k.n > 0);
-  const kindTotal = kinds.reduce((n, k) => n + k.n, 0) || 1;
-  const split = kinds
-    .map(
-      (k) => `
-      <div class="seg" style="flex:${k.n}">
-        <span class="pc">${Math.round((k.n / kindTotal) * 100)}%</span>
-        <i style="background:${k.fill}${k.fill === "var(--chip-dark)" ? ";box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent)" : ""}"></i>
-      </div>`,
-    )
-    .join("");
 
   const queueRows = approvals
     .map((a) => {
@@ -2585,102 +2596,36 @@ function overviewPage(): string {
     })
     .join("");
 
-
+  /* What left this page, and why: the owed/ready pills and the clients /
+     messages / awaiting stats (unclickable, and repeated by the tiles); the
+     "Awaiting you" split bar (a third copy of the queue's count); "Client
+     replies" and "Reply clock" (mostly zeros and "never", and the per-client
+     figures live on each client). What stays answers "what do I do next". */
   return `
     <div class="page">
       <div class="ovfill">
       <div class="greet">
         <div class="left">
           <div class="hero-h d">${greeting()}, ${e(ADVISOR)}</div>
-          <div class="pillrow">
-            <div class="pillcol">
-              <span class="lbl">owed by you</span>
-              <span class="pill">${totals.owedByAdvisor}</span>
-            </div>
-            <div class="pillcol">
-              <span class="lbl">ready to send</span>
-              <span class="pill acc">${readyToSend}</span>
-            </div>
-            ${/* Zero-count pills and the decorative "quiet by design" hatch are
-                 gone: an empty measure costs a glance and returns nothing. */ ""}
-            ${blocked > 0
-              ? `<div class="pillcol">
-              <span class="lbl">blocked</span>
-              <span class="pill" style="box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--destructive) 40%, transparent);background:transparent;color:var(--i-crit)">${blocked}</span>
-            </div>`
-              : ""}
-            ${onHold > 0
-              ? `<div class="pillcol">
-              <span class="lbl">holding</span>
-              <span class="pill ok">${onHold}</span>
-            </div>`
-              : ""}
-          </div>
-        </div>
-        <div style="display:flex;gap:30px;flex:none;padding-bottom:2px">
-          <div class="stat"><span class="v">${totals.clients}</span><span class="lbl">clients</span></div>
-          <div class="stat"><span class="v">${totals.messages}</span><span class="lbl">messages</span></div>
-          <div class="stat"><span class="v acc">${pending.length}</span><span class="lbl">awaiting you</span></div>
         </div>
       </div>
 
-      <div class="bento">
+      <div class="bento slim${demo ? " withq" : ""}">
         ${upNextTile()}
 
-        <div class="tile" data-act="page" data-page="clients" role="button" style="cursor:pointer">
-          <div class="tile-h">
-            <span class="t">Client replies</span>
-            <button class="ico" data-act="page" data-page="clients" title="Open clients">↗</button>
-          </div>
-          <div style="display:flex;align-items:baseline;gap:9px">
-            <span class="num" style="font-size:27px;line-height:1;letter-spacing:-.03em">${wb.total}</span>
-            <span class="m" style="font-size:11px;line-height:1.35;color:var(--t3)">in 7 days<br>${wb.quietDays} silent days</span>
-          </div>
-          <div class="bars">${bars}</div>
-        </div>
+        ${demo ? needsYouTile() : needsYouLiveTile()}
 
-        <div class="tile" data-act="open-profile" data-client="${rc.worst.key}" role="button" style="cursor:pointer">
-          <div class="tile-h">
-            <span class="t">Reply clock</span>
-            <button class="ico" data-act="open-profile" data-client="${rc.worst.key}" title="Open ${e(rc.worst.name)}">↗</button>
-          </div>
-          <div class="clock">
-            <div class="dial" role="img" aria-label="Worst median reply latency ${e(rc.value)}">
-              <!-- The swept arc is a severity reading, not an affordance, so it
-                   takes the MARK ramp rather than the accent — on the light
-                   ramp the accent is near-black and the dial went to a blob. -->
-              <div class="ring" style="background:conic-gradient(var(--m-warn) 0deg ${rc.degrees}deg, color-mix(in oklab, var(--foreground) 8%, transparent) ${rc.degrees}deg 360deg)">
-                <div class="hole">
-                  <span class="v">${e(rc.value)}</span>
-                  <span class="lbl" style="font-size:11px" title="worst median reply time">worst</span>
-                </div>
-              </div>
-            </div>
-            <div class="key">${clockKey}</div>
-          </div>
-        </div>
+        ${stageFunnel()}
 
-        <div style="grid-row:span 2;display:flex;flex-direction:column;gap:12px;min-height:0">
-          <div class="tile" style="flex:none;gap:11px">
-            <div style="display:flex;align-items:baseline">
-              <span class="t" style="font-size:17px;font-weight:500;letter-spacing:-.012em">Awaiting you</span>
-              <span class="num" style="margin-left:auto;font-size:17px;letter-spacing:-.02em;color:var(--butter)">${pending.length}</span>
-            </div>
-            <div class="split" title="accent = send · dark = unblock · grey = dismiss">${split}</div>
-          </div>
-          <div class="tile deep" style="flex:1;min-height:0;gap:12px">
+        ${demo
+          ? `<div class="tile deep aq">
             <div style="display:flex;align-items:baseline;gap:10px">
               <span class="t sm" style="font-size:17px;font-weight:500">Approval queue</span>
               <span class="m" style="margin-left:auto;font-size:12.5px;color:var(--t3)">${approvals.length - pending.length}/${approvals.length}</span>
             </div>
             <div class="queue sc">${queueRows}</div>
-          </div>
-        </div>
-
-        ${needsYouTile()}
-
-        ${stageFunnel()}
-        </div>
+          </div>`
+          : ""}
       </div>
       </div>
 

@@ -774,6 +774,13 @@ html[data-shell="tauri"] #desk{ display: none; }
 .greet{ display: flex; align-items: flex-end; gap: 34px; }
 .greet .left{ display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; }
 .bento{ display: grid; grid-template-columns: 250px 1fr 1fr 306px; grid-template-rows: 216px 1fr; gap: 12px; flex: 1; min-height: 0; }
+/* The slim overview: next-up and needs-you down the left, the book filling
+   the rest; the demo's authored approval queue takes a third column. */
+.bento.slim{ grid-template-columns: 280px minmax(0,1fr); }
+.bento.slim.withq{ grid-template-columns: 280px minmax(0,1fr) 306px; }
+.bento.slim > *{ grid-column: 1; }
+.bento.slim > .book{ grid-column: 2; grid-row: 1 / span 2; }
+.bento.slim > .aq{ grid-column: 3; grid-row: 1 / span 2; }
 
 /* Reads as a lift off the plane rather than a repeat of it: the gradient is
    ink mixed from --foreground rather than a surface that sits next to the
@@ -2408,6 +2415,8 @@ html[data-shell="tauri"] #desk{ display: none; }
 /* ══ responsive ═══════════════════════════════════════════════════ */
 @media (max-width: 1180px){
   .bento{ grid-template-columns: 220px 1fr 280px; grid-template-rows: 200px auto auto; }
+  .bento.slim{ grid-template-columns: 240px minmax(0,1fr); grid-template-rows: 216px 1fr; }
+  .bento.slim.withq{ grid-template-columns: 240px minmax(0,1fr) 260px; }
   .timeline{ grid-column: span 3; }
   .cols3, .cols3.rec{ grid-template-columns: 220px 1fr; }
   .cols3 > .rpanel, .cols3.rec > .rrail{ display: none; }
@@ -2418,6 +2427,8 @@ html[data-shell="tauri"] #desk{ display: none; }
 }
 @media (max-width: 860px){
   .bento{ grid-template-columns: 1fr; grid-template-rows: none; }
+  .bento.slim, .bento.slim.withq{ grid-template-columns: 1fr; }
+  .bento.slim > *, .bento.slim > .book, .bento.slim > .aq{ grid-column: 1; grid-row: auto; }
   .timeline{ grid-column: span 1; }
   .cols3, .cols3.rec{ grid-template-columns: 1fr; }
   .cols3 > .clist, .cols3.rec > .contacts{ display: none; }
