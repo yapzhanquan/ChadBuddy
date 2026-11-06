@@ -17,8 +17,9 @@ import { ConvexClient, ConvexHttpClient } from "convex/browser";
 import { anyApi } from "convex/server";
 import type { FunctionReference } from "convex/server";
 
-import { TelegramSource } from "./telegram/source.ts";
+import { TelegramSource, telegramDraftLinks } from "./telegram/source.ts";
 import { whatsappSources } from "./whatsapp/index.ts";
+import { whatsappDraftLinks } from "./whatsapp/source.ts";
 import {
   DAY,
   WANTED_DAYS,
@@ -214,9 +215,6 @@ async function ingest(source: Source, sourceId: string, messages: BridgeMessage[
   return inserted;
 }
 
-/** Every connected source, so links can be built in every app, not just the chat's own. */
-let active: Source[] = [];
-
 /**
  * What a chat's handle says about the person: "@name" is a username, a run of
  * digits is a phone number. Telegram writes phones bare, WhatsApp with a +.
@@ -228,18 +226,29 @@ function contactOf(chat: BridgeChat): Contact {
 }
 
 /**
- * Attach every app's links to each chat. A chat's own platform also gets its
- * id, for links only it can build (Telegram's call screen). A person with a
- * phone number gets a draft link in every app that can make one — that is
- * the "open in Telegram or WhatsApp" choice, decided by data, not by the page.
+ * Every app's draft link, connected or not. A draft link is just a URL the
+ * app on the advisor's machine opens — it needs no session — so Telegram and
+ * WhatsApp both stay on offer even when only one of them is bridged here.
+ */
+const DRAFT_LINKS: Record<Platform, (contact: Contact) => ContactLink[]> = {
+  telegram: telegramDraftLinks,
+  whatsapp: whatsappDraftLinks,
+};
+
+/**
+ * Attach every app's links to each chat: the chat's own platform first (with
+ * its id, for links only it can build — Telegram's call screen), then every
+ * other app's draft link. A person with a phone number gets "Open in
+ * Telegram" and "Open in WhatsApp" — decided by data, not by the page.
  */
 function withLinks(source: Source, chats: BridgeChat[]): Array<BridgeChat & { links: ContactLink[] }> {
   return chats.map((chat) => {
     const contact = contactOf(chat);
-    const links = active.flatMap(
-      (s) => s.contactLinks?.(s === source ? { ...contact, ownId: chat.sourceId } : contact) ?? [],
-    );
-    return { ...chat, links };
+    const own = source.contactLinks?.({ ...contact, ownId: chat.sourceId }) ?? [];
+    const others = (Object.keys(DRAFT_LINKS) as Platform[])
+      .filter((p) => p !== source.platform)
+      .flatMap((p) => DRAFT_LINKS[p](contact));
+    return { ...chat, links: [...own, ...others] };
   });
 }
 
@@ -577,7 +586,6 @@ async function main(): Promise<void> {
     if (await connectSource(source)) connected.push(source);
   }
   if (connected.length === 0) process.exit(1);
-  active = connected;
 
   await syncHoldings();
   // Demo book of dated work: idempotent (demo: refs), so every startup is free.

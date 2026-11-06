@@ -39,6 +39,7 @@ export const contactLink = v.object({
   kind: v.union(v.literal("draft"), v.literal("call"), v.literal("chat")),
   protocol: v.optional(v.string()),
   https: v.optional(v.string()),
+  web: v.optional(v.string()),
 });
 
 export default defineSchema({

@@ -48,6 +48,26 @@ export interface WhatsAppConfig {
   now?: () => number;
 }
 
+/**
+ * WhatsApp's click-to-chat draft link — pure, no connection needed, so a
+ * Telegram client with a phone number gets "Open in WhatsApp" too.
+ */
+export function whatsappDraftLinks(contact: Contact): ContactLink[] {
+  const phone = contact.phone ?? "";
+  if (!/^\d{7,15}$/.test(phone)) return [];
+  return [
+    {
+      app: "WhatsApp",
+      kind: "draft",
+      protocol: `whatsapp://send?phone=${phone}&text={text}`,
+      https: `https://wa.me/${phone}?text={text}`,
+      // WhatsApp Web's own click-to-chat route: no wa.me landing page in
+      // between, and the shell can keep reusing one window for it.
+      web: `https://web.whatsapp.com/send?phone=${phone}&text={text}`,
+    },
+  ];
+}
+
 export class WhatsAppSource implements Source {
   readonly platform = "whatsapp" as const;
 
@@ -233,16 +253,7 @@ export class WhatsAppSource implements Source {
    * gets one, whichever platform their chat is on.
    */
   contactLinks(contact: Contact): ContactLink[] {
-    const phone = contact.phone ?? "";
-    if (!/^\d{7,15}$/.test(phone)) return [];
-    return [
-      {
-        app: "WhatsApp",
-        kind: "draft",
-        protocol: `whatsapp://send?phone=${phone}&text={text}`,
-        https: `https://wa.me/${phone}?text={text}`,
-      },
-    ];
+    return whatsappDraftLinks(contact);
   }
 
   /** The Cloud API reports no calls. Required by the interface, so a no-op. */

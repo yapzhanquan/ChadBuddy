@@ -120,6 +120,13 @@ export interface ContactLink {
   protocol?: string;
   /** Opens through the browser, for when the app is not installed. */
   https?: string;
+  /**
+   * The app's own web client on this chat, for the desktop shell to open in
+   * ONE reused window when the app is not installed — instead of a new
+   * browser tab per click. Optional: only apps whose web client can open a
+   * chat with a draft by URL have one.
+   */
+  web?: string;
 }
 
 /** What is known about a person, for building links in any app. */

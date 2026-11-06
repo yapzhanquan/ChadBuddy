@@ -37,3 +37,13 @@ describe("Telegram contact links", () => {
     expect(tg.contactLinks({ ownId: "1&x" })).toEqual([]);
   });
 });
+
+describe("draft links without a connection", () => {
+  test("a WhatsApp client's phone gets both apps, no session needed", async () => {
+    const { telegramDraftLinks } = await import("./source.ts");
+    const { whatsappDraftLinks } = await import("../whatsapp/source.ts");
+    const contact = { phone: "60123456789" };
+    expect([...whatsappDraftLinks(contact), ...telegramDraftLinks(contact)].map((l) => l.app)).toEqual(["WhatsApp", "Telegram"]);
+    expect(telegramDraftLinks({ phone: "6012&x=1" })).toEqual([]);
+  });
+});

@@ -48,6 +48,23 @@ const MAX_HISTORY = 5_000;
  */
 const COUNT_SCAN = 400;
 
+/**
+ * Telegram's draft link for a person — pure, no connection needed, so the
+ * bridge can offer "Open in Telegram" on a WhatsApp client's phone number
+ * even when this account is not connected. A username wins over a phone.
+ */
+export function telegramDraftLinks(contact: Contact): ContactLink[] {
+  const username = contact.username ?? "";
+  const phone = contact.phone ?? "";
+  if (/^[A-Za-z0-9_]{4,32}$/.test(username)) {
+    return [{ app: "Telegram", kind: "draft", protocol: `tg://resolve?domain=${username}&text={text}`, https: `https://t.me/${username}?text={text}` }];
+  }
+  if (/^\d{7,15}$/.test(phone)) {
+    return [{ app: "Telegram", kind: "draft", protocol: `tg://resolve?phone=${phone}&text={text}`, https: `https://t.me/+${phone}?text={text}` }];
+  }
+  return [];
+}
+
 export class TelegramSource implements Source {
   readonly platform = "telegram" as const;
 
@@ -294,24 +311,7 @@ export class TelegramSource implements Source {
    * after-send receipt have always opened.
    */
   contactLinks(contact: Contact): ContactLink[] {
-    const links: ContactLink[] = [];
-    const username = contact.username ?? "";
-    const phone = contact.phone ?? "";
-    if (/^[A-Za-z0-9_]{4,32}$/.test(username)) {
-      links.push({
-        app: "Telegram",
-        kind: "draft",
-        protocol: `tg://resolve?domain=${username}&text={text}`,
-        https: `https://t.me/${username}?text={text}`,
-      });
-    } else if (/^\d{7,15}$/.test(phone)) {
-      links.push({
-        app: "Telegram",
-        kind: "draft",
-        protocol: `tg://resolve?phone=${phone}&text={text}`,
-        https: `https://t.me/+${phone}?text={text}`,
-      });
-    }
+    const links = telegramDraftLinks(contact);
     const own = contact.ownId ?? "";
     if (/^-?\d+$/.test(own)) {
       links.push({ app: "Telegram", kind: "call", protocol: `tg://user?id=${own}` });

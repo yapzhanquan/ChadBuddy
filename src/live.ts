@@ -220,6 +220,7 @@ export interface ContactLink {
   kind: "draft" | "call" | "chat";
   protocol?: string;
   https?: string;
+  web?: string;
 }
 
 /**

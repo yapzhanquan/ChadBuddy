@@ -424,6 +424,40 @@ fn protocol_installed(scheme: String) -> bool {
         ))
 }
 
+/// Open WhatsApp Web on a chat, with the draft typed in, in ChadBuddy's own
+/// window — the same one every time.
+///
+/// The fallback for when the WhatsApp app is not installed. Before this, the
+/// https link went to the default browser, which opened a new tab per click.
+/// This window is created once at startup and only ever navigated, so the
+/// second draft lands where the first one did; WhatsApp Web stays logged in
+/// between drafts (one QR scan, the first time).
+///
+/// It is WhatsApp's own web client on its official click-to-chat route and
+/// nothing else: no script is injected, the window has no capability (the
+/// page cannot call into the app), and nothing here reads the chats — the
+/// advisor reads and presses send, exactly as in a browser tab. Only
+/// `https://web.whatsapp.com/send?` is accepted.
+#[tauri::command]
+fn open_web_chat(app: AppHandle, url: String) -> Result<(), String> {
+    if !url.starts_with("https://web.whatsapp.com/send?") {
+        return Err(format!("refusing to open non-allowlisted url: {url}"));
+    }
+    if url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
+        return Err("refusing a url with spaces, quotes or control characters".to_string());
+    }
+    let parsed: tauri::Url = url.parse().map_err(|e| format!("{e}"))?;
+    let w = app
+        .get_webview_window("waweb")
+        .ok_or_else(|| "whatsapp window was not created at startup".to_string())?;
+    w.navigate(parsed).map_err(|e| e.to_string())?;
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+    println!("[waweb] opened a draft in the reused window");
+    Ok(())
+}
+
 #[tauri::command]
 fn focus_window(app: AppHandle) -> Result<(), String> {
     let window = app
@@ -472,6 +506,7 @@ pub fn run() {
             open_external,
             protocol_installed,
             open_telegram,
+            open_web_chat,
             tg_diag
         ])
         .setup(move |app| {
@@ -605,6 +640,40 @@ pub fn run() {
                         }
                     }
                     Err(e) => eprintln!("[tgweb] startup build failed: {e}"),
+                }
+            }
+
+            /* WhatsApp Web, the same way and for the same reason as the
+               Telegram window above: built here, once, hidden, and only ever
+               navigated (see open_web_chat). Closing hides it, so the login
+               survives. Loaded at startup so the first draft opens into a
+               client that is already up. */
+            {
+                let wa_url: tauri::Url = "https://web.whatsapp.com/"
+                    .parse()
+                    .expect("static url parses");
+                match tauri::WebviewWindowBuilder::new(
+                    app,
+                    "waweb",
+                    tauri::WebviewUrl::External(wa_url),
+                )
+                .title("WhatsApp · ChadBuddy")
+                .inner_size(980.0, 760.0)
+                .visible(false)
+                .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+                .build()
+                {
+                    Ok(wa) => {
+                        println!("[waweb] window built at startup");
+                        let wa2 = wa.clone();
+                        wa.on_window_event(move |event| {
+                            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                                api.prevent_close();
+                                let _ = wa2.hide();
+                            }
+                        });
+                    }
+                    Err(e) => eprintln!("[waweb] startup build failed: {e}"),
                 }
             }
 

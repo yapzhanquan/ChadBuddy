@@ -247,7 +247,10 @@ async function protocolInstalled(scheme: string): Promise<boolean> {
  * app is installed; in a plain browser tab it is the only option. Either way
  * the advisor still presses send in the app: nothing here sends.
  */
-export async function openLink(link: { protocol?: string; https?: string }, text: string): Promise<void> {
+export async function openLink(
+  link: { app: string; protocol?: string; https?: string; web?: string },
+  text: string,
+): Promise<void> {
   const fill = (template: string): string => template.replace("{text}", encodeURIComponent(text));
   if (isTauri) {
     const scheme = link.protocol?.split(":")[0] ?? "";
@@ -255,10 +258,39 @@ export async function openLink(link: { protocol?: string; https?: string }, text
       openExternal(fill(link.protocol));
       return;
     }
+    /* No app installed: the app's web client in the shell's own window,
+       created once and reused — the second draft lands in the same window
+       instead of a new browser tab. Falls through to the browser if the
+       shell refuses (an older shell without the command). */
+    if (link.web) {
+      try {
+        if (!rawInvoke) throw new Error("no shell");
+        await rawInvoke("open_web_chat", { url: fill(link.web) });
+        return;
+      } catch (err) {
+        console.warn("[chadbuddy] in-app web chat unavailable, using the browser", err);
+      }
+    }
     if (link.https) openExternal(fill(link.https));
     return;
   }
-  if (link.https) window.open(fill(link.https), "_blank", "noopener");
+  /* A plain browser tab. A NAMED target, one per app, so every later draft
+     reuses the tab this page opened for that app rather than stacking new
+     ones. (A tab the advisor opened by hand belongs to nobody and cannot be
+     reached from here — no page can see another page's tabs.) The opener is
+     cut after the fact, not with "noopener", because a noopener window can
+     never be found by name again. */
+  const url = link.web ?? link.https;
+  if (!url) return;
+  const tab = window.open(fill(url), `chadbuddy-${link.app.toLowerCase().replace(/[^a-z0-9]/g, "")}`);
+  if (tab) {
+    try {
+      tab.opener = null;
+    } catch {
+      /* cross-origin already; nothing to cut */
+    }
+    tab.focus();
+  }
 }
 
 export function quit(): void {
