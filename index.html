@@ -376,7 +376,7 @@ button{ font: inherit; color: inherit; background: none; border: 0; padding: 0; 
 .t{ font-family: var(--display); }
 .m{ font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .num{ font-variant-numeric: tabular-nums; }
-.lbl{ font-family: var(--label); font-weight: 500; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--t4); }
+.lbl{ font-family: var(--label); font-weight: 500; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--t4); }
 
 .sc{ scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--foreground) 38%, var(--card)) transparent; }
 .sc::-webkit-scrollbar{ width: 8px; height: 8px; }
@@ -415,7 +415,7 @@ button{ font: inherit; color: inherit; background: none; border: 0; padding: 0; 
 #desk .doc{ flex: 1; background: #fbfbf9; padding: 26px 30px; display: flex; flex-direction: column; gap: 9px; }
 #desk .doc i{ display: block; height: 7px; background: #c8ccd2; }
 #desk .doc i.h{ height: 12px; width: 44%; background: #22262c; }
-#desk .term{ flex: 1; background: #191724; padding: 26px 30px; font-family: var(--mono); font-size: 10.5px; line-height: 1.6; color: #9ccfd8; }
+#desk .term{ flex: 1; background: #191724; padding: 26px 30px; font-family: var(--mono); font-size: 11px; line-height: 1.6; color: #9ccfd8; }
 #desk .term b{ display: block; color: #6e6a86; font-weight: 400; }
 html[data-shell="tauri"] body{ background: transparent; }
 html[data-shell="tauri"] #desk{ display: none; }
@@ -590,8 +590,8 @@ html[data-shell="tauri"] #desk{ display: none; }
 .row.pad{ justify-content: flex-start; gap: 10px; padding: 0 8px 0 13px; }
 .row .txt{ font-size: 12.5px; white-space: nowrap; line-height: 1;
   overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.row .far{ font-family: var(--mono); font-size: 10.5px; color: var(--t4); line-height: 1; padding-left: 2px; }
-.row .ago{ margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--t4); white-space: nowrap; line-height: 1; }
+.row .far{ font-family: var(--mono); font-size: 11px; color: var(--t4); line-height: 1; padding-left: 2px; }
+.row .ago{ margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--t4); white-space: nowrap; line-height: 1; }
 .row .tag{ line-height: 1; }
 .row .ava-sq{ line-height: 1; }
 /* long reminder titles get the leftover width and an ellipsis, never a wrap */
@@ -601,9 +601,9 @@ html[data-shell="tauri"] #desk{ display: none; }
 .ava-sq{
   width: 20px; height: 20px; border-radius: var(--r-sm); flex: none; background: var(--butter-a);
   display: flex; align-items: center; justify-content: center;
-  font-family: var(--mono); font-size: 9.5px; color: var(--butter);
+  font-family: var(--mono); font-size: 11px; color: var(--butter);
 }
-.tag{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .09em; padding: 3px 6px; border-radius: calc(var(--r-sm) - 1px); flex: none; }
+.tag{ font-family: var(--mono); font-size: 11px; letter-spacing: .09em; padding: 3px 6px; border-radius: calc(var(--r-sm) - 1px); flex: none; }
 .tag.new{ color: var(--butter-d); background: var(--butter); }
 .tag.call{ color: var(--i-crit); background: color-mix(in oklab, var(--destructive) 18%, transparent); }
 .crit-ink{ color: var(--i-crit); }
@@ -614,19 +614,19 @@ html[data-shell="tauri"] #desk{ display: none; }
    Numerals share a baseline; colour rides the dot, never the digits. */
 .peek{ width: 100%; height: 100%; padding: 13px 16px 12px; display: flex; flex-direction: column; gap: 9px; }
 .peek .top{ display: flex; align-items: baseline; gap: 9px; }
-.peek .nm{ font-family: var(--display); font-size: 13px; font-weight: 500; letter-spacing: -.016em; }
-.peek .sc-n{ margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.peek .nm{ font-family: var(--display); font-size: 12.5px; font-weight: 500; letter-spacing: -.016em; }
+.peek .sc-n{ margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--t4); }
 .peek .stats{ display: flex; align-items: stretch; justify-content: space-between; gap: 10px; }
 .peek .st{ display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .peek .st .hd{ display: flex; align-items: center; gap: 5px; }
 .peek .st .dt{ width: 5px; height: 5px; border-radius: 50%; flex: none; display: block; }
-.peek .st .v{ font-size: 19px; line-height: 1; letter-spacing: -.02em; font-weight: 500; color: var(--t1); }
+.peek .st .v{ font-size: 21px; line-height: 1; letter-spacing: -.02em; font-weight: 500; color: var(--t1); }
 .peek .div{ width: 1px; background: var(--hair); display: block; margin: 1px 0; }
 .peek .strip{ display: flex; gap: 4px; margin-top: auto; }
 .peek .strip i{ height: 4px; flex: 1; display: block; border-radius: 2px; }
 
 /* status chip — the word always travels with the colour */
-.chip{ font-family: var(--label); font-weight: 500; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+.chip{ font-family: var(--label); font-weight: 500; font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
   padding: 2.5px 7px; border-radius: var(--r-sm); white-space: nowrap; }
 /* Each chip is filled by its own MARK at low alpha and set in its own INK, so
    the four bands stay distinguishable without any of them borrowing the accent
@@ -672,7 +672,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 /* Sized to the wordmark's cap height rather than its font-size, so the mark
    sits on the same optical line as the letters instead of towering over them. */
 .brand .mk{ width: 15px; height: 15px; flex: none; display: block; }
-.brand .wm{ font-family: var(--label); font-weight: 500; font-size: 12px;
+.brand .wm{ font-family: var(--label); font-weight: 500; font-size: 12.5px;
   letter-spacing: .22em; text-transform: uppercase;
   /* The last letter's tracking is trailing whitespace inside the pill; pulling
      it back is what re-centres the word between mark and edge. */
@@ -686,7 +686,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 }
 .nav button:hover{ color: var(--t1); }
 .nav button[aria-current="page"]{ background: var(--butter); color: var(--butter-d); font-weight: 600; }
-.nav .badge{ font-family: var(--mono); font-size: 9.5px; padding: 1px 5px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--foreground) 10%, transparent); color: color-mix(in oklab, var(--foreground) 90%, var(--card)); }
+.nav .badge{ font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--foreground) 10%, transparent); color: color-mix(in oklab, var(--foreground) 90%, var(--card)); }
 .nav button[aria-current="page"] .badge{ background: color-mix(in oklab, var(--background) 16%, transparent); color: var(--butter-d); }
 
 .orbs{ display: flex; align-items: center; gap: 7px; flex: none; }
@@ -702,7 +702,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .orb.on:hover{ background: color-mix(in oklab, var(--butter) 85%, var(--foreground)); }
 /* The advisor's own initials sit in iris, not gold: gold means "the product
    wants something from you", and you are not one of your own action items. */
-.orb.me{ background: color-mix(in oklab, var(--iris) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 30%, transparent); color: var(--iris); font-size: 10px; }
+.orb.me{ background: color-mix(in oklab, var(--iris) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 30%, transparent); color: var(--iris); font-size: 11px; }
 .orb .pip{ position: absolute; top: 5px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--butter); }
 /* The emotional read. A pill, not a circle: it holds a word. Its colours come
    inline from the tone of the label; this rule only shapes it. The absent
@@ -723,7 +723,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .foot{
   position: relative; padding: 9px 22px; border-top: 1px solid var(--hair-2);
   display: flex; align-items: center; gap: 14px; flex: none;
-  font-family: var(--mono); font-size: 10px; color: var(--t4);
+  font-family: var(--mono); font-size: 11px; color: var(--t4);
 }
 .foot .prov{ margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .foot .prov i{ width: 5px; height: 5px; border-radius: 50%; background: var(--m-warn); }
@@ -733,7 +733,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .tile.deep{ background: var(--deep); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent); }
 .tile-h{ display: flex; align-items: flex-start; gap: 10px; }
 .tile-h .t{ font-family: var(--display); font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
-.tile-h .t.sm{ font-size: 15px; }
+.tile-h .t.sm{ font-size: 17px; }
 .ico{
   margin-left: auto; width: 26px; height: 26px; border-radius: 50%; box-shadow: var(--edge-2);
   display: flex; align-items: center; justify-content: center; flex: none;
@@ -746,7 +746,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .hero-h{ font-family: var(--display); font-weight: 600; font-size: 46px; line-height: 1; letter-spacing: -.015em; }
 
 .stat{ display: flex; flex-direction: column; gap: 2px; }
-.stat .v{ font-size: 44px; line-height: .95; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.stat .v{ font-size: 46px; line-height: .95; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .stat .v.acc{ color: var(--butter); }
 
 .pillrow{ display: flex; gap: 22px; align-items: flex-end; }
@@ -759,7 +759,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 
 /* citation chip — the most important affordance in the product */
 .cite{
-  font-family: var(--mono); font-size: 9.5px; letter-spacing: .07em; color: var(--butter);
+  font-family: var(--mono); font-size: 11px; letter-spacing: .07em; color: var(--butter);
   border: 1px solid color-mix(in oklab, var(--primary) 30%, transparent); padding: 2.5px 7px; border-radius: var(--r-sm);
   transition: background .16s var(--ease);
 }
@@ -783,11 +783,11 @@ html[data-shell="tauri"] #desk{ display: none; }
   box-shadow: var(--edge); padding: 16px; display: flex; flex-direction: column; width: 100%; }
 .urgent .grain{ position: absolute; inset: 0; background-image: repeating-linear-gradient(135deg,color-mix(in oklab, var(--foreground) 4.5%, transparent) 0 1px,transparent 1px 8px); }
 .urgent .glow{ position: absolute; right: -40px; top: -40px; width: 200px; height: 200px; background: radial-gradient(closest-side,color-mix(in oklab, var(--iris) 14%, transparent),transparent); }
-.urgent .flag{ position: relative; font-family: var(--label); font-weight: 500; font-size: 9.5px; letter-spacing: .3em; text-transform: uppercase;
+.urgent .flag{ position: relative; font-family: var(--label); font-weight: 500; font-size: 11px; letter-spacing: .3em; text-transform: uppercase;
   color: var(--i-crit); background: color-mix(in oklab, var(--destructive) 18%, transparent); padding: 3px 7px; border-radius: var(--r-sm); align-self: flex-start; }
 .urgent .btm{ position: relative; margin: auto 0 0; display: flex; align-items: flex-end; gap: 10px; }
-.urgent .nm{ font-family: var(--display); font-size: 19px; font-weight: 500; letter-spacing: -.022em; }
-.urgent .sub{ font-family: var(--mono); font-size: 10px; color: var(--t3); }
+.urgent .nm{ font-family: var(--display); font-size: 21px; font-weight: 500; letter-spacing: -.022em; }
+.urgent .sub{ font-family: var(--mono); font-size: 11px; color: var(--t3); }
 .urgent .sc-n{ margin-left: auto; font-family: var(--mono); font-size: 11px; padding: 7px 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); flex: none; }
 
 /* ── next up ──────────────────────────────────────────────────────
@@ -807,15 +807,15 @@ html[data-shell="tauri"] #desk{ display: none; }
 .upnext .face:hover{ background: var(--tile-2); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 30%, transparent), var(--lift-2); }
 .upnext .face .grain{ position: absolute; inset: 0; background-image: repeating-linear-gradient(135deg,color-mix(in oklab, var(--foreground) 4.5%, transparent) 0 1px,transparent 1px 8px); }
 .upnext .face .glow{ position: absolute; right: -40px; top: -40px; width: 200px; height: 200px; }
-.upnext .face .flag{ position: relative; padding-right: 96px; font-family: var(--label); font-weight: 500; font-size: 9.5px; letter-spacing: .3em;
+.upnext .face .flag{ position: relative; padding-right: 96px; font-family: var(--label); font-weight: 500; font-size: 11px; letter-spacing: .3em;
   text-transform: uppercase; color: var(--t4); }
 /* The number the tile exists for. Tabular so it cannot reflow between states. */
 .upnext .face .cd{ position: relative; font-family: var(--display); font-size: 27px; font-weight: 500;
   letter-spacing: -.03em; line-height: 1.05; margin-top: 8px; font-variant-numeric: tabular-nums; }
 .upnext .face .btm{ position: relative; margin: auto 0 0; display: flex; align-items: flex-end; gap: 10px; }
-.upnext .face .nm{ font-family: var(--display); font-size: 16px; font-weight: 500; letter-spacing: -.02em;
+.upnext .face .nm{ font-family: var(--display); font-size: 17px; font-weight: 500; letter-spacing: -.02em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
-.upnext .face .sub{ font-family: var(--mono); font-size: 9.5px; color: var(--t3);
+.upnext .face .sub{ font-family: var(--mono); font-size: 11px; color: var(--t3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 /* The stepper. Sat top-right where the flag has room beside it, rather than
    bottom-right over the name — a long client name would have had to be
@@ -826,16 +826,16 @@ html[data-shell="tauri"] #desk{ display: none; }
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent); }
 .upnext .ar{ width: 22px; height: 22px; border-radius: 50%; flex: none;
   display: flex; align-items: center; justify-content: center;
-  font-size: 13px; line-height: 1; color: var(--t2);
+  font-size: 12.5px; line-height: 1; color: var(--t2);
   transition: background .16s var(--ease), color .16s var(--ease); }
 .upnext .ar:hover:not(:disabled){ background: color-mix(in oklab, var(--primary) 26%, transparent); color: var(--t1); }
 /* Disabled rather than hidden: the control keeps its width, so the tile does
    not resize as you reach either end of the day. */
 .upnext .ar:disabled{ opacity: .3; cursor: default; }
-.upnext .pos{ font-family: var(--mono); font-size: 9.5px; color: var(--t4);
+.upnext .pos{ font-family: var(--mono); font-size: 11px; color: var(--t4);
   padding: 0 3px; font-variant-numeric: tabular-nums; }
 /* What you are inside right now — the other half of knowing the next one is close. */
-.upnext .face .nowline{ position: relative; margin-top: 9px; padding-top: 8px; font-family: var(--mono); font-size: 9.5px;
+.upnext .face .nowline{ position: relative; margin-top: 9px; padding-top: 8px; font-family: var(--mono); font-size: 11px;
   color: var(--t4); border-top: 1px solid var(--hair); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── the day page ─────────────────────────────────────────────────
@@ -865,8 +865,8 @@ html[data-shell="tauri"] #desk{ display: none; }
   transition: background .16s var(--ease); }
 .mpast:hover{ background: color-mix(in oklab, var(--foreground) 5%, transparent); }
 .mpast.bad{ box-shadow: inset 2px 0 0 var(--love); }
-.mpwhen{ font-family: var(--mono); font-size: 9.5px; color: var(--t5); }
-.mptitle{ font-size: 12px; font-weight: 600; color: var(--t2); }
+.mpwhen{ font-family: var(--mono); font-size: 11px; color: var(--t5); }
+.mptitle{ font-size: 12.5px; font-weight: 600; color: var(--t2); }
 
 .mempty{ padding: 20px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 /* The computer-audio opt-in. Deliberately quiet and deliberately explained:
@@ -877,9 +877,9 @@ html[data-shell="tauri"] #desk{ display: none; }
   cursor: pointer; }
 .mroom input{ margin-top: 2px; accent-color: var(--primary); flex: none; }
 .mroom span{ display: flex; flex-direction: column; gap: 3px; }
-.mroom b{ font-size: 11.5px; font-weight: 600; color: var(--t2); }
-.mroom i{ font-style: normal; font-size: 10.5px; line-height: 1.55; color: var(--t5); }
-.mroom i b{ font-size: 10.5px; color: var(--t4); }
+.mroom b{ font-size: 11px; font-weight: 600; color: var(--t2); }
+.mroom i{ font-style: normal; font-size: 11px; line-height: 1.55; color: var(--t5); }
+.mroom i b{ font-size: 11px; color: var(--t4); }
 
 /* Recording. The dot is the only thing on the page that moves, deliberately:
    it is the one fact the advisor needs confirmed at a glance mid-sentence. */
@@ -887,7 +887,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 /* The status strip. One row, because the only thing worth confirming
    mid-sentence is whether this is on. */
 .mstatus{ display: flex; align-items: center; gap: 9px; padding-bottom: 2px; }
-.mtime{ font-family: var(--mono); font-size: 12px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.mtime{ font-family: var(--mono); font-size: 12.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
 .mconsent{ padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .msay{ margin: 0; font: italic 400 14px/1.6 var(--serif); color: var(--t2);
   padding-left: 12px; box-shadow: inset 2px 0 0 var(--primary); }
@@ -895,7 +895,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   animation: recpulse 1.6s var(--ease) infinite; }
 @keyframes recpulse{ 0%,100%{ opacity: 1; transform: scale(1);} 50%{ opacity: .35; transform: scale(.82);} }
 .lbl.rec{ color: var(--love); letter-spacing: .06em; }
-.mwith{ font-size: 13px; font-weight: 600; color: var(--t2); }
+.mwith{ font-size: 12.5px; font-weight: 600; color: var(--t2); }
 .mnotes{ flex: 1; min-height: 220px; resize: none; width: 100%; padding: 12px;
   border-radius: var(--r-md); background: color-mix(in oklab, var(--foreground) 4%, transparent);
   box-shadow: inset 0 0 0 1px var(--border); color: var(--t2);
@@ -914,7 +914,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   color: var(--t3); font: 12.5px/1.7 var(--mono); }
 .mtoggle{ display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-sm);
   background: color-mix(in oklab, var(--foreground) 6%, transparent); }
-.mtoggle .tg{ padding: 3px 10px; border-radius: calc(var(--r-sm) - 2px); font-size: 10.5px;
+.mtoggle .tg{ padding: 3px 10px; border-radius: calc(var(--r-sm) - 2px); font-size: 11px;
   color: var(--t4); transition: background .16s var(--ease), color .16s var(--ease); }
 .mtoggle .tg.on{ background: var(--card); color: var(--t2); box-shadow: var(--edge); }
 
@@ -923,10 +923,10 @@ html[data-shell="tauri"] #desk{ display: none; }
 .mbrief{ padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .bfacts{ display: flex; flex-direction: column; gap: 4px; }
 .brow{ display: flex; gap: 8px; align-items: baseline; }
-.bk{ font-size: 10.5px; color: var(--t5); min-width: 86px; }
-.bv{ font-size: 11.5px; color: var(--t3); overflow-wrap: anywhere; }
+.bk{ font-size: 11px; color: var(--t5); min-width: 86px; }
+.bv{ font-size: 11px; color: var(--t3); overflow-wrap: anywhere; }
 .blist{ margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; }
-.blist li{ font-size: 11.5px; line-height: 1.5; color: var(--t3); overflow-wrap: anywhere; }
+.blist li{ font-size: 11px; line-height: 1.5; color: var(--t3); overflow-wrap: anywhere; }
 .blist li.dim{ color: var(--t5); }
 .lbl.bad{ color: var(--love); }
 
@@ -942,11 +942,11 @@ html[data-shell="tauri"] #desk{ display: none; }
 .alrow{ display: grid; grid-template-columns: 34px 14px minmax(0,1fr); gap: 7px; align-items: start;
   padding: 7px 7px 8px; border-radius: var(--r-md);
   background: color-mix(in oklab, var(--foreground) 3%, transparent); }
-.alrow .altime{ font-family: var(--mono); font-size: 9px; color: var(--t5); padding-top: 2px; white-space: nowrap; }
+.alrow .altime{ font-family: var(--mono); font-size: 11px; color: var(--t5); padding-top: 2px; white-space: nowrap; }
 .alrow .alico{ font-size: 11px; color: var(--t4); text-align: center; padding-top: 1px; }
 .alrow .albody{ display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .alrow .allbl{ font-size: 11px; color: var(--t2); font-weight: 600; }
-.alrow .altx{ font-size: 10.5px; line-height: 1.45; color: var(--t4); overflow-wrap: anywhere; }
+.alrow .altx{ font-size: 11px; line-height: 1.45; color: var(--t4); overflow-wrap: anywhere; }
 .alrow .alacts{ display: flex; gap: 6px; margin-top: 3px; }
 .alrow.aldone .altx, .alrow.aldone .allbl{ text-decoration: line-through; color: var(--t5); }
 .alrow.k-auto-reply{ box-shadow: inset 2px 0 0 var(--foam); }
@@ -962,30 +962,30 @@ html[data-shell="tauri"] #desk{ display: none; }
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 34%, transparent); }
 /* Done is not deleted: the shape of the day so far is why the next one matters. */
 .slot.past{ opacity: .45; }
-.slot .tm{ font-family: var(--mono); font-size: 10px; color: var(--t4); width: 34px; flex: none; font-variant-numeric: tabular-nums; }
+.slot .tm{ font-family: var(--mono); font-size: 11px; color: var(--t4); width: 34px; flex: none; font-variant-numeric: tabular-nums; }
 .slot .gl{ width: 24px; height: 24px; border-radius: var(--r-sm); flex: none;
   display: flex; align-items: center; justify-content: center; font-size: 11px; }
 .slot .col{ display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.slot .ttl{ font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.slot .mt{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot .ttl{ font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot .mt{ font-family: var(--mono); font-size: 11px; color: var(--t4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .dayctx{ overflow-y: auto; min-height: 0; border-radius: var(--r-xl);
   background: var(--tile); box-shadow: var(--edge); padding: 22px 24px; }
 .ctx{ display: flex; flex-direction: column; gap: 14px; }
 .ctxhead{ display: flex; align-items: center; gap: 10px; }
-.ctx .kind{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase;
+.ctx .kind{ font-family: var(--mono); font-size: 11px; letter-spacing: .09em; text-transform: uppercase;
   padding: 4px 9px; border-radius: 999px; }
-.ctx .when{ margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--t4); }
-.ctx .whereline{ font-family: var(--mono); font-size: 10px; color: var(--t3); margin-top: -8px; }
-.ctx .prose{ font-size: 13px; line-height: 1.55; color: var(--t2); max-width: 62ch; }
+.ctx .when{ margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--t4); }
+.ctx .whereline{ font-family: var(--mono); font-size: 11px; color: var(--t3); margin-top: -8px; }
+.ctx .prose{ font-size: 12.5px; line-height: 1.55; color: var(--t2); max-width: 62ch; }
 .ctx .citerow{ display: flex; flex-wrap: wrap; gap: 5px; }
-.ctx .prep{ font-family: var(--mono); font-size: 10.5px; color: var(--t2); }
+.ctx .prep{ font-family: var(--mono); font-size: 11px; color: var(--t2); }
 /* Obligations get the dashed treatment the rest of the app gives an absence. */
 .ctx .owe{ display: flex; flex-direction: column; gap: 6px; padding: 11px 13px; border-radius: var(--r-md);
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent); }
-.ctx .ow{ font-size: 11.5px; color: var(--t2); line-height: 1.45; }
-.ctx .ow em{ font-family: var(--mono); font-size: 9.5px; font-style: normal; color: var(--t4); }
+.ctx .ow{ font-size: 11px; color: var(--t2); line-height: 1.45; }
+.ctx .ow em{ font-family: var(--mono); font-size: 11px; font-style: normal; color: var(--t4); }
 .ctx .ctxacts{ display: flex; gap: 8px; margin-top: 2px; }
 
 /* ── running over ─────────────────────────────────────────────────
@@ -1010,7 +1010,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   flex: 1; min-height: 0; }
 .wrail{ position: relative; }
 .whr{ position: absolute; right: 4px; transform: translateY(-50%);
-  font-family: var(--mono); font-size: 9.5px; color: var(--t4);
+  font-family: var(--mono); font-size: 11px; color: var(--t4);
   font-variant-numeric: tabular-nums; }
 /* The header is offset height; tracks start below it, so the hour rail needs
    the same offset to line up with the tracks beside it. */
@@ -1022,8 +1022,8 @@ html[data-shell="tauri"] #desk{ display: none; }
   height: 28px; margin-bottom: 6px; border-radius: var(--r-sm);
   transition: background .16s var(--ease); }
 .whead:hover{ background: color-mix(in oklab, var(--foreground) 6%, transparent); }
-.whead .wd{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); letter-spacing: .05em; }
-.whead .wn{ font-size: 13px; color: var(--t2); font-variant-numeric: tabular-nums; }
+.whead .wd{ font-family: var(--mono); font-size: 11px; color: var(--t4); letter-spacing: .05em; }
+.whead .wn{ font-size: 12.5px; color: var(--t2); font-variant-numeric: tabular-nums; }
 .wcol.today .whead .wn{ color: var(--background); background: var(--gold); font-weight: 600;
   min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex;
   align-items: center; justify-content: center; padding: 0 4px; }
@@ -1053,30 +1053,30 @@ html[data-shell="tauri"] #desk{ display: none; }
   outline: 1px dashed color-mix(in oklab, var(--foreground) 25%, transparent); outline-offset: -3px; }
 .wblk.tent{ background: transparent; box-shadow: none;
   border: 1px dashed var(--iris-b); }
-.wblk .bt{ font-family: var(--mono); font-size: 9.5px; color: var(--t2);
+.wblk .bt{ font-family: var(--mono); font-size: 11px; color: var(--t2);
   font-variant-numeric: tabular-nums; }
-.wblk .bn{ font-size: 10px; line-height: 1.25; color: var(--t1);
+.wblk .bn{ font-size: 11px; line-height: 1.25; color: var(--t1);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wblk.own .bn{ color: var(--t3); }
 
 /* The weekly adjust control: tap the dot, the rating cycles in place. */
 .impdot{ position: absolute; top: 1px; right: 1px; width: 16px; height: 16px;
   display: flex; align-items: center; justify-content: center;
-  font-size: 9px; color: var(--foam); border-radius: 50%; }
+  font-size: 11px; color: var(--foam); border-radius: 50%; }
 .impdot:hover{ background: color-mix(in oklab, var(--foreground) 14%, transparent); }
-.wblk.imp-u .impdot{ color: var(--t3); font-size: 10px; }
+.wblk.imp-u .impdot{ color: var(--t3); font-size: 11px; }
 
 /* ── the three-way importance control ── */
 .impseg{ display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px;
   background: color-mix(in oklab, var(--foreground) 5%, transparent); align-self: flex-start; }
-.impseg .isb{ font-family: var(--mono); font-size: 9.5px; padding: 3px 9px; border-radius: 999px;
+.impseg .isb{ font-family: var(--mono); font-size: 11px; padding: 3px 9px; border-radius: 999px;
   color: var(--t3); letter-spacing: .03em; transition: background .14s var(--ease), color .14s var(--ease); }
 .impseg .isb:hover{ color: var(--t1); }
 .impseg .isb.on{ background: color-mix(in oklab, var(--foam) 30%, var(--background)); color: var(--t1); }
 /* A suggestion is dashed, a decision is solid — the difference must survive
    a glance, or the pre-fill quietly becomes the advisor's opinion. */
 .impseg .isb.sug{ outline: 1px dashed color-mix(in oklab, var(--foam) 55%, transparent); outline-offset: -1px; color: var(--t2); }
-.sughint{ font-family: var(--mono); font-size: 9px; color: var(--t4); }
+.sughint{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
 
 /* ── the confirm rail ── */
 .crail{ width: 292px; flex: none; display: flex; flex-direction: column; gap: 8px;
@@ -1090,26 +1090,26 @@ html[data-shell="tauri"] #desk{ display: none; }
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 14%, transparent); }
 .frow{ display: flex; align-items: center; gap: 8px; background: none; border: 0;
   padding: 4px 3px; cursor: pointer; color: var(--t2); font-family: var(--mono);
-  font-size: 10.5px; text-align: left; border-radius: var(--r-sm); }
+  font-size: 11px; text-align: left; border-radius: var(--r-sm); }
 .frow:hover{ background: var(--deep); }
 .frow .fg{ width: 14px; text-align: center; color: var(--t4); }
 .frow .fl{ flex: 1; }
-.fpill{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .08em;
+.fpill{ font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
   text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
   background: var(--deep); color: var(--t4); }
 .fpill.on{ background: color-mix(in oklab, var(--foam) 80%, var(--background)); color: var(--background); }
-.aicard .advice{ font-size: 11.5px; line-height: 1.55; color: var(--t2); margin: 0; }
+.aicard .advice{ font-size: 11px; line-height: 1.55; color: var(--t2); margin: 0; }
 .rhead{ display: flex; align-items: center; gap: 8px; }
-.rhead .fig{ font-family: var(--mono); font-size: 10px; padding: 1px 6px;
+.rhead .fig{ font-family: var(--mono); font-size: 11px; padding: 1px 6px;
   border-radius: 999px; background: var(--deep-2); color: var(--t2); }
 .srow{ display: flex; flex-direction: column; gap: 4px; padding: 8px 9px;
   border-radius: var(--r-md); background: var(--deep); }
-.srow .st2{ font-size: 11.5px; color: var(--t1); line-height: 1.35; }
-.srow .sw2{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
-.srow .swhy{ font-size: 10.5px; color: var(--t3); line-height: 1.4; }
-.sempty{ font-size: 10.5px; color: var(--t4); line-height: 1.45; }
+.srow .st2{ font-size: 11px; color: var(--t1); line-height: 1.35; }
+.srow .sw2{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
+.srow .swhy{ font-size: 11px; color: var(--t3); line-height: 1.4; }
+.sempty{ font-size: 11px; color: var(--t4); line-height: 1.45; }
 .nxrow{ display: flex; align-items: center; gap: 5px; }
-.nxrow .tk2{ width: 15px; height: 15px; flex: none; border-radius: 50%; font-size: 9.5px;
+.nxrow .tk2{ width: 15px; height: 15px; flex: none; border-radius: 50%; font-size: 11px;
   display: grid; place-items: center; background: none; border: 0; cursor: pointer; color: var(--t4); }
 .nxrow .tk2:hover{ background: color-mix(in oklab, var(--foreground) 14%, transparent); color: var(--t1); }
 .nxgo{ flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;
@@ -1117,16 +1117,16 @@ html[data-shell="tauri"] #desk{ display: none; }
   border-radius: var(--r-sm); }
 .nxgo:hover{ background: var(--deep); }
 .nxt{ font-size: 11px; color: var(--t2); line-height: 1.3; }
-.nxw{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.nxw{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
 .nxw .odue{ color: #f9cdd9; font-weight: 600; }
 .nxrow .trm, .apitem .trm{ width: 18px; height: 18px; flex: none; border-radius: var(--r-sm);
-  font-size: 9.5px; display: grid; place-items: center; background: none; border: 0;
+  font-size: 11px; display: grid; place-items: center; background: none; border: 0;
   cursor: pointer; color: var(--t4); }
 .nxrow .trm:hover, .apitem .trm:hover{ color: var(--alarm);
   background: color-mix(in oklab, var(--foreground) 8%, transparent); }
 
 /* ── voice notes & call logs in the thread ── */
-.viachip{ font-family: var(--mono); font-size: 9px; letter-spacing: .08em;
+.viachip{ font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
   text-transform: uppercase; display: block; margin-bottom: 4px; }
 .viachip.vv{ color: var(--foam); }
 .viachip.vc{ color: var(--t4); }
@@ -1145,7 +1145,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 /* the approval tick is a control now, and the cite is a door */
 .qrow .tick{ cursor: pointer; }
 .qrow .tick:hover{ box-shadow: inset 0 0 0 1px var(--butter) !important; }
-.qcite{ font-family: var(--mono); font-size: 9px; padding: 1px 5px; border-radius: var(--r-sm);
+.qcite{ font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: var(--r-sm);
   cursor: pointer; color: var(--iris);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 30%, transparent); }
 .qcite:hover{ background: color-mix(in oklab, var(--iris) 14%, transparent); }
@@ -1155,7 +1155,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   z-index: 80; pointer-events: none; }
 .toast{ display: flex; gap: 8px; align-items: baseline; padding: 9px 16px;
-  border-radius: 999px; font-size: 11.5px; color: var(--t1);
+  border-radius: 999px; font-size: 11px; color: var(--t1);
   background: color-mix(in oklab, var(--glacial) 10%, var(--background));
   box-shadow: var(--edge), 0 10px 30px rgb(0 0 0 / .4);
   animation: toastin .22s var(--ease); }
@@ -1174,7 +1174,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   border-radius: var(--r-md); background: color-mix(in oklab, var(--glacial) 8%, var(--background));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 18%, transparent); }
 .rmfacts .rf{ display: flex; flex-direction: column; gap: 1px; }
-.rmfacts .rk{ font-family: var(--label); font-size: 8.5px; font-weight: 500;
+.rmfacts .rk{ font-family: var(--label); font-size: 11px; font-weight: 500;
   letter-spacing: .14em; text-transform: uppercase; color: var(--t4); }
 .rmfacts .rv{ font-size: 12.5px; color: var(--t1); font-variant-numeric: tabular-nums; }
 .rmgrid{ display: grid; grid-template-columns: 285px minmax(0, 1fr); gap: 12px;
@@ -1189,7 +1189,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foam) 30%, transparent); }
 .nrw.hot .ntx{ color: var(--t1); }
 .rmright{ display: flex; flex-direction: column; gap: 9px; min-height: 0; overflow-y: auto; }
-.rmreport{ font-size: 12px; line-height: 1.6; color: var(--t2); margin: 0;
+.rmreport{ font-size: 12.5px; line-height: 1.6; color: var(--t2); margin: 0;
   padding: 11px 13px; border-radius: var(--r-md);
   background: color-mix(in oklab, var(--glacial) 8%, var(--background)); }
 .ropts{ display: flex; gap: 8px; }
@@ -1198,10 +1198,10 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--glacial) 8%, var(--background));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 18%, transparent); }
 .ropt.rec{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foam) 55%, transparent); }
-.ropt .on2{ font-size: 12px; color: var(--t1); font-weight: 500; }
-.ropt .op2{ font-size: 10.5px; color: var(--t3); line-height: 1.5; }
-.ropt .of2{ font-size: 10px; color: var(--t4); line-height: 1.45; }
-.ropt .rb{ font-family: var(--mono); font-size: 8.5px; letter-spacing: .1em; text-transform: uppercase;
+.ropt .on2{ font-size: 12.5px; color: var(--t1); font-weight: 500; }
+.ropt .op2{ font-size: 11px; color: var(--t3); line-height: 1.5; }
+.ropt .of2{ font-size: 11px; color: var(--t4); line-height: 1.45; }
+.ropt .rb{ font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
   color: var(--background); background: color-mix(in oklab, var(--foam) 80%, var(--background));
   padding: 2px 7px; border-radius: 999px; align-self: flex-start; }
 .rmdraft{ display: flex; flex-direction: column; gap: 7px; flex: 1; }
@@ -1214,7 +1214,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 
 /* the staged attachment on a draft */
 .attchip{ display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono);
-  font-size: 10px; padding: 3px 5px 3px 9px; border-radius: 999px; color: var(--t2);
+  font-size: 11px; padding: 3px 5px 3px 9px; border-radius: 999px; color: var(--t2);
   background: color-mix(in oklab, var(--glacial) 9%, var(--background));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 25%, transparent); }
 
@@ -1232,11 +1232,11 @@ html[data-shell="tauri"] #desk{ display: none; }
 .nevent:hover{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 40%, transparent); }
 .nevent.on{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 60%, transparent); }
 .nevent.dim{ opacity: .55; }
-.nlean{ font-family: var(--label); font-size: 8.5px; font-weight: 500; letter-spacing: .14em;
+.nlean{ font-family: var(--label); font-size: 11px; font-weight: 500; letter-spacing: .14em;
   text-transform: uppercase; }
 .nhl{ font-size: 12.5px; line-height: 1.4; color: var(--t1); }
-.nmeta{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
-.nimp{ font-family: var(--mono); font-size: 10px; color: var(--gold-hi);
+.nmeta{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
+.nimp{ font-family: var(--mono); font-size: 11px; color: var(--gold-hi);
   background: color-mix(in oklab, var(--gold) 16%, var(--background));
   padding: 2px 8px; border-radius: 999px; align-self: flex-start; }
 .nimp.none{ color: var(--t4); background: var(--deep); }
@@ -1246,20 +1246,20 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--glacial) 8%, var(--background));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 16%, transparent); }
 .ncli:hover{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foam) 45%, transparent); }
-.ncli .nname{ font-size: 13.5px; color: var(--t1); font-weight: 500; }
-.ncli .nprod{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); grid-column: 1; }
+.ncli .nname{ font-size: 14px; color: var(--t1); font-weight: 500; }
+.ncli .nprod{ font-family: var(--mono); font-size: 11px; color: var(--t4); grid-column: 1; }
 .ncli .nval{ font-size: 12.5px; color: var(--t1); font-variant-numeric: tabular-nums;
   grid-column: 2; grid-row: 1; justify-self: end; }
-.ncli .ngo{ font-family: var(--mono); font-size: 9.5px; color: var(--foam);
+.ncli .ngo{ font-family: var(--mono); font-size: 11px; color: var(--foam);
   grid-column: 2; grid-row: 2; justify-self: end; }
-.ncli .tbadge{ font-family: var(--mono); font-size: 8.5px; letter-spacing: .08em;
+.ncli .tbadge{ font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
   text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
   grid-column: 1; justify-self: start; margin: 1px 0 2px; }
 .ncli.t-action .tbadge{ color: var(--background); background: color-mix(in oklab, var(--love) 80%, var(--background)); }
 .ncli.t-action{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--love) 45%, transparent); }
 .ncli.t-watch .tbadge{ color: var(--background); background: color-mix(in oklab, var(--gold) 80%, var(--background)); }
 .ncli.t-fine .tbadge{ color: var(--background); background: color-mix(in oklab, var(--mint) 80%, var(--background)); }
-.kchip{ font-family: var(--mono); font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase;
+.kchip{ font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
   color: var(--iris); border: 1px dashed color-mix(in oklab, var(--iris) 40%, transparent);
   padding: 1px 6px; border-radius: 999px; align-self: flex-start; }
 .matstrip{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
@@ -1276,26 +1276,26 @@ html[data-shell="tauri"] #desk{ display: none; }
 .chchip:hover{ background: color-mix(in oklab, var(--glacial) 24%, var(--background)); }
 .chchip i{ width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .chchip b{ font-size: 11px; font-weight: 600; }
-.chchip span{ font-family: var(--mono); font-size: 9px; color: var(--t4); min-width: 0;
+.chchip span{ font-family: var(--mono); font-size: 11px; color: var(--t4); min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* No chat behind them: still shown (the book is the book) but visibly not
    somewhere a message can go. */
 .chchip.nofly, .ncli.nofly{ opacity: .62; }
-.demotag{ font-family: var(--mono); font-size: 8.5px; letter-spacing: .05em;
+.demotag{ font-family: var(--mono); font-size: 11px; letter-spacing: .05em;
   text-transform: uppercase; padding: 1px 6px; border-radius: 999px; margin-left: 6px;
   color: var(--t4); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 18%, transparent); }
 .btn[disabled]{ opacity: .45; cursor: not-allowed; }
 /* They asked, nobody answered — the most actionable state a client has. */
-.owechip{ font-family: var(--mono); font-size: 8.5px; letter-spacing: .05em;
+.owechip{ font-family: var(--mono); font-size: 11px; letter-spacing: .05em;
   text-transform: uppercase; padding: 2px 7px; border-radius: 999px; margin-left: 5px;
   color: var(--background); background: color-mix(in oklab, var(--iris) 85%, var(--background)); }
 .matchip{ display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px;
   border-radius: 999px; font-size: 11px; color: var(--t1);
   background: color-mix(in oklab, var(--gold) 16%, var(--background)); }
 .matchip:hover{ background: color-mix(in oklab, var(--gold) 26%, var(--background)); }
-.matchip b{ font-family: var(--mono); font-size: 10px; color: var(--gold-hi); font-weight: 600; }
-.matchip span{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.matchip b{ font-family: var(--mono); font-size: 11px; color: var(--gold-hi); font-weight: 600; }
+.matchip span{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
 .ndempty{ display: flex; flex-direction: column; gap: 6px; padding: 40px 20px; align-items: center;
   text-align: center; }
 
@@ -1304,16 +1304,16 @@ html[data-shell="tauri"] #desk{ display: none; }
   border-radius: var(--r-md);
   background: color-mix(in oklab, var(--glacial) 8%, var(--background));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 20%, transparent); }
-.tctx .tt2{ font-size: 14.5px; color: var(--t1); line-height: 1.35; }
+.tctx .tt2{ font-size: 14px; color: var(--t1); line-height: 1.35; }
 .tctx.tdone .tt2{ text-decoration: line-through; color: var(--t4); }
-.tctx .trow2{ font-family: var(--mono); font-size: 10px; color: var(--t4); line-height: 1.5; }
-.tctx .tq{ font-size: 11.5px; font-style: italic; color: var(--t2); line-height: 1.55;
+.tctx .trow2{ font-family: var(--mono); font-size: 11px; color: var(--t4); line-height: 1.5; }
+.tctx .tq{ font-size: 11px; font-style: italic; color: var(--t2); line-height: 1.55;
   border-left: 2px solid color-mix(in oklab, var(--foam) 45%, transparent); padding-left: 9px; }
-.tctx .tcp{ font-size: 10.5px; color: var(--t3); line-height: 1.5; }
+.tctx .tcp{ font-size: 11px; color: var(--t3); line-height: 1.5; }
 .tmrow{ display: flex; gap: 6px; align-items: center; }
 
 /* one-click complete: the circle is a real target on the day pages */
-.aplan .tchip .tk, .trow .tchip .tk{ width: 20px; height: 20px; font-size: 12px; }
+.aplan .tchip .tk, .trow .tchip .tk{ width: 20px; height: 20px; font-size: 12.5px; }
 
 /* ── today's work on the day page ── */
 .aplan{ display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center;
@@ -1337,13 +1337,13 @@ html[data-shell="tauri"] #desk{ display: none; }
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 14%, transparent); }
 .ccard.tent{ background: color-mix(in oklab, var(--iris) 4%, transparent);
   box-shadow: none; border: 1px dashed var(--iris-b); }
-.ccard .ct{ font-size: 13px; color: var(--t1); }
-.ccard .cw{ font-family: var(--mono); font-size: 9.5px; color: var(--t3);
+.ccard .ct{ font-size: 12.5px; color: var(--t1); }
+.ccard .cw{ font-family: var(--mono); font-size: 11px; color: var(--t3);
   font-variant-numeric: tabular-nums; }
 /* rail component, not desk — a theme pass blanket-prefixed it and the
    calendar rail lost its prep-box layout. */
 .aiprep{ display: flex; flex-direction: column; gap: 3px; }
-.prepin{ font: inherit; font-size: 11.5px; line-height: 1.5; color: var(--t1);
+.prepin{ font: inherit; font-size: 11px; line-height: 1.5; color: var(--t1);
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   border-radius: var(--r-sm); padding: 6px 8px; resize: vertical; min-height: 34px; }
@@ -1379,7 +1379,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   border: 1px dashed var(--iris-b); }
 .dslot .dsl{ display: flex; flex-direction: column; gap: 2px; }
 .dslot .dst{ font-size: 14px; color: var(--t1); }
-.dslot .dsw{ font-family: var(--mono); font-size: 9.5px; color: var(--t3); }
+.dslot .dsw{ font-family: var(--mono); font-size: 11px; color: var(--t3); }
 
 /* ── tasks on the calendar ─────────────────────────────────────────────────
    Deadline urgency is the chip's own colour: gold deepening toward the due
@@ -1390,12 +1390,12 @@ html[data-shell="tauri"] #desk{ display: none; }
   border-radius: 5px; cursor: grab; font-size: 0; min-width: 0;
   background: color-mix(in oklab, var(--foreground) 6%, transparent); }
 .tchip:active{ cursor: grabbing; }
-.tchip .tk{ width: 15px; height: 15px; flex: none; border-radius: 50%; font-size: 9.5px;
+.tchip .tk{ width: 15px; height: 15px; flex: none; border-radius: 50%; font-size: 11px;
   display: flex; align-items: center; justify-content: center; color: var(--t3); }
 .tchip .tk:hover{ background: color-mix(in oklab, var(--foreground) 14%, transparent); color: var(--t1); }
-.tchip .tt{ font-size: 10.5px; line-height: 1.3; color: var(--t1);
+.tchip .tt{ font-size: 11px; line-height: 1.3; color: var(--t1);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tchip .tlate{ font-family: var(--mono); font-size: 10px; color: var(--alarm-hi); flex: none; }
+.tchip .tlate{ font-family: var(--mono); font-size: 11px; color: var(--alarm-hi); flex: none; }
 
 .tchip.urg-week, .tchip.urg-far{ background: color-mix(in oklab, var(--mint) 16%, var(--background)); }
 .tchip.urg-week .tt, .tchip.urg-far .tt,
@@ -1413,7 +1413,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .tchip.tdone .tt{ text-decoration: line-through; }
 
 .wtasks{ display: flex; flex-direction: column; gap: 3px; margin-bottom: 5px; min-height: 4px; }
-.whead .wtc{ font-family: var(--mono); font-size: 9px; color: var(--gold);
+.whead .wtc{ font-family: var(--mono); font-size: 11px; color: var(--gold);
   align-self: flex-start; }
 
 /* Where a drag may land. The ring is feedback, not decoration — it must be
@@ -1441,16 +1441,16 @@ html[data-shell="tauri"] #desk{ display: none; }
 .cdetail .crow{ display: flex; align-items: baseline; gap: 9px; width: 100%;
   padding: 4px 6px; border-radius: var(--r-sm); cursor: pointer; }
 .cdetail .crow:hover{ background: color-mix(in oklab, var(--foreground) 7%, transparent); }
-.cdetail .ctime{ font-family: var(--mono); font-size: 10.5px; color: var(--t3); }
-.cdetail .cttl{ font-size: 12px; color: var(--t1); }
-.cdetail .cmin{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); margin-left: auto; }
-.clate{ font-family: var(--mono); font-size: 9.5px; color: #f9cdd9; flex: none; }
+.cdetail .ctime{ font-family: var(--mono); font-size: 11px; color: var(--t3); }
+.cdetail .cttl{ font-size: 12.5px; color: var(--t1); }
+.cdetail .cmin{ font-family: var(--mono); font-size: 11px; color: var(--t4); margin-left: auto; }
+.clate{ font-family: var(--mono); font-size: 11px; color: #f9cdd9; flex: none; }
 .contract.clear{ background: color-mix(in oklab, var(--foam) 7%, transparent); }
-.contract .clabel{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .08em;
+.contract .clabel{ font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
   text-transform: uppercase; color: var(--t3); }
 .contract .cbody{ font-size: 12.5px; color: var(--t1); }
 .contract .cbody .odue{ color: #f9cdd9; font-weight: 600; }
-.contract .cnote{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); margin-left: auto; }
+.contract .cnote{ font-family: var(--mono); font-size: 11px; color: var(--t4); margin-left: auto; }
 
 /* The day page plan. */
 .dtasks{ display: flex; flex-direction: column; gap: 5px; padding: 11px 12px;
@@ -1458,18 +1458,18 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--glacial) 8%, var(--background)); }
 .trow{ display: flex; align-items: center; gap: 7px; min-width: 0; }
 .trow .tchip{ flex: 1; min-width: 0; }
-.trow .thard{ font-family: var(--mono); font-size: 9px; color: var(--t4); flex: none; }
-.trow .trm{ width: 18px; height: 18px; border-radius: var(--r-sm); font-size: 9.5px;
+.trow .thard{ font-family: var(--mono); font-size: 11px; color: var(--t4); flex: none; }
+.trow .trm{ width: 18px; height: 18px; border-radius: var(--r-sm); font-size: 11px;
   color: var(--t4); flex: none; display: flex; align-items: center; justify-content: center; }
 .trow .trm:hover{ color: var(--alarm); background: color-mix(in oklab, var(--foreground) 8%, transparent); }
 .taddrow{ display: flex; gap: 6px; margin-top: 3px; }
-.tadd{ flex: 1; font: inherit; font-size: 11.5px; color: var(--t1);
+.tadd{ flex: 1; font: inherit; font-size: 11px; color: var(--t1);
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   border-radius: var(--r-sm); padding: 5px 9px; }
 .tadd:focus{ outline: none; border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
 .tadd::placeholder{ color: var(--t4); }
-.tdate{ font: inherit; font-size: 10.5px; color: var(--t2);
+.tdate{ font: inherit; font-size: 11px; color: var(--t2);
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   border-radius: var(--r-sm); padding: 4px 7px; color-scheme: dark; }
@@ -1479,7 +1479,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   border-top: 1px solid color-mix(in oklab, var(--foreground) 7%, transparent); }
 .cvia{ display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; align-self: flex-start;
   background: color-mix(in oklab, var(--foreground) 5%, transparent); }
-.cvia .cv{ font-family: var(--mono); font-size: 9.5px; padding: 4px 11px; border-radius: 999px;
+.cvia .cv{ font-family: var(--mono); font-size: 11px; padding: 4px 11px; border-radius: 999px;
   color: var(--t3); transition: background .14s var(--ease), color .14s var(--ease); }
 .cvia .cv.on{ background: color-mix(in oklab, var(--foam) 30%, var(--background)); color: var(--t1); }
 .replybox{ font: inherit; font-size: 12.5px; line-height: 1.55; color: var(--t1);
@@ -1489,7 +1489,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .replybox:focus{ outline: none; border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
 .replybox::placeholder{ color: var(--t4); }
 .crow{ display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.crow .mt{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.crow .mt{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
 
 .callbtn{ margin-left: auto; }
 
@@ -1499,10 +1499,10 @@ html[data-shell="tauri"] #desk{ display: none; }
   border-radius: var(--r-sm); padding: 3px 7px; }
 .emailrow .emailbox:focus{ outline: none; border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
 .emailrow .emailbox::placeholder{ color: var(--t4); }
-.btn.sm{ font-size: 10px; padding: 3px 9px; }
+.btn.sm{ font-size: 11px; padding: 3px 9px; }
 
 /* Unrated marker on a month cell — the honest "?" */
-.grid .unm{ font-family: var(--mono); font-size: 9.5px; color: var(--t3);
+.grid .unm{ font-family: var(--mono); font-size: 11px; color: var(--t3);
   border: 1px dashed color-mix(in oklab, var(--foreground) 30%, transparent);
   border-radius: 50%; width: 13px; height: 13px; display: inline-flex;
   align-items: center; justify-content: center; }
@@ -1521,7 +1521,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .mnav .btn{ margin-left: auto; }
 
 .dow{ display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.dow span{ font-size: 10px; color: var(--t3); letter-spacing: .04em; }
+.dow span{ font-size: 11px; color: var(--t3); letter-spacing: .04em; }
 
 .grid{ display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
   flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
@@ -1559,28 +1559,28 @@ html[data-shell="tauri"] #desk{ display: none; }
 .grid .cell.today .dn{ color: var(--background); background: var(--gold); font-weight: 600;
   min-width: 17px; height: 17px; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
-.grid .cn{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.grid .cn{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
 
 .grid .chips{ display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; }
-.grid .chip{ display: flex; align-items: baseline; gap: 4px; font-size: 9.5px; line-height: 1.35;
+.grid .chip{ display: flex; align-items: baseline; gap: 4px; font-size: 11px; line-height: 1.35;
   font-family: var(--sans); font-weight: 400; letter-spacing: 0; text-transform: none; border: 0;
   color: var(--t3); padding: 1px 4px; border-radius: 3px; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
   background: color-mix(in oklab, var(--foreground) 6%, transparent); }
-.grid .chip i{ font-family: var(--mono); font-size: 9px; font-style: normal; color: var(--t4);
+.grid .chip i{ font-family: var(--mono); font-size: 11px; font-style: normal; color: var(--t4);
   font-variant-numeric: tabular-nums; flex: none; }
 /* Time with a person in it is the commitment; own time stays recessive. */
 .grid .chip.hv{ color: var(--t1); background: color-mix(in oklab, var(--foam) 22%, var(--background)); }
 .grid .chip.hv i{ color: var(--i-good); }
 .grid .chip.tent{ background: transparent; box-shadow: inset 0 0 0 1px var(--iris-b); color: var(--iris); }
 .grid .chip.tent i{ color: var(--iris); }
-.grid .more{ font-family: var(--mono); font-size: 9px; color: var(--t4); padding-left: 4px; }
+.grid .more{ font-family: var(--mono); font-size: 11px; color: var(--t4); padding-left: 4px; }
 
 .ramp{ display: flex; align-items: center; gap: 4px; padding-top: 4px; flex-wrap: wrap; }
 .ramp .lbl{ margin-right: 4px; }
 .ramp .sw{ width: 16px; height: 10px; border-radius: 3px; background: var(--fill);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent); }
-.ramp .rt{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); margin-left: 6px; }
+.ramp .rt{ font-family: var(--mono); font-size: 11px; color: var(--t4); margin-left: 6px; }
 
 .dayside{ overflow-y: auto; min-height: 0; border-radius: var(--r-xl);
   background: var(--tile); box-shadow: var(--edge); padding: 16px 18px; }
@@ -1591,7 +1591,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .track{ position: relative; min-height: 420px; padding-left: 34px; }
 /* Full width so the rule can end at the container edge. A 100vw rule out of
    a box that scrolls pushes a horizontal scrollbar onto the whole page. */
-.track .hr{ position: absolute; left: 0; right: 0; font-family: var(--mono); font-size: 9.5px;
+.track .hr{ position: absolute; left: 0; right: 0; font-family: var(--mono); font-size: 11px;
   color: var(--t4); transform: translateY(-50%); }
 .track .hr::after{ content: ""; position: absolute; left: 26px; right: 0; top: 50%;
   border-top: 1px solid color-mix(in oklab, var(--foreground) 5%, transparent); }
@@ -1608,9 +1608,9 @@ html[data-shell="tauri"] #desk{ display: none; }
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foam) 30%, transparent); }
 .blk.hv:hover{ background: color-mix(in oklab, var(--foam) 24%, var(--background)); }
 .blk.tent{ background: transparent; border: 1px dashed var(--iris-b); box-shadow: none; }
-.blk .bt{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); font-variant-numeric: tabular-nums; }
-.blk .bn{ font-size: 12px; color: var(--t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.blk .bw{ font-family: var(--mono); font-size: 9.5px; color: var(--t4);
+.blk .bt{ font-family: var(--mono); font-size: 11px; color: var(--t4); font-variant-numeric: tabular-nums; }
+.blk .bn{ font-size: 12.5px; color: var(--t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blk .bw{ font-family: var(--mono); font-size: 11px; color: var(--t4);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .dayside .empty{ display: flex; flex-direction: column; gap: 5px; padding: 40px 0; }
@@ -1634,7 +1634,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--glacial) 9%, color-mix(in oklab, var(--card) 96%, transparent)); }
 .desk .drow{ background: color-mix(in oklab, var(--glacial) 8%, var(--background)); }
 .deskhead{ display: flex; flex-direction: column; gap: 4px; }
-.dstat{ font-family: var(--mono); font-size: 10px; color: var(--t3); letter-spacing: .02em; }
+.dstat{ font-family: var(--mono); font-size: 11px; color: var(--t3); letter-spacing: .02em; }
 
 .dsec{ display: flex; flex-direction: column; gap: 4px; }
 .dsec > .lbl{ margin-bottom: 3px; }
@@ -1649,20 +1649,20 @@ html[data-shell="tauri"] #desk{ display: none; }
 .desk .dhead:hover{ background: color-mix(in oklab, var(--foreground) 5%, transparent); }
 .desk .dhead .dd{ font-family: var(--mono); font-size: 11px; width: 30px; flex: none;
   font-variant-numeric: tabular-nums; }
-.desk .dhead .dwho{ font-size: 13px; color: var(--t1); flex: none; }
-.desk .dhead .dwhat{ font-size: 12px; color: var(--t3); white-space: nowrap; overflow: hidden;
+.desk .dhead .dwho{ font-size: 12.5px; color: var(--t1); flex: none; }
+.desk .dhead .dwhat{ font-size: 12.5px; color: var(--t3); white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; min-width: 0; }
-.desk .dhead .dwhat.wide{ color: var(--t1); font-size: 13px; }
-.desk .dhead .dval{ font-family: var(--mono); font-size: 10.5px; color: var(--t3); margin-left: auto;
+.desk .dhead .dwhat.wide{ color: var(--t1); font-size: 12.5px; }
+.desk .dhead .dval{ font-family: var(--mono); font-size: 11px; color: var(--t3); margin-left: auto;
   flex: none; font-variant-numeric: tabular-nums; }
-.desk .dhead .dcaret{ font-size: 10px; color: var(--t4); flex: none; }
+.desk .dhead .dcaret{ font-size: 11px; color: var(--t4); flex: none; }
 
 .desk .dbody{ display: flex; flex-direction: column; gap: 10px; padding: 4px 12px 12px; }
 .desk .dsum{ font-size: 12.5px; line-height: 1.55; color: var(--t2); max-width: 68ch; margin: 0; }
 
 /* Chips carry provenance — outlet and age — the way citation chips do. */
 .desk .dchiprow{ display: flex; gap: 6px; flex-wrap: wrap; }
-.desk .dchip{ font-family: var(--mono); font-size: 9.5px; padding: 3px 8px; border-radius: 999px;
+.desk .dchip{ font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 999px;
   color: var(--t2); background: color-mix(in oklab, var(--foreground) 6%, transparent); }
 .desk .dchip.dim{ color: var(--t4); }
 
@@ -1671,7 +1671,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .desk .dspark .spark{ width: 120px; height: 30px; display: block; }
 .desk .df{ display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; color: var(--t1);
   font-variant-numeric: tabular-nums; }
-.desk .df i{ font-family: var(--mono); font-style: normal; font-size: 9.5px; color: var(--t4);
+.desk .df i{ font-family: var(--mono); font-style: normal; font-size: 11px; color: var(--t4);
   letter-spacing: .05em; }
 
 /* The drafted message. Iris marks machine prose everywhere in this app. */
@@ -1687,21 +1687,21 @@ html[data-shell="tauri"] #desk{ display: none; }
 .desk .dhithead{ display: flex; align-items: baseline; gap: 10px; width: 100%; text-align: left;
   padding: 7px 10px; border-radius: var(--r-sm); }
 .desk .dhithead:hover{ background: color-mix(in oklab, var(--foreground) 5%, transparent); }
-.desk .dhithead .dwho{ font-size: 12px; color: var(--t1); }
+.desk .dhithead .dwho{ font-size: 12.5px; color: var(--t1); }
 .desk .dhithead .dwhat{ font-size: 11px; color: var(--t3); white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; min-width: 0; }
-.desk .dhithead .dval{ font-family: var(--mono); font-size: 10px; color: var(--t4); margin-left: auto; }
-.desk .dhithead .dcaret{ font-size: 9.5px; color: var(--t4); }
+.desk .dhithead .dval{ font-family: var(--mono); font-size: 11px; color: var(--t4); margin-left: auto; }
+.desk .dhithead .dcaret{ font-size: 11px; color: var(--t4); }
 .desk .dhit .ddraft{ margin: 0 10px 10px; }
 
-.desk .dmore{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); padding: 3px 12px 0; }
+.desk .dmore{ font-family: var(--mono); font-size: 11px; color: var(--t4); padding: 3px 12px 0; }
 
 /* A block nobody confirmed. Dashed rather than tinted: it has to read as
    provisional at a glance from across a desk, and a fill would make it look
    as settled as the meetings either side of it. */
 .sect.tent{ padding: 11px 13px; border-radius: var(--r-md); display: flex; flex-direction: column; gap: 7px;
   border: 1px dashed var(--iris-b); background: color-mix(in oklab, var(--iris) 5%, transparent); }
-.sect.tent .state{ font-family: var(--mono); font-size: 9.5px; line-height: 1.5; color: var(--t3); }
+.sect.tent .state{ font-family: var(--mono); font-size: 11px; line-height: 1.5; color: var(--t3); }
 .sect.tent .lbl{ color: var(--iris); }
 .sect.tent .ctxacts{ margin-top: 1px; }
 
@@ -1709,23 +1709,23 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent); }
 .sect.over[data-on="yes"]{ background: var(--butter-a); box-shadow: inset 0 0 0 1px var(--butter-b); }
-.sect.over .state{ font-family: var(--mono); font-size: 10px; color: var(--t2); }
+.sect.over .state{ font-family: var(--mono); font-size: 11px; color: var(--t2); }
 .sect.over[data-on="yes"] .state{ color: var(--butter); }
-.sect.over .none{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.sect.over .none{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
 
 /* Who a tap would message, listed before it happens. Anyone about to tell
    three clients they are late should see which three first. */
 .sect.over .told{ display: flex; flex-direction: column; gap: 6px; }
-.sect.over .t1{ display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--t1); }
-.sect.over .t1 em{ font-family: var(--mono); font-size: 9.5px; font-style: normal; color: var(--t4);
+.sect.over .t1{ display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--t1); }
+.sect.over .t1 em{ font-family: var(--mono); font-size: 11px; font-style: normal; color: var(--t4);
   line-height: 1.45; }
 
 .bars{ flex: 1; display: flex; align-items: flex-end; gap: 9px; padding-top: 4px; }
 .bars .col{ flex: 1; display: flex; flex-direction: column; align-items: center; gap: 7px; height: 100%; justify-content: flex-end; position: relative; }
 .bars .col > i{ width: 3px; border-radius: 2px; display: block; }
-.bars .tip{ position: absolute; top: -2px; font-family: var(--mono); font-size: 9.5px; padding: 3px 7px; border-radius: 999px;
+.bars .tip{ position: absolute; top: -2px; font-family: var(--mono); font-size: 11px; padding: 3px 7px; border-radius: 999px;
   background: var(--butter); color: var(--butter-d); font-weight: 600; white-space: nowrap; }
-.bars .day{ font-family: var(--mono); font-size: 9.5px; color: color-mix(in oklab, var(--foreground) 55%, var(--card)); }
+.bars .day{ font-family: var(--mono); font-size: 11px; color: color-mix(in oklab, var(--foreground) 55%, var(--card)); }
 
 .clock{ flex: 1; display: flex; align-items: center; gap: 14px; }
 .clock .dial{ width: 126px; height: 126px; border-radius: 50%; padding: 5px; flex: none;
@@ -1736,25 +1736,25 @@ html[data-shell="tauri"] #desk{ display: none; }
    well let the fill through and the reading sat on top of its own colour. */
 .clock .hole{ width: 100%; height: 100%; border-radius: 50%; background: var(--card);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
-.clock .hole .v{ font-family: var(--mono); font-size: 22px; line-height: 1; letter-spacing: -.03em; }
+.clock .hole .v{ font-family: var(--mono); font-size: 21px; line-height: 1; letter-spacing: -.03em; }
 .clock .key{ display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.clock .key > div{ display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 10px; color: var(--t3); }
+.clock .key > div{ display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 11px; color: var(--t3); }
 .clock .key i{ width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .clock .nudge{ display: flex; gap: 6px; padding-top: 3px; }
 
 .split{ display: flex; gap: 7px; align-items: flex-end; }
 .split .seg{ display: flex; flex-direction: column; gap: 5px; }
 .split .seg i{ height: 32px; border-radius: var(--r-sm); display: block; }
-.split .pc{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.split .pc{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
 
 .queue{ flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
 .qrow{ display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid color-mix(in oklab, var(--foreground) 5%, transparent); width: 100%; transition: background .16s var(--ease); }
 .qrow:hover{ background: color-mix(in oklab, var(--foreground) 4%, transparent); }
-.qrow .g{ width: 26px; height: 26px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--foreground) 6%, transparent); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 10px; flex: none; }
-.qrow .ttl{ font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qrow .mt{ font-family: var(--mono); font-size: 9.5px; color: var(--t5); }
+.qrow .g{ width: 26px; height: 26px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--foreground) 6%, transparent); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; flex: none; }
+.qrow .ttl{ font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qrow .mt{ font-family: var(--mono); font-size: 11px; color: var(--t5); }
 .qrow .tick{ margin-left: auto; width: 15px; height: 15px; border-radius: 50%; flex: none;
-  display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 9px; color: var(--butter-d); }
+  display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; color: var(--butter-d); }
 .qrow.done .ttl{ color: var(--t5); text-decoration: line-through; }
 
 /* ── needs you ────────────────────────────────────────────────────
@@ -1769,9 +1769,9 @@ html[data-shell="tauri"] #desk{ display: none; }
 /* The count is the headline; the ratio underneath is the argument. Leading
    with the count alone would make the assistant look like a source of work
    rather than a filter on it. */
-.needs .fig{ margin-left: auto; font-family: var(--display); font-size: 26px; font-weight: 500;
+.needs .fig{ margin-left: auto; font-family: var(--display); font-size: 27px; font-weight: 500;
   line-height: 1; letter-spacing: -.03em; color: var(--butter); font-variant-numeric: tabular-nums; }
-.needs .sub{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); padding-bottom: 8px; }
+.needs .sub{ font-family: var(--mono); font-size: 11px; color: var(--t4); padding-bottom: 8px; }
 
 .needs .nlist{ display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
 .nrow{ display: flex; align-items: center; gap: 9px; padding: 8px 4px; width: 100%; text-align: left;
@@ -1780,18 +1780,18 @@ html[data-shell="tauri"] #desk{ display: none; }
   transition: background .16s var(--ease); }
 .nrow:hover{ background: color-mix(in oklab, var(--foreground) 5%, transparent); }
 .nrow .g{ width: 22px; height: 22px; border-radius: var(--r-sm); flex: none;
-  display: flex; align-items: center; justify-content: center; font-size: 10px; }
+  display: flex; align-items: center; justify-content: center; font-size: 11px; }
 /* Kind carries a colour and a glyph both — a list read in two seconds should
    never depend on hue alone. */
 .nrow .g[data-kind="call-back"]{ color: var(--alarm-hi); background: color-mix(in oklab, var(--m-crit) 22%, var(--background)); }
 .nrow .g[data-kind="follow-up"]{ color: var(--butter); background: var(--butter-a); }
 .nrow .g[data-kind="approve"]  { color: var(--i-good); background: color-mix(in oklab, var(--m-good) 16%, transparent); }
 .nrow .col{ display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.nrow .k{ font-family: var(--label); font-weight: 500; font-size: 9px; letter-spacing: .14em;
+.nrow .k{ font-family: var(--label); font-weight: 500; font-size: 11px; letter-spacing: .14em;
   text-transform: uppercase; color: var(--t3); }
-.nrow .m{ font-family: var(--mono); font-size: 9.5px; color: var(--t4);
+.nrow .m{ font-family: var(--mono); font-size: 11px; color: var(--t4);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nrow .n{ margin-left: auto; font-family: var(--display); font-size: 15px; font-weight: 500;
+.nrow .n{ margin-left: auto; font-family: var(--display); font-size: 17px; font-weight: 500;
   letter-spacing: -.02em; flex: none; font-variant-numeric: tabular-nums; }
 
 /* The half that never needed anyone. Quiet on purpose — it is reassurance, not
@@ -1800,11 +1800,11 @@ html[data-shell="tauri"] #desk{ display: none; }
   width: 100%; text-align: left; border-top: 1px solid var(--hair);
   transition: opacity .16s var(--ease); }
 .needs .done:hover{ opacity: .78; }
-.needs .done .g{ width: 22px; flex: none; text-align: center; font-size: 10px; color: var(--i-good); }
+.needs .done .g{ width: 22px; flex: none; text-align: center; font-size: 11px; color: var(--i-good); }
 .needs .done .col{ display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .needs .done .k{ font-size: 11px; color: var(--t2); }
-.needs .done .m{ font-family: var(--mono); font-size: 9px; color: var(--t5); }
-.nempty{ font-size: 11.5px; line-height: 1.5; color: var(--t4); padding: 8px 2px; }
+.needs .done .m{ font-family: var(--mono); font-size: 11px; color: var(--t5); }
+.nempty{ font-size: 11px; line-height: 1.5; color: var(--t4); padding: 8px 2px; }
 .timeline{ grid-column: span 2; border-radius: var(--r-xl); background: var(--tile); box-shadow: var(--edge); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
 /* ── the book, by stage ───────────────────────────────────────────
@@ -1816,7 +1816,7 @@ html[data-shell="tauri"] #desk{ display: none; }
      overflow-visible so they can bloom past their own segment — from
      blooming past the tile as well. */
   min-height: 0; overflow: hidden; }
-.book .soon{ margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--butter);
+.book .soon{ margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--butter);
   white-space: nowrap; }
 
 /* Even segments, not a taper. A funnel narrows because its far end is the
@@ -1832,12 +1832,12 @@ html[data-shell="tauri"] #desk{ display: none; }
   padding: 0 12px; transition: box-shadow .16s var(--ease); }
 .book .seg:hover .bar{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 45%, transparent) !important; }
 .book .seg.on .bar{ box-shadow: inset 0 0 0 2px var(--primary) !important; }
-.book .seg .n{ font-family: var(--display); font-size: 20px; font-weight: 500; letter-spacing: -.02em;
+.book .seg .n{ font-family: var(--display); font-size: 21px; font-weight: 500; letter-spacing: -.02em;
   font-variant-numeric: tabular-nums; }
-.book .seg .lb{ font-family: var(--label); font-weight: 500; font-size: 9px; letter-spacing: .16em;
+.book .seg .lb{ font-family: var(--label); font-weight: 500; font-size: 11px; letter-spacing: .16em;
   text-transform: uppercase; color: var(--t4); padding-left: 2px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.book .seg .pc{ font-family: var(--mono); font-size: 9.5px; color: var(--t5); padding-left: 2px; }
+.book .seg .pc{ font-family: var(--mono); font-size: 11px; color: var(--t5); padding-left: 2px; }
 /* An empty stage keeps its slot. "Nobody came back last quarter" is a finding,
    and a chart that drops the empty bucket is a chart that hides it. */
 .book .seg.none .n{ opacity: .5; }
@@ -1905,13 +1905,13 @@ html[data-shell="tauri"] #desk{ display: none; }
    `font-medium` (the label). Declared after `.text-sm` so they win on source
    order at equal specificity. */
 .cb-funnel .text-sm{ font-family: var(--mono); font-size: 11px; }
-.cb-funnel .text-xs{ font-family: var(--mono); font-size: 10px; }
+.cb-funnel .text-xs{ font-family: var(--mono); font-size: 11px; }
 /* The count: display face, because it is the number being read. */
 .cb-funnel .font-semibold{ font-family: var(--display); font-size: 17px; font-weight: 500;
   letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 /* The stage name: the same uppercase caption treatment as every other label
    in the app, so it reads as a label rather than as more chart. */
-.cb-funnel .font-medium{ font-family: var(--label); font-size: 9.5px; font-weight: 500;
+.cb-funnel .font-medium{ font-family: var(--label); font-size: 11px; font-weight: 500;
   letter-spacing: .16em; text-transform: uppercase; }
 .cb-funnel .font-bold{ font-weight: 500; }
 
@@ -1925,9 +1925,9 @@ html[data-shell="tauri"] #desk{ display: none; }
 .cb-funnel-plot{ flex: 1; min-height: 0; width: 100%; cursor: pointer; overflow: hidden; }
 .cb-funnel-names{ display: flex; width: 100%; flex: none; }
 .cb-funnel-names span{ flex: 1; text-align: center; font-family: var(--label);
-  font-size: 9px; font-weight: 500; letter-spacing: .13em; text-transform: uppercase;
+  font-size: 11px; font-weight: 500; letter-spacing: .13em; text-transform: uppercase;
   color: var(--t4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cb-funnel-note{ font-family: var(--mono); font-size: 9.5px; color: var(--t4);
+.cb-funnel-note{ font-family: var(--mono); font-size: 11px; color: var(--t4);
   /* Fixed height, not conditional: a line that appears on hover would resize
      the chart under the cursor that summoned it. */
   min-height: 13px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1948,28 +1948,28 @@ html[data-shell="tauri"] #desk{ display: none; }
   padding: 13px 15px; display: flex; flex-direction: column; gap: 6px; }
 
 .drow .dhd{ display: flex; align-items: center; gap: 10px; }
-.drow .tier{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; padding: 3px 7px;
+.drow .tier{ font-family: var(--mono); font-size: 11px; letter-spacing: .06em; padding: 3px 7px;
   border-radius: var(--r-sm); flex: none; }
 .drow .tier[data-tier="T0"], .drow .tier[data-tier="T1"]{ color: var(--i-good); background: color-mix(in oklab, var(--m-good) 24%, var(--background)); }
 .drow .tier[data-tier="T2"], .drow .tier[data-tier="T3"]{ color: var(--gold-hi); background: color-mix(in oklab, var(--m-warn) 22%, var(--background)); }
 .drow .tier[data-tier="T4"]{ color: var(--butter); background: var(--butter-a); }
 .drow .who{ font-size: 12.5px; color: var(--t1); text-decoration: underline;
   text-underline-offset: 3px; text-decoration-color: color-mix(in oklab, var(--foreground) 25%, transparent); }
-.drow .act{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
-.drow .when{ margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--t5); }
-.drow .q{ font-size: 12px; color: var(--t2); font-style: italic; }
-.drow .rz{ font-family: var(--mono); font-size: 9.5px; color: var(--t3); }
+.drow .act{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
+.drow .when{ margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--t5); }
+.drow .q{ font-size: 12.5px; color: var(--t2); font-style: italic; }
+.drow .rz{ font-family: var(--mono); font-size: 11px; color: var(--t3); }
 
 /* Named, not summarised. "Why did it send that?" has to be answerable months
    later, and a verdict without its rule is not an answer. */
 .drow .gates{ display: flex; flex-wrap: wrap; gap: 4px; }
-.drow .gate{ font-family: var(--mono); font-size: 9px; letter-spacing: .04em; padding: 2px 6px;
+.drow .gate{ font-family: var(--mono); font-size: 11px; letter-spacing: .04em; padding: 2px 6px;
   border-radius: 999px; color: var(--t3);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent); }
-.drow .body{ font-size: 11.5px; line-height: 1.5; color: var(--t3); max-width: 78ch;
+.drow .body{ font-size: 11px; line-height: 1.5; color: var(--t3); max-width: 78ch;
   padding: 8px 10px; border-radius: var(--r-md);
   background: color-mix(in oklab, var(--foreground) 4%, transparent); }
-.drow .src{ font-family: var(--mono); font-size: 9px; color: var(--t5); }
+.drow .src{ font-family: var(--mono); font-size: 11px; color: var(--t5); }
 
 /* The refusal's replacement. Deliberately the most prominent thing in its row —
    a T4 is not an absence, it is a different instruction. */
@@ -1977,11 +1977,11 @@ html[data-shell="tauri"] #desk{ display: none; }
   border-radius: var(--r-md); background: var(--butter-a);
   box-shadow: inset 0 0 0 1px var(--butter-b); }
 .drow .ask .lbl{ color: var(--butter); }
-.drow .ask .tx{ font-size: 12px; line-height: 1.45; color: var(--t1); }
-.drow .ask .from{ font-family: var(--mono); font-size: 9px; color: var(--t4); }
+.drow .ask .tx{ font-size: 12.5px; line-height: 1.45; color: var(--t1); }
+.drow .ask .from{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
 
 .schips{ display: flex; flex-wrap: wrap; gap: 6px; }
-.schip{ font-family: var(--mono); font-size: 10px; padding: 6px 12px; border-radius: 999px;
+.schip{ font-family: var(--mono); font-size: 11px; padding: 6px 12px; border-radius: 999px;
   color: var(--t3); box-shadow: var(--edge-2); white-space: nowrap;
   transition: background .16s var(--ease), color .16s var(--ease); }
 .schip b{ font-weight: 500; color: var(--t1); margin-left: 3px; }
@@ -1990,19 +1990,19 @@ html[data-shell="tauri"] #desk{ display: none; }
 .schip.on b{ color: var(--butter-d); }
 .schip.clear{ color: var(--t4); box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
 .empty{ font-size: 12.5px; line-height: 1.55; color: var(--t4); max-width: 62ch; padding: 22px 2px; }
-.timeline .hd{ display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 10.5px; color: var(--t4); }
-.timeline .hd .mo{ font-family: var(--sans); font-size: 15px; font-weight: 500; color: var(--t1); margin: 0 auto; }
+.timeline .hd{ display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 11px; color: var(--t4); }
+.timeline .hd .mo{ font-family: var(--sans); font-size: 17px; font-weight: 500; color: var(--t1); margin: 0 auto; }
 .timeline .hd .nx{ padding: 5px 11px; border-radius: 999px; box-shadow: var(--edge-2); color: color-mix(in oklab, var(--foreground) 90%, var(--card)); }
 .tl-days{ display: grid; grid-template-columns: 52px repeat(6,1fr); align-items: end; }
 .tl-days .c{ display: flex; flex-direction: column; gap: 1px; align-items: center; padding-bottom: 6px; font-family: var(--mono); }
-.tl-days .dow{ font-size: 9.5px; color: var(--t4); }
-.tl-days .n{ font-size: 12px; }
+.tl-days .dow{ font-size: 11px; color: var(--t4); }
+.tl-days .n{ font-size: 12.5px; }
 .tl-grid{ flex: 1; position: relative; display: grid; grid-template-columns: 52px repeat(6,1fr); grid-template-rows: repeat(4,1fr); min-height: 0; }
-.tl-grid .hr{ font-family: var(--mono); font-size: 9.5px; color: var(--t5); border-top: 1px solid var(--hair); padding-top: 3px; }
+.tl-grid .hr{ font-family: var(--mono); font-size: 11px; color: var(--t5); border-top: 1px solid var(--hair); padding-top: 3px; }
 .tl-grid .ln{ border-top: 1px solid var(--hair); grid-column: span 6; }
 .tl-ev{ position: absolute; display: flex; align-items: center; gap: 9px; padding: 8px 11px; border-radius: var(--r-md); background: var(--deep); box-shadow: var(--edge-2); }
-.tl-ev .n{ font-size: 11.5px; font-weight: 500; white-space: nowrap; }
-.tl-ev .s{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); white-space: nowrap; }
+.tl-ev .n{ font-size: 11px; font-weight: 500; white-space: nowrap; }
+.tl-ev .s{ font-family: var(--mono); font-size: 11px; color: var(--t4); white-space: nowrap; }
 .tl-ev.acc{ background: color-mix(in oklab, var(--primary) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent); }
 .tl-ev.acc .s{ color: color-mix(in oklab, var(--primary) 80%, transparent); }
 .tl-ev .faces{ display: flex; margin-left: 6px; }
@@ -2013,7 +2013,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 /* ══ client profile ═══════════════════════════════════════════════ */
 .phead{ display: flex; align-items: flex-end; gap: 16px; }
 .seg2{ margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--tile-2); box-shadow: var(--edge); margin-bottom: 4px; }
-.seg2 button{ font-family: var(--mono); font-size: 10.5px; padding: 6px 13px; border-radius: 999px; color: color-mix(in oklab, var(--foreground) 80%, var(--card)); }
+.seg2 button{ font-family: var(--mono); font-size: 11px; padding: 6px 13px; border-radius: 999px; color: color-mix(in oklab, var(--foreground) 80%, var(--card)); }
 .seg2 button[aria-current="true"]{ background: var(--butter); color: var(--butter-d); font-weight: 600; }
 
 .cols3{ display: grid; grid-template-columns: 262px 1fr 306px; gap: 12px; align-items: stretch; flex: 1; min-height: 0; }
@@ -2022,12 +2022,12 @@ html[data-shell="tauri"] #desk{ display: none; }
 
 .ava{ border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; font-family: var(--mono); }
 .ava.s34{ width: 34px; height: 34px; font-size: 11px; }
-.ava.s28{ width: 28px; height: 28px; font-size: 9.5px; }
+.ava.s28{ width: 28px; height: 28px; font-size: 11px; }
 
 .mid{ display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
 
-.band{ height: 26px; border-radius: var(--r-sm); display: flex; align-items: center; gap: 8px; padding: 0 11px; font-family: var(--mono); font-size: 9.5px; }
+.band{ height: 26px; border-radius: var(--r-sm); display: flex; align-items: center; gap: 8px; padding: 0 11px; font-family: var(--mono); font-size: 11px; }
 .band i{ width: 6px; height: 6px; border-radius: 50%; flex: none; }
 .band .rg{ margin-left: auto; color: var(--t5); }
 
@@ -2037,16 +2037,16 @@ html[data-shell="tauri"] #desk{ display: none; }
 .rpanel .plate{
   position: absolute; left: 50%; bottom: -32px; transform: translateX(-50%);
   width: 66px; height: 66px; border-radius: 50%; background: var(--deep-2);
-  display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 19px;
+  display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 21px;
 }
 .rpanel .in{ padding: 42px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
 .rpanel .who{ display: flex; flex-direction: column; gap: 2px; align-items: center; }
-.rpanel .who .n{ font-size: 19px; font-weight: 500; letter-spacing: -.015em; white-space: nowrap; }
-.rpanel .who .s{ font-family: var(--mono); font-size: 10.5px; color: var(--t3); white-space: nowrap; }
+.rpanel .who .n{ font-size: 21px; font-weight: 500; letter-spacing: -.015em; white-space: nowrap; }
+.rpanel .who .s{ font-family: var(--mono); font-size: 11px; color: var(--t3); white-space: nowrap; }
 .sect{ display: flex; flex-direction: column; gap: 9px; }
 .sect > .h{ font-family: var(--display); font-size: 14px; font-weight: 500; letter-spacing: -.016em; }
-.fact{ display: flex; align-items: baseline; gap: 9px; font-family: var(--mono); font-size: 10.5px; }
-.fact .g{ font-size: 10px; color: var(--t4); flex: none; }
+.fact{ display: flex; align-items: baseline; gap: 9px; font-family: var(--mono); font-size: 11px; }
+.fact .g{ font-size: 11px; color: var(--t4); flex: none; }
 .fact .k{ color: var(--t3); }
 .fact .d{ flex: 1; border-bottom: 1px dotted color-mix(in oklab, var(--foreground) 12%, transparent); margin-bottom: 3px; }
 /* The value may shrink and wrap — flex:none here let a long one ("Telegram ·
@@ -2056,25 +2056,25 @@ html[data-shell="tauri"] #desk{ display: none; }
 .fact .v{ text-align: right; flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--t1); }
 .evid{ display: flex; gap: 8px; }
 .evid > *{ flex: 1; border-radius: var(--r-md); padding: 10px; display: flex; align-items: center; gap: 8px; }
-.evid .k{ width: 26px; height: 26px; border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 9.5px; flex: none; }
+.evid .k{ width: 26px; height: 26px; border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; flex: none; }
 .evid .t{ font-size: 11px; white-space: nowrap; }
-.evid .s{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); }
+.evid .s{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
 .evid .wa{ background: color-mix(in oklab, var(--primary) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 26%, transparent); transition: background .16s var(--ease); }
 .evid .wa:hover{ background: color-mix(in oklab, var(--primary) 18%, transparent); }
 .sig{ display: flex; flex-direction: column; gap: 5px; }
-.sig .hd{ display: flex; align-items: baseline; gap: 8px; font-family: var(--mono); font-size: 10.5px; }
+.sig .hd{ display: flex; align-items: baseline; gap: 8px; font-family: var(--mono); font-size: 11px; }
 .sig .k{ color: var(--t3); }
 .sig .v{ margin-left: auto; }
 
 /* ══ chat record ══════════════════════════════════════════════════ */
 .contacts{ border-radius: var(--r-xl); background: var(--tile); box-shadow: var(--edge); padding: 9px; display: flex; flex-direction: column; gap: 4px; }
-.contacts .cap{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--t4); padding: 6px 8px 8px; }
+.contacts .cap{ font-family: var(--mono); font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--t4); padding: 6px 8px 8px; }
 .contact{ border-radius: var(--r-md); padding: 9px 10px; display: flex; align-items: center; gap: 9px; width: 100%; box-shadow: var(--edge); transition: background .16s var(--ease); }
 .contact:hover{ background: color-mix(in oklab, var(--foreground) 6%, transparent); }
 .contact[aria-current="true"]{ background: color-mix(in oklab, var(--foreground) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 34%, transparent); }
 .contact .nm{ font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.contact .mt{ font-family: var(--mono); font-size: 9.5px; color: var(--t5); white-space: nowrap; }
-.contacts .note{ font-family: var(--mono); font-size: 9.5px; line-height: 1.6; color: var(--t5); padding: 10px 8px; margin-top: auto; }
+.contact .mt{ font-family: var(--mono); font-size: 11px; color: var(--t5); white-space: nowrap; }
+.contacts .note{ font-family: var(--mono); font-size: 11px; line-height: 1.6; color: var(--t5); padding: 10px 8px; margin-top: auto; }
 
 
 /* ── key information ──────────────────────────────────────────────
@@ -2091,13 +2091,13 @@ html[data-shell="tauri"] #desk{ display: none; }
 .kp{ display: flex; gap: 9px; padding: 8px 2px;
   border-bottom: 1px solid color-mix(in oklab, var(--foreground) 6%, transparent); }
 .kp:last-child{ border-bottom: 0; }
-.kp .g{ font-size: 9.5px; line-height: 1.5; flex: none; width: 12px; text-align: center; }
+.kp .g{ font-size: 11px; line-height: 1.5; flex: none; width: 12px; text-align: center; }
 .kp .col{ display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.kp .tx{ font-size: 11.5px; line-height: 1.45; color: var(--t2); }
+.kp .tx{ font-size: 11px; line-height: 1.45; color: var(--t2); }
 /* Date, time and age together. The timestamp is what lets someone find the
    passage again in a recording; the age is what makes June read differently
    from last week. */
-.kp .mt{ font-family: var(--mono); font-size: 9px; color: var(--t5); line-height: 1.4; }
+.kp .mt{ font-family: var(--mono); font-size: 11px; color: var(--t5); line-height: 1.4; }
 
 /* Colour carries the kind, and the glyph carries it again — a list scanned in
    two seconds should not depend on hue alone. */
@@ -2112,12 +2112,12 @@ html[data-shell="tauri"] #desk{ display: none; }
    and only the second one can be fixed. */
 .kp.quiet .g{ color: var(--t5); }
 .kp.quiet .tx{ color: var(--t4); }
-.kempty{ font-size: 11.5px; line-height: 1.5; color: var(--t4); padding: 6px 2px; }
+.kempty{ font-size: 11px; line-height: 1.5; color: var(--t4); padding: 6px 2px; }
 
 .thread{ border-radius: var(--r-xl); background: color-mix(in oklab, var(--foreground) 3%, transparent); box-shadow: var(--edge); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .thread .bar{ padding: 12px 14px; border-bottom: 1px solid var(--hair); display: flex; align-items: center; gap: 9px; flex: none; }
 .thread .filters{ display: flex; gap: 6px; }
-.thread .filters button{ font-family: var(--mono); font-size: 10px; padding: 6px 11px; border-radius: 999px; white-space: nowrap; color: var(--t3); box-shadow: var(--edge-2); }
+.thread .filters button{ font-family: var(--mono); font-size: 11px; padding: 6px 11px; border-radius: 999px; white-space: nowrap; color: var(--t3); box-shadow: var(--edge-2); }
 .thread .filters button[aria-pressed="true"]{ background: var(--butter); color: var(--butter-d); box-shadow: none; }
 .msgs{ flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 13px; }
 .msg{ display: flex; flex-direction: column; gap: 5px; }
@@ -2125,50 +2125,50 @@ html[data-shell="tauri"] #desk{ display: none; }
 .msg[data-who="advisor"]{ align-items: flex-end; }
 .msg .gap{ align-self: stretch; display: flex; align-items: center; gap: 9px; padding: 2px 0; }
 .msg .gap i{ flex: 1; height: 1px; background: var(--hair); }
-.msg .gap span{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
+.msg .gap span{ font-family: var(--mono); font-size: 11px; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
 .bub{ max-width: 80%; border-radius: var(--r-lg); padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
 .msg[data-who="client"] .bub{ background: color-mix(in oklab, var(--foam) 9%, var(--background)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foam) 14%, transparent); }
 .msg[data-who="advisor"] .bub{ background: color-mix(in oklab, var(--primary) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 16%, transparent); }
 .bub .tx{ font-size: 12.5px; line-height: 1.45; color: color-mix(in oklab, var(--foreground) 100%, var(--card)); }
 .bub .meta{ display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.bub .id{ font-family: var(--mono); font-size: 9.5px; color: color-mix(in oklab, var(--foreground) 52%, var(--card)); margin-left: auto; white-space: nowrap; }
-.ec{ font-family: var(--mono); font-size: 9px; letter-spacing: .07em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; }
-.msg .flag{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; }
+.bub .id{ font-family: var(--mono); font-size: 11px; color: color-mix(in oklab, var(--foreground) 52%, var(--card)); margin-left: auto; white-space: nowrap; }
+.ec{ font-family: var(--mono); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; }
+.msg .flag{ font-family: var(--mono); font-size: 11px; letter-spacing: .09em; text-transform: uppercase; }
 .msg.lit .bub{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 55%, transparent), 0 0 0 3px color-mix(in oklab, var(--primary) 12%, transparent); }
 
 .rrail{ display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
 .emo{ display: flex; flex-direction: column; gap: 5px; }
 .emo .hd{ display: flex; align-items: baseline; gap: 8px; }
-.emo .lb{ font-size: 12px; }
-.emo .ct{ margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--t3); }
+.emo .lb{ font-size: 12.5px; }
+.emo .ct{ margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--t3); }
 .emo .nt{ font-size: 11px; line-height: 1.4; color: var(--t3); }
 .turn{ border-radius: var(--r-xl); padding: 15px; display: flex; flex-direction: column; gap: 9px; flex: none; }
-.turn .hd{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; }
+.turn .hd{ font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
 .turn .q{ display: flex; gap: 10px; align-items: stretch; }
 .turn .q i{ width: 2px; border-radius: 2px; flex: none; }
 .turn .q p{ margin: 0; font-size: 12.5px; line-height: 1.45; color: color-mix(in oklab, var(--foreground) 100%, var(--card)); font-style: italic; }
-.turn .nt{ font-size: 12px; line-height: 1.5; color: color-mix(in oklab, var(--foreground) 82%, var(--card)); }
+.turn .nt{ font-size: 12.5px; line-height: 1.5; color: color-mix(in oklab, var(--foreground) 82%, var(--card)); }
 .idea{ border-radius: var(--r-lg); padding: 12px; display: flex; flex-direction: column; gap: 8px; width: 100%;
   background: transparent; box-shadow: var(--edge); transition: background .16s var(--ease); }
 .idea:hover{ background: color-mix(in oklab, var(--foreground) 5%, transparent); }
 .idea[aria-expanded="true"]{ background: color-mix(in oklab, var(--foreground) 5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 30%, transparent); }
 .idea .hd{ display: flex; align-items: center; gap: 8px; }
 .idea .rank{ width: 18px; height: 18px; border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center;
-  font-family: var(--mono); font-size: 9.5px; flex: none; background: color-mix(in oklab, var(--foreground) 10%, transparent); color: color-mix(in oklab, var(--foreground) 90%, var(--card)); }
+  font-family: var(--mono); font-size: 11px; flex: none; background: color-mix(in oklab, var(--foreground) 10%, transparent); color: color-mix(in oklab, var(--foreground) 90%, var(--card)); }
 .idea.primary .rank{ background: var(--butter); color: var(--butter-d); }
 .idea .t{ font-size: 12.5px; font-weight: 500; line-height: 1.3; }
-.idea .why{ font-size: 11.5px; line-height: 1.45; color: var(--t3); }
+.idea .why{ font-size: 11px; line-height: 1.45; color: var(--t3); }
 .idea .det{ display: none; flex-direction: column; gap: 9px; }
 .idea[aria-expanded="true"] .det{ display: flex; }
 .idea .draft{ border-radius: var(--r-md); padding: 10px 11px; background: var(--tile-2); box-shadow: var(--edge); display: flex; flex-direction: column; gap: 6px; }
-.idea .draft .lb{ font-family: var(--mono); font-size: 9px; letter-spacing: .11em; text-transform: uppercase; color: var(--t4); }
-.idea .draft .tx{ font-size: 12px; line-height: 1.5; color: color-mix(in oklab, var(--foreground) 100%, var(--card)); }
-.idea .acts{ display: flex; gap: 7px; align-items: center; font-family: var(--mono); font-size: 10px; }
+.idea .draft .lb{ font-family: var(--mono); font-size: 11px; letter-spacing: .11em; text-transform: uppercase; color: var(--t4); }
+.idea .draft .tx{ font-size: 12.5px; line-height: 1.5; color: color-mix(in oklab, var(--foreground) 100%, var(--card)); }
+.idea .acts{ display: flex; gap: 7px; align-items: center; font-family: var(--mono); font-size: 11px; }
 .btn{ padding: 7px 12px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--foreground) 8%, transparent); color: color-mix(in oklab, var(--foreground) 98%, var(--card)); }
 .btn.acc{ background: var(--butter); color: var(--butter-d); font-weight: 600; }
 .btn.ghost{ background: transparent; box-shadow: var(--edge-3); color: color-mix(in oklab, var(--foreground) 90%, var(--card)); }
 .btn.ghost:hover{ background: color-mix(in oklab, var(--foreground) 7%, transparent); }
-.idea .acts .mt{ margin-left: auto; font-size: 9.5px; color: var(--t5); }
+.idea .acts .mt{ margin-left: auto; font-size: 11px; color: var(--t5); }
 .citerow{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 /* ══ clients — the card grid ══════════════════════════════════════
@@ -2199,17 +2199,17 @@ html[data-shell="tauri"] #desk{ display: none; }
 
 .pcard .top{ display: flex; align-items: flex-start; gap: 11px; }
 .pcard .who{ display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.pcard .nm{ font-family: var(--display); font-size: 15.5px; font-weight: 500; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pcard .sub{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard .nm{ font-family: var(--display); font-size: 17px; font-weight: 500; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard .sub{ font-family: var(--mono); font-size: 11px; color: var(--t4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcard .chip{ margin-left: auto; flex: none; }
 
 /* live/quiet — the one thing the advisor asks first, so it gets its own row */
-.pulse{ display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; }
+.pulse{ display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 11px; letter-spacing: .09em; text-transform: uppercase; }
 .pulse i{ width: 6px; height: 6px; border-radius: 50%; flex: none; }
 .pulse i.live{ animation: breathe 2.4s ease-in-out infinite; }
 .pulse .rest{ letter-spacing: .02em; text-transform: none; color: var(--t4); }
 
-.pcard .line{ font-size: 12px; line-height: 1.45; color: var(--t3);
+.pcard .line{ font-size: 12.5px; line-height: 1.45; color: var(--t3);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* The three measured facts, on a shelf of their own.
    This replaces two hairlines at once — the dividers between the numbers and
@@ -2224,15 +2224,15 @@ html[data-shell="tauri"] #desk{ display: none; }
   margin-top: auto; padding: 11px 12px; border-radius: var(--r-md);
   background: color-mix(in oklab, var(--foreground) 4%, transparent); }
 .pcard .nums .n{ display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.pcard .nums .v{ font-size: 18px; line-height: 1; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.pcard .nums .v{ font-size: 17px; line-height: 1; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 .pcard .nums .n:first-child .v{ color: var(--i-good); }
 /* Tighter tracking than the global label: three of them sit side by side in a
    narrow column, and .14em is what pushed "median reply" onto two lines. */
-.pcard .nums .lbl{ font-size: 9px; letter-spacing: .08em; line-height: 1.25; }
+.pcard .nums .lbl{ font-size: 11px; letter-spacing: .08em; line-height: 1.25; }
 .pcard:hover .nums{ background: color-mix(in oklab, var(--foreground) 6%, transparent); }
 
 .pcard .go{ display: flex; align-items: center; gap: 7px;
-  font-family: var(--mono); font-size: 10px; color: var(--t4); }
+  font-family: var(--mono); font-size: 11px; color: var(--t4); }
 .pcard .go b{ margin-left: auto; font-weight: 400; color: var(--t2); }
 .pcard:hover .go b{ color: var(--butter); }
 
@@ -2241,12 +2241,12 @@ html[data-shell="tauri"] #desk{ display: none; }
    who they are (left), what was actually said (middle), what to do about it
    (right). The middle column is the only one that scrolls on its own axis. */
 .dhead{ display: flex; align-items: center; gap: 12px; flex: none; }
-.dhead .nm{ font-family: var(--display); font-size: 26px; font-weight: 500; letter-spacing: -.03em; }
+.dhead .nm{ font-family: var(--display); font-size: 27px; font-weight: 500; letter-spacing: -.03em; }
 /* A way back, not a call to action — it sits beside a 26px name, so it stays
    small enough to read as chrome rather than compete with it. */
 .back{
   display: flex; align-items: center; gap: 5px; flex: none;
-  font-family: var(--mono); font-size: 9.5px; color: var(--t4);
+  font-family: var(--mono); font-size: 11px; color: var(--t4);
   padding: 5px 10px; border-radius: 999px; box-shadow: var(--edge-2);
   transition: background .16s var(--ease), color .16s var(--ease);
 }
@@ -2270,19 +2270,19 @@ html[data-shell="tauri"] #desk{ display: none; }
 .weeks.sm .week{ gap: 5px; }
 .weeks.sm .cells{ gap: 4px; }
 .weeks.sm .cell{ height: 26px; padding: 4px 5px; border-radius: var(--r-sm); }
-.weeks.sm .cell .n{ font-size: 9.5px; }
+.weeks.sm .cell .n{ font-size: 11px; }
 .weeks.sm .cell .lk{ font-size: 7.5px; }
 .weeks.sm .cell .lb{ display: none; }
-.weeks.sm .band{ height: 22px; padding: 0 9px; font-size: 9px; gap: 6px; }
+.weeks.sm .band{ height: 22px; padding: 0 9px; font-size: 11px; gap: 6px; }
 .weeks.sm .band .rg{ display: none; }
 
 /* the compact chat history */
 .thread.sm .bar{ padding: 9px 10px; gap: 7px; flex-wrap: wrap; }
 .thread.sm .msgs{ padding: 11px; gap: 10px; }
 .thread.sm .bub{ max-width: 88%; padding: 8px 10px; gap: 5px; border-radius: var(--r-md); }
-.thread.sm .bub .tx{ font-size: 11.5px; line-height: 1.42; }
-.thread.sm .bub .id{ font-size: 9px; }
-.thread.sm .msg .gap span{ font-size: 9px; }
+.thread.sm .bub .tx{ font-size: 11px; line-height: 1.42; }
+.thread.sm .bub .id{ font-size: 11px; }
+.thread.sm .msg .gap span{ font-size: 11px; }
 
 /* A real input, not the painted one the old bar used — this one filters. */
 .qbox{
@@ -2299,8 +2299,8 @@ html[data-shell="tauri"] #desk{ display: none; }
 .qwrap .clr:hover{ color: var(--t1); }
 /* the run of characters the search matched, marked in place */
 .hit{ background: var(--butter-b); color: var(--t1); border-radius: 3px; padding: 0 1px; }
-.thread .count{ font-family: var(--mono); font-size: 9.5px; color: var(--t4); white-space: nowrap; }
-.empty{ font-family: var(--mono); font-size: 10.5px; line-height: 1.7; color: var(--t4); padding: 18px 4px; text-align: center; }
+.thread .count{ font-family: var(--mono); font-size: 11px; color: var(--t4); white-space: nowrap; }
+.empty{ font-family: var(--mono); font-size: 11px; line-height: 1.7; color: var(--t4); padding: 18px 4px; text-align: center; }
 
 /* ══ ask the agent ════════════════════════════════════════════════
    A chat box, but the thing on the other end is the same derivation that
@@ -2313,14 +2313,14 @@ html[data-shell="tauri"] #desk{ display: none; }
 }
 .ask .hd{ padding: 9px 12px 8px; display: flex; align-items: center; gap: 8px; flex: none; border-bottom: 1px solid var(--hair); }
 .ask .hd .t{ font-family: var(--display); font-size: 12.5px; font-weight: 500; letter-spacing: -.014em; }
-.ask .hd .tag{ margin-left: auto; font-family: var(--mono); font-size: 9px; letter-spacing: .09em;
+.ask .hd .tag{ margin-left: auto; font-family: var(--mono); font-size: 11px; letter-spacing: .09em;
   text-transform: uppercase; color: var(--i-good); background: color-mix(in oklab, var(--m-good) 18%, transparent);
   padding: 3px 6px; border-radius: var(--r-sm); }
 .ask .log{ flex: 1; min-height: 90px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 9px; }
 
 .at{ display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
 .at[data-from="you"]{ align-items: flex-end; }
-.at .b{ max-width: 90%; border-radius: var(--r-md); padding: 9px 11px; font-size: 12px; line-height: 1.45; }
+.at .b{ max-width: 90%; border-radius: var(--r-md); padding: 9px 11px; font-size: 12.5px; line-height: 1.45; }
 .at[data-from="you"] .b{ background: var(--butter); color: var(--butter-d); }
 .at[data-from="agent"] .b{ background: color-mix(in oklab, var(--foreground) 5.5%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent); color: var(--t2); }
@@ -2333,16 +2333,16 @@ html[data-shell="tauri"] #desk{ display: none; }
 .sug .hd{ display: flex; align-items: center; gap: 7px; padding: 0; border: 0; }
 .sug .rank{ width: 17px; height: 17px; border-radius: var(--r-sm); flex: none;
   display: flex; align-items: center; justify-content: center;
-  font-family: var(--mono); font-size: 9px;
+  font-family: var(--mono); font-size: 11px;
   background: color-mix(in oklab, var(--foreground) 10%, transparent); color: var(--t3); }
 .sug.primary .rank{ background: var(--butter); color: var(--butter-d); }
-.sug .t{ font-size: 12px; font-weight: 500; line-height: 1.3; }
+.sug .t{ font-size: 12.5px; font-weight: 500; line-height: 1.3; }
 .sug .why{ font-size: 11px; line-height: 1.45; color: var(--t3); }
 .sug .draft{ border-radius: var(--r-sm); padding: 8px 10px; background: var(--deep); box-shadow: var(--edge);
   display: flex; flex-direction: column; gap: 5px; }
-.sug .draft .lb{ font-family: var(--mono); font-size: 9px; letter-spacing: .11em; text-transform: uppercase; color: var(--t4); }
-.sug .draft .tx{ font-size: 11.5px; line-height: 1.5; color: var(--t2); }
-.sug .acts{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-family: var(--mono); font-size: 9.5px; }
+.sug .draft .lb{ font-family: var(--mono); font-size: 11px; letter-spacing: .11em; text-transform: uppercase; color: var(--t4); }
+.sug .draft .tx{ font-size: 11px; line-height: 1.5; color: var(--t2); }
+.sug .acts{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-family: var(--mono); font-size: 11px; }
 
 /* the canned openers — the questions worth asking, so nobody has to guess
    what this box understands */
@@ -2355,7 +2355,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 }
 .ask .chips::-webkit-scrollbar{ display: none; }
 .ask .chips button{
-  font-family: var(--mono); font-size: 9.5px; padding: 5px 9px; border-radius: 999px;
+  font-family: var(--mono); font-size: 11px; padding: 5px 9px; border-radius: 999px;
   color: var(--t3); box-shadow: var(--edge-2); white-space: nowrap; flex: none;
   transition: background .16s var(--ease), color .16s var(--ease);
 }
@@ -2365,42 +2365,42 @@ html[data-shell="tauri"] #desk{ display: none; }
 .ask .composer input{
   flex: 1; min-width: 0; height: 30px; border-radius: 999px; border: 0; outline: 0;
   background: var(--tile-2); box-shadow: var(--edge); padding: 0 12px;
-  color: var(--t1); font-family: var(--sans); font-size: 11.5px;
+  color: var(--t1); font-family: var(--sans); font-size: 11px;
 }
 .ask .composer input::placeholder{ color: var(--t4); }
 .ask .composer input:focus{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 45%, transparent); }
 .ask .composer .send{
   width: 30px; height: 30px; border-radius: 50%; flex: none;
   display: flex; align-items: center; justify-content: center;
-  background: var(--butter); color: var(--butter-d); font-size: 12px;
+  background: var(--butter); color: var(--butter-d); font-size: 12.5px;
 }
 .ask .composer .send:disabled{ opacity: .4; cursor: default; }
 /* One line, clipped — the disclosure has to be present, not prominent. */
 .ask .note{
-  font-family: var(--mono); font-size: 9px; color: var(--t5); flex: none;
+  font-family: var(--mono); font-size: 11px; color: var(--t5); flex: none;
   padding: 0 12px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
 /* ══ queue pages ══════════════════════════════════════════════════ */
 .qhead{ display: flex; align-items: flex-end; gap: 16px; }
-.qhead .mt{ margin-left: auto; font-family: var(--mono); font-size: 10px; letter-spacing: .03em; color: var(--t5); margin-bottom: 9px; text-align: right; max-width: 620px; }
+.qhead .mt{ margin-left: auto; font-family: var(--mono); font-size: 11px; letter-spacing: .03em; color: var(--t5); margin-bottom: 9px; text-align: right; max-width: 620px; }
 .qlist{ border-radius: var(--r-xl); background: var(--tile); box-shadow: var(--edge); overflow: hidden; flex: 1; min-height: 0; overflow-y: auto; }
 .lrow{ display: flex; align-items: flex-start; gap: 14px; padding: 15px 18px; border-bottom: 1px solid var(--hair); transition: background .16s var(--ease); }
 .lrow:hover{ background: color-mix(in oklab, var(--foreground) 3%, transparent); }
 .lrow .sq{ width: 36px; height: 36px; border-radius: var(--r-md); display: flex; align-items: center; justify-content: center; flex: none; font-family: var(--mono); font-size: 11px; }
 .lrow .who{ width: 158px; flex: none; display: flex; flex-direction: column; gap: 3px; }
-.lrow .who .n{ font-family: var(--display); font-size: 15px; font-weight: 500; letter-spacing: -.018em; line-height: 1.2; }
-.lrow .who .w{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .04em; color: var(--t4); }
+.lrow .who .n{ font-family: var(--display); font-size: 17px; font-weight: 500; letter-spacing: -.018em; line-height: 1.2; }
+.lrow .who .w{ font-family: var(--mono); font-size: 11px; letter-spacing: .04em; color: var(--t4); }
 .lrow .kindcol{ width: 112px; flex: none; }
-.lrow .kind{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; padding: 4px 8px; border-radius: var(--r-sm); display: inline-block; }
+.lrow .kind{ font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding: 4px 8px; border-radius: var(--r-sm); display: inline-block; }
 .lrow .bodycol{ flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.lrow .tx{ font-size: 13.5px; line-height: 1.52; letter-spacing: -.004em; }
+.lrow .tx{ font-size: 14px; line-height: 1.52; letter-spacing: -.004em; }
 .lrow .cites{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.lrow .why{ font-family: var(--mono); font-size: 10px; letter-spacing: .02em; color: var(--t5); }
+.lrow .why{ font-family: var(--mono); font-size: 11px; letter-spacing: .02em; color: var(--t5); }
 .lrow .actcol{ width: 206px; flex: none; display: flex; flex-direction: column; gap: 9px; align-items: flex-end; }
-.lrow .st{ font-family: var(--mono); font-size: 9.5px; letter-spacing: .11em; text-transform: uppercase; text-align: right; white-space: nowrap; }
-.lrow .acts{ display: flex; gap: 6px; font-family: var(--mono); font-size: 10.5px; }
-.qfoot{ font-family: var(--serif); font-size: 15px; font-style: italic; color: color-mix(in oklab, var(--foreground) 78%, var(--card)); padding: 16px 18px; line-height: 1.45; max-width: 900px; }
+.lrow .st{ font-family: var(--mono); font-size: 11px; letter-spacing: .11em; text-transform: uppercase; text-align: right; white-space: nowrap; }
+.lrow .acts{ display: flex; gap: 6px; font-family: var(--mono); font-size: 11px; }
+.qfoot{ font-family: var(--serif); font-size: 17px; font-style: italic; color: color-mix(in oklab, var(--foreground) 78%, var(--card)); padding: 16px 18px; line-height: 1.45; max-width: 900px; }
 
 /* ══ responsive ═══════════════════════════════════════════════════ */
 @media (max-width: 1180px){

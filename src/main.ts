@@ -630,14 +630,17 @@ function citeChips(ids: string[], client: ClientKey): string {
    day = what is left today (slots and open tasks), clients = the book,
    calls = calls to return plus open proposals. */
 function navItems(): Array<{ page: Page; label: string; count: number }> {
-  const owed = owedNow();
+  /* One badge, one meaning: what is waiting on you. Six tabs each carrying a
+     differently-defined number (tasks left, overdue, headlines, clients…)
+     read as six competing to-do counts, and none could be trusted at a
+     glance. The per-tab figures are still on each page. */
   return [
-    { page: "home", label: "overview", count: 0 },
-    { page: "agenda", label: "day", count: dayTotals.left },
-    { page: "calendar", label: "calendar", count: owed.overdue + tasksOn(startOfDay(nowMs())).filter((t) => !t.done).length },
-    { page: "desk", label: "desk", count: deskView().needAction },
-    { page: "clients", label: "clients", count: totals.clients },
-    { page: "calls", label: "meetings", count: owed.toReturn + openProposals().length },
+    { page: "home", label: "overview", count: pendingApprovals().length },
+    { page: "agenda", label: "day", count: 0 },
+    { page: "calendar", label: "calendar", count: 0 },
+    { page: "desk", label: "desk", count: 0 },
+    { page: "clients", label: "clients", count: 0 },
+    { page: "calls", label: "meetings", count: 0 },
   ];
 }
 
@@ -689,7 +692,7 @@ function header(): string {
 
   return `
     <div class="hdr">
-      <span class="brand">${BRAND_MARK}<span class="wm">chadbuddy</span></span>
+      <span class="brand" title="${e(provenance())}">${BRAND_MARK}<span class="wm">chadbuddy</span></span>
       <nav class="nav" aria-label="Sections">${nav}</nav>
       <div class="orbs">
         ${emo}
@@ -716,18 +719,28 @@ function header(): string {
     </div>`;
 }
 
+/**
+ * The status strip — shown only when there is something to act on.
+ *
+ * It used to sit on every page restating the same housekeeping ("ledger
+ * verbatim-checked, 0 discarded · scores provisional"), which an advisor reads
+ * once and then has to skip forever. The facts are still one hover away on
+ * the brand mark (see header()); the strip itself appears only when chats are
+ * tracked but unread, or the gate threw claims away — the two states where
+ * the counts on screen would otherwise quietly disagree with what was picked.
+ */
 function footer(): string {
-  return `
-    <div class="foot">
-      <span>${totals.clients} clients · ${totals.messages} messages · ledger verbatim-checked, ${totals.discarded} discarded${
-        /* Chats that are tracked but have nothing read yet. They cannot be
-           scored — there is nothing to score — so they are absent from the book
-           above, and this says so rather than letting the count quietly differ
-           from the number of chats picked. */
-        totals.unmeasured > 0 ? ` · ${totals.unmeasured} tracked, nothing read yet` : ""
-      }</span>
-      <span class="prov"><i aria-hidden="true"></i>scores provisional — stage 2 engine pending</span>
-    </div>`;
+  const notes = [
+    totals.unmeasured > 0 ? `${totals.unmeasured} tracked chat${totals.unmeasured === 1 ? "" : "s"} with nothing read yet` : "",
+    totals.discarded > 0 ? `${totals.discarded} claim${totals.discarded === 1 ? "" : "s"} discarded by the verbatim check` : "",
+  ].filter((n) => n !== "");
+  if (notes.length === 0) return "";
+  return `<div class="foot"><span class="prov"><i aria-hidden="true"></i>${notes.join(" · ")}</span></div>`;
+}
+
+/** What the strip used to say on every page, kept as the brand's tooltip. */
+function provenance(): string {
+  return `${totals.clients} clients · ${totals.messages} messages · every claim verbatim-checked against the thread. Scores are provisional — the stage 2 engine is pending.`;
 }
 
 /* ── page: overview ──────────────────────────────────────────────── */
@@ -1078,7 +1091,7 @@ function slotContext(s: AgendaSlot): string {
         <span class="kind" style="color:${inkOf(tone)};background:${tint(markOf(tone), 16)}">${e(SLOT_GLYPH[s.kind] ?? "◍")} ${e(s.kind)}</span>
         <span class="when">${e(s.clock)} · ${s.minutes} min · ${e(untilText(s.inMinutes))}</span>
       </div>
-      <span class="hero-h d" style="font-size:25px">${e(s.title)}</span>
+      <span class="hero-h d" style="font-size:27px">${e(s.title)}</span>
       <span class="whereline">${e(s.where)}${s.withName ? ` · ${e(s.withName)}` : ""}</span>
 
       ${s.purpose ? `<div class="sect"><span class="lbl">why this is in the diary</span>
@@ -1135,8 +1148,8 @@ function agendaPage(): string {
       <div class="qhead" style="flex-direction:row;align-items:baseline;gap:14px;flex-wrap:wrap">
         <span class="hero-h d">${e(dayTitleFmt.format(day))}</span>
         ${nav}
-        <span class="mt" style="flex-basis:100%">Your day, and what got handled for you — ${dayTotals.meetings} commitments · ${dayTotals.travelMinutes} min on the road ·
-          ${dayTotals.breakMinutes} min of break the assistant is protecting. These are the plan, not a guess.</span>
+        <span class="mt" style="flex-basis:100%">${dayTotals.meetings} commitments · ${dayTotals.travelMinutes} min on the road ·
+          ${dayTotals.breakMinutes} min break protected</span>
       </div>
       ${agendaPlanStrip()}
       <div class="daycols3">
@@ -1191,7 +1204,7 @@ function autoLedger(): string {
       </div>
     </div>`;
   return `
-    <span class="lbl">autopilot — handled for you, receipts attached</span>
+    <span class="lbl" title="What ChadBuddy did or suggested, each with the message it came from">handled for you</span>
     ${rows.length ? rows.map(line).join("") : `<span class="sempty">Nothing yet — rows appear here the moment ChadBuddy acts on a chat, call, or email.</span>`}`;
 }
 
@@ -1503,7 +1516,7 @@ function dayBlocks(dayMs: number, events: CalendarEvent[]): string {
   if (list.length === 0) {
     return `
       <div class="empty">
-        <span class="hero-h d" style="font-size:19px">Nothing booked</span>
+        <span class="hero-h d" style="font-size:21px">Nothing booked</span>
         <span class="mt">No commitments on this day. Worth keeping some of it.</span>
       </div>`;
   }
@@ -1694,11 +1707,7 @@ function todayContract(): string {
     <div class="contract${open === 0 && overdue === 0 ? " clear" : ""}">
       <button class="clabel" data-act="cal-day" data-day="${today}" title="Open today's page">today</button>
       <span class="cbody">${segs.join(`<span class="cdot">·</span>`)}</span>
-      <span class="cnote">${
-        open === 0 && overdue === 0
-          ? "clear — finish the meetings and nothing slips today"
-          : "finish these and you are genuinely free"
-      }</span>
+      ${open === 0 && overdue === 0 ? `<span class="cnote">all clear</span>` : ""}
     </div>
     ${contractDetail(meets)}`;
 }
@@ -1866,7 +1875,7 @@ function weekMain(): string {
   const anchor = state.wk ?? mondayOf(nowMs());
   return `
     <div class="mnav">
-      <span class="hero-h d" style="font-size:19px">${e(weekTitle(anchor))}</span>
+      <span class="hero-h d" style="font-size:21px">${e(weekTitle(anchor))}</span>
       <button class="ico" data-act="wk-step" data-by="-1" aria-label="Previous week">‹</button>
       <button class="btn" data-act="wk-step" data-by="0">Today</button>
       <button class="ico" data-act="wk-step" data-by="1" aria-label="Next week">›</button>
@@ -1882,7 +1891,7 @@ function monthMain(): string {
   const events = calendarMonth();
   return `
     <div class="mnav">
-      <span class="hero-h d" style="font-size:19px">${e(monthFmt.format(anchor))}</span>
+      <span class="hero-h d" style="font-size:21px">${e(monthFmt.format(anchor))}</span>
       <button class="ico" data-act="month-step" data-by="-1" aria-label="Previous month">‹</button>
       <button class="btn" data-act="month-step" data-by="0">Today</button>
       <button class="ico" data-act="month-step" data-by="1" aria-label="Next month">›</button>
@@ -2187,7 +2196,7 @@ function needsReviewCard(): string {
       <div class="rhead">
         <span class="lbl">needs review</span>
         ${suggs.length ? `<span class="fig">${suggs.length}</span>` : ""}
-        <button class="btn sm" data-act="sugg-run" style="margin-left:auto">⟳ read the chats</button>
+        <button class="btn sm" data-act="sugg-run" style="margin-left:auto" title="Read the chats for new dated work">⟳ re-read</button>
       </div>
       ${sRows || `<span class="sempty">Nothing suggested right now — ChadBuddy reads the chats every half hour and only proposes work the client's own words call for.</span>`}
       ${suggs.length > 4 ? `<span class="dmore">+${suggs.length - 4} more suggested</span>` : ""}
@@ -2278,7 +2287,7 @@ function dayPage(dayMs: number): string {
         <div class="dayslots sc">
           ${state.taskSel !== null ? taskContext(state.taskSel) : ""}
           ${dayPlan(dayMs)}
-          ${slots || `<div class="empty"><span class="hero-h d" style="font-size:19px">No meetings</span><span class="mt">Own time only. Worth protecting.</span></div>`}
+          ${slots || `<div class="empty"><span class="hero-h d" style="font-size:21px">No meetings</span><span class="mt">Own time only. Worth protecting.</span></div>`}
         </div>
       </div>
     </div>`;
@@ -2592,18 +2601,20 @@ function overviewPage(): string {
               <span class="lbl">ready to send</span>
               <span class="pill acc">${readyToSend}</span>
             </div>
-            <div class="pillcol">
+            ${/* Zero-count pills and the decorative "quiet by design" hatch are
+                 gone: an empty measure costs a glance and returns nothing. */ ""}
+            ${blocked > 0
+              ? `<div class="pillcol">
               <span class="lbl">blocked</span>
               <span class="pill" style="box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--destructive) 40%, transparent);background:transparent;color:var(--i-crit)">${blocked}</span>
-            </div>
-            <div class="pillcol" style="flex:1;min-width:0">
-              <span class="lbl">quiet by design</span>
-              <span class="pill absent" title="deliberate silence — no action is the action"></span>
-            </div>
-            <div class="pillcol">
+            </div>`
+              : ""}
+            ${onHold > 0
+              ? `<div class="pillcol">
               <span class="lbl">holding</span>
               <span class="pill ok">${onHold}</span>
-            </div>
+            </div>`
+              : ""}
           </div>
         </div>
         <div style="display:flex;gap:30px;flex:none;padding-bottom:2px">
@@ -2622,8 +2633,8 @@ function overviewPage(): string {
             <button class="ico" data-act="page" data-page="clients" title="Open clients">↗</button>
           </div>
           <div style="display:flex;align-items:baseline;gap:9px">
-            <span class="num" style="font-size:30px;line-height:1;letter-spacing:-.03em">${wb.total}</span>
-            <span class="m" style="font-size:10px;line-height:1.35;color:var(--t3)">in 7 days<br>${wb.quietDays} silent days</span>
+            <span class="num" style="font-size:27px;line-height:1;letter-spacing:-.03em">${wb.total}</span>
+            <span class="m" style="font-size:11px;line-height:1.35;color:var(--t3)">in 7 days<br>${wb.quietDays} silent days</span>
           </div>
           <div class="bars">${bars}</div>
         </div>
@@ -2641,7 +2652,7 @@ function overviewPage(): string {
               <div class="ring" style="background:conic-gradient(var(--m-warn) 0deg ${rc.degrees}deg, color-mix(in oklab, var(--foreground) 8%, transparent) ${rc.degrees}deg 360deg)">
                 <div class="hole">
                   <span class="v">${e(rc.value)}</span>
-                  <span class="lbl" style="font-size:8.5px">worst median</span>
+                  <span class="lbl" style="font-size:11px" title="worst median reply time">worst</span>
                 </div>
               </div>
             </div>
@@ -2655,13 +2666,12 @@ function overviewPage(): string {
               <span class="t" style="font-size:17px;font-weight:500;letter-spacing:-.012em">Awaiting you</span>
               <span class="num" style="margin-left:auto;font-size:17px;letter-spacing:-.02em;color:var(--butter)">${pending.length}</span>
             </div>
-            <div class="split">${split}</div>
-            <span class="m" style="font-size:9.5px;color:var(--t4)">accent = send · dark = unblock · grey = dismiss</span>
+            <div class="split" title="accent = send · dark = unblock · grey = dismiss">${split}</div>
           </div>
           <div class="tile deep" style="flex:1;min-height:0;gap:12px">
             <div style="display:flex;align-items:baseline;gap:10px">
-              <span class="t sm" style="font-size:15px;font-weight:500">Approval queue</span>
-              <span class="m" style="margin-left:auto;font-size:13px;color:var(--t3)">${approvals.length - pending.length}/${approvals.length}</span>
+              <span class="t sm" style="font-size:17px;font-weight:500">Approval queue</span>
+              <span class="m" style="margin-left:auto;font-size:12.5px;color:var(--t3)">${approvals.length - pending.length}/${approvals.length}</span>
             </div>
             <div class="queue sc">${queueRows}</div>
           </div>
@@ -2853,7 +2863,7 @@ function churnStrip(): string {
   const live = clients.filter((c) => reachable(c.key)).length;
   return `
     <div class="churnstrip">
-      <span class="lbl">churn radar — each client scored against their own baseline · ${live} reachable chat${live === 1 ? "" : "s"}</span>
+      <span class="lbl" title="Each client scored against their own usual rhythm · ${live} reachable chat${live === 1 ? "" : "s"}">at risk</span>
       ${rows
         .map(
           (c) => `
@@ -2900,7 +2910,7 @@ function newsImpact(card: NewsCard): string {
   return `
     <div class="nimpact">
       <span class="nlean" style="color:${lm.ink}">${lm.glyph} ${lm.word} · ${e(card.agoText)}</span>
-      <span class="hero-h d" style="font-size:19px">${e(card.event.headline)}</span>
+      <span class="hero-h d" style="font-size:21px">${e(card.event.headline)}</span>
       <p class="rmreport">${e(card.event.summary)} ${e(card.event.impactNote)}</p>
       <span class="nmeta">${e(card.event.source.name)} · ${e(host)}</span>
       <span class="lbl" style="margin-top:6px">who this touches — ${card.clientCount} client${card.clientCount === 1 ? "" : "s"} · ${e(card.exposureText)} on the book</span>
@@ -3074,7 +3084,7 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
               <input type="file" id="roomfile" style="display:none">
             </div>
             ${state.roomFile ? `<span class="attchip">${e(state.roomFile.fileName)} <button class="trm" data-act="room-detach">✕</button></span>` : ""}
-            <span class="m" style="font-size:9.5px;color:var(--t4)">nothing sends without this button — figures come from the book or the draft is refused</span>
+            <span class="m" style="font-size:11px;color:var(--t4)">nothing sends without this button — figures come from the book or the draft is refused</span>
           </div>
         </div>
       </div>
@@ -3088,23 +3098,22 @@ function newsDesk(): string {
   return `
     <div class="desk ndesk">
       <div class="deskhead">
-        <span class="hero-h d" style="font-size:21px">ChadBuddy · market desk</span>
-        <span class="dstat">who's at risk today, and why —
-          ${clients.filter((c) => c.score.silent).length} silent ·
+        <span class="hero-h d" style="font-size:21px">Market desk</span>
+        <span class="dstat">${clients.filter((c) => c.score.silent).length} silent ·
           ${clients.filter((c) => !c.score.silent && c.score.status === "decaying").length} decaying ·
           ${d.marketClientTotal} touched by the market · checked ${e(d.checkedText)}</span>
       </div>
       ${churnStrip()}
       <div class="ndgrid">
         <div class="ndfeed sc">
-          <span class="lbl">the wire — every headline the sweep kept</span>
+          <span class="lbl">headlines</span>
           ${newsFeed(board) || `<span class="sempty">No news in the crop yet — the sweep runs hourly.</span>`}
         </div>
         <div class="ndright sc">
           ${
             sel === undefined
               ? `<div class="ndempty"><span class="hero-h d" style="font-size:17px">Pick a headline</span>
-                 <span class="mt">The left is what broke. Clicking one shows whose money it touches, and writing to them takes two clicks more.</span></div>`
+                 <span class="mt">See which clients it affects.</span></div>`
               : state.newsClient !== null
                 ? newsOutreach(sel, state.newsClient)
                 : newsImpact(sel)
@@ -3178,16 +3187,18 @@ function clientTile(c: ClientView): string {
         <span class="chip" data-tone="${c.chipTone}">${e(c.statusWord)}</span>
       </span>
 
-      ${pulse(c)}
+      ${/* One status, said once: the chip names it and the headline gives the
+           why. The pulse line ("DORMANT · last 16 Aug") and a "never" reply
+           time were the same fact twice more. */ ""}
       <span class="line">${e(c.headline)}</span>
 
       <span class="nums">
         <span class="n"><span class="v">${c.messageCount}</span><span class="lbl">messages</span></span>
-        <span class="n"><span class="v">${e(lat.recent)}</span><span class="lbl">median reply</span></span>
+        ${lat.recent === "never" ? "" : `<span class="n"><span class="v">${e(lat.recent)}</span><span class="lbl">median reply</span></span>`}
         <span class="n"><span class="v" style="color:${owed ? inkOf(c.ledgerTone) : "var(--t1)"}">${owed}</span><span class="lbl">open items</span></span>
       </span>
 
-      <span class="go">☏ ${e(chatAppOf(c.key))} · ${c.clientMessageCount} theirs <b>Open →</b></span>
+      <span class="go">${e(chatAppOf(c.key))} <b>Open →</b></span>
     </button>`;
 }
 
@@ -3215,14 +3226,14 @@ function clientsGrid(): string {
     <div class="page">
       <div class="qhead">
         <span class="hero-h d">${state.stage ? e(state.stage) : "Clients"}</span>
-        <span class="mt">${state.stage
-          ? `${e(STAGE_NOTE[state.stage])}. ${shown.length} of ${clients.length} ${shown.length === 1 ? "client" : "clients"} — most recently active first. Clear the filter to see the whole book.`
-          : `One card per thread, ordered so silent churn sits first — it is the case a human would never surface unaided. Open a card for the chat, what they are waiting on, and what to say next.`}</span>
+        ${state.stage
+          ? `<span class="mt">${e(STAGE_NOTE[state.stage])}. ${shown.length} of ${clients.length}.</span>`
+          : ""}
       </div>
       <div class="schips">${chips}${state.stage ? `<button class="schip clear" data-act="stage-clear">clear</button>` : ""}</div>
       ${shown.length
         ? `<div class="cgrid">${shown.map(clientTile).join("")}</div>`
-        : `<p class="empty">Nobody is at this stage. That is a measurement, not a gap — the strip keeps empty stages so the absence stays visible.</p>`}
+        : `<p class="empty">Nobody is at this stage.</p>`}
     </div>`;
 }
 
@@ -3768,7 +3779,7 @@ function consentPrompt(c: ClientView): string {
       <div style="display:flex;align-items:center;gap:7px">
         <button class="btn acc" data-act="consent-grant" data-client="${c.key}">They agreed — start recording</button>
         <button class="btn" data-act="consent-decline" data-client="${c.key}">Not now</button>
-        <span class="mt" style="margin-left:auto;font-size:9.5px">Either way the call goes through — “Not now” just doesn’t record it.</span>
+        <span class="mt" style="margin-left:auto;font-size:11px">Either way the call goes through — “Not now” just doesn’t record it.</span>
       </div>
     </div>`;
 }
@@ -3949,11 +3960,11 @@ function keyPointsTile(c: ClientView): string {
   const lead = digest
     ? `
       <div style="display:flex;flex-direction:column;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--hair)">
-        <div style="display:flex;gap:8px;font-size:12px;line-height:1.5">
+        <div style="display:flex;gap:8px;font-size:12.5px;line-height:1.5">
           <span class="lbl" style="flex:none;width:38px;padding-top:2px">feels</span>
           <span>${e(digest.feel)}</span>
         </div>
-        <div style="display:flex;gap:8px;font-size:12px;line-height:1.5">
+        <div style="display:flex;gap:8px;font-size:12.5px;line-height:1.5">
           <span class="lbl" style="flex:none;width:38px;padding-top:2px">wants</span>
           <span>${e(digest.want)}</span>
         </div>
@@ -3967,14 +3978,14 @@ function keyPointsTile(c: ClientView): string {
   const row = (p: KeyPoint) => `
     <div style="display:flex;align-items:baseline;gap:8px;padding:7px 0;border-bottom:1px solid var(--hair)">
       <span class="ec" style="flex:none;color:var(--iris);border:1px dashed color-mix(in oklab, var(--iris) 55%, transparent)">${e(p.kind.replace(/_/g, " "))}</span>
-      <span style="font-size:12px;flex:1;min-width:0">${e(p.point)}</span>
+      <span style="font-size:12.5px;flex:1;min-width:0">${e(p.point)}</span>
       <span style="flex:none">${citeChips([p.sourceId], c.key)}</span>
     </div>`;
 
   return `
     <div class="tile" style="gap:6px;flex:none">
       <div style="display:flex;align-items:baseline;gap:9px;padding-bottom:6px">
-        <span class="t" style="font-size:14.5px;font-weight:500">Key points</span>
+        <span class="t" style="font-size:14px;font-weight:500">Key points</span>
         <span class="lbl" style="margin-left:auto">${points.length} noted · gate-checked</span>
       </div>
       ${lead}
@@ -3988,17 +3999,17 @@ function openLedgerTile(c: ClientView): string {
     <div style="display:flex;flex-direction:column;gap:6px;padding:9px 0;border-bottom:1px solid var(--hair)">
       <div style="display:flex;align-items:baseline;gap:8px">
         <span class="ec" style="color:var(--butter);border:1px dashed color-mix(in oklab, var(--primary) 50%, transparent)">${e(x.kind)}</span>
-        <span style="font-size:12px">${e(x.text)}</span>
+        <span style="font-size:12.5px">${e(x.text)}</span>
       </div>
-      <span class="m" style="font-size:9.5px;color:var(--t4)">owed by ${e(x.owedBy)} · open ${openDays(x)} days · since ${e(dateShort.format(x.openedAt))}</span>
-      <blockquote style="margin:0;padding:6px 9px;border-left:2px solid color-mix(in oklab, var(--foreground) 18%, transparent);background:color-mix(in oklab, var(--foreground) 3.5%, transparent);font-size:11.5px;font-style:italic;color:var(--t3)">“${e(x.quote)}”</blockquote>
+      <span class="m" style="font-size:11px;color:var(--t4)">owed by ${e(x.owedBy)} · open ${openDays(x)} days · since ${e(dateShort.format(x.openedAt))}</span>
+      <blockquote style="margin:0;padding:6px 9px;border-left:2px solid color-mix(in oklab, var(--foreground) 18%, transparent);background:color-mix(in oklab, var(--foreground) 3.5%, transparent);font-size:11px;font-style:italic;color:var(--t3)">“${e(x.quote)}”</blockquote>
       <span>${citeChips([x.sourceMessageId], c.key)}</span>
     </div>`;
 
   return `
     <div class="tile" style="gap:6px;flex:none">
       <div style="display:flex;align-items:baseline;gap:9px;padding-bottom:6px">
-        <span class="t" style="font-size:14.5px;font-weight:500">Open ledger</span>
+        <span class="t" style="font-size:14px;font-weight:500">Open ledger</span>
         <span class="lbl" style="margin-left:auto">${c.open.length} open · ${c.settledCount} settled</span>
       </div>
       ${c.open.map(row).join("")}
@@ -4355,7 +4366,7 @@ function stageRoom(key: ClientKey, stage: Stage): string {
                     : ""
                 }
               </div>
-              <span class="m" style="font-size:9.5px;color:var(--t4)">nothing sends without this button — figures come from the book or the draft is refused</span>
+              <span class="m" style="font-size:11px;color:var(--t4)">nothing sends without this button — figures come from the book or the draft is refused</span>
             </div>
           </div>
         </div>
@@ -5516,7 +5527,7 @@ island.addEventListener("click", (ev) => {
         })
         .catch((err: unknown) => {
           btn.disabled = false;
-          btn.textContent = "⟳ read the chats";
+          btn.textContent = "⟳ re-read";
           console.error("[chadbuddy] suggestion pass failed", err);
         });
       return;
