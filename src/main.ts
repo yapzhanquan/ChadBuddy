@@ -703,6 +703,12 @@ function header(): string {
                        : "Visible to screen capture. Click to hide the island while sharing your screen."}"
              >${state.hidden ? "⊘" : "◉"}</button>`
           : ""}
+        ${(() => {
+          const light = document.documentElement.dataset.theme === "light";
+          return `<button class="orb" data-act="theme" aria-pressed="${light}"
+                     aria-label="${light ? "Switch to dark mode" : "Switch to light mode"}"
+                     title="${light ? "Light mode — click for dark" : "Dark mode — click for light"}">${light ? "☀" : "☾"}</button>`;
+        })()}
         <button class="orb" title="Settings" aria-label="Settings">⚙</button>
         <button class="orb" title="${totals.openItems} open items" aria-label="Open items">◔<span class="pip"></span></button>
         <span class="orb me" title="${e(ADVISOR)}">${e(ADVISOR.split(" ").map((w) => w[0]).join(""))}</span>
@@ -4815,6 +4821,21 @@ island.addEventListener("click", (ev) => {
        declines — the capture-exclusion flag needs Windows 10 2004 or newer —
        the control stays off rather than telling the advisor they are hidden
        when they are not. */
+    case "theme": {
+      // The tokens in index.html do the work; this only flips the attribute
+      // and remembers it. Storage can throw, and the switch still applies.
+      const root = document.documentElement;
+      const light = root.dataset.theme !== "light";
+      if (light) root.dataset.theme = "light";
+      else delete root.dataset.theme;
+      try {
+        localStorage.setItem("chadbuddy:theme", light ? "light" : "dark");
+      } catch {
+        /* this session only */
+      }
+      render();
+      return;
+    }
     case "protect": {
       const want = !state.hidden;
       void setContentProtected(want).then((applied) => {

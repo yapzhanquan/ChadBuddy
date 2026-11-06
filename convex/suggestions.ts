@@ -84,8 +84,11 @@ const SUGGEST_SCHEMA = {
         required: ["title", "dueInDays", "why", "sourceId", "quote", "kind"],
         properties: {
           title: { type: "string" },
-          /** Days from today. The model reasons in relative time; we anchor it. */
-          dueInDays: { type: "integer", minimum: 0, maximum: 30 },
+          /** Days from today. The model reasons in relative time; we anchor it.
+              The range lives in the description, not minimum/maximum: Claude's
+              structured outputs reject those on integers. The clamp where the
+              due date is computed is what enforces it. */
+          dueInDays: { type: "integer", description: "Days from today, 0 to 30." },
           why: { type: "string" },
           sourceId: { type: "string" },
           quote: { type: "string" },

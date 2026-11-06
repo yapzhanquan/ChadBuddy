@@ -51,6 +51,11 @@ export function initTrail(): void {
     hueCache = getComputedStyle(document.documentElement).getPropertyValue("--glacial").trim() || "#a8c8dc";
   };
   readHue();
+  // …and when the theme flips, since --glacial is one of the tokens it swaps.
+  new MutationObserver(readHue).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
   const hue = (): string => hueCache;
 
   const pts: Pt[] = [];

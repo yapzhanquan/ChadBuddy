@@ -13,6 +13,12 @@ if (window.__TAURI_INTERNALS__ || window.__TAURI__ ||
     location.protocol === "tauri:" || location.hostname === "tauri.localhost") {
   document.documentElement.dataset.shell = "tauri";
 }
+/* The remembered theme, also before first paint, so a light page never
+   flashes dark on load. Storage can throw (private window, blocked data);
+   dark is the default either way. */
+try {
+  if (localStorage.getItem("chadbuddy:theme") === "light") document.documentElement.dataset.theme = "light";
+} catch {}
 </script>
 <style>
 /* ══ tokens ═══════════════════════════════════════════════════════
@@ -283,6 +289,67 @@ if (window.__TAURI_INTERNALS__ || window.__TAURI__ ||
   --r-xl: calc(var(--radius) + 4px);    /* 20px — tiles, panels  */
   --r-2xl:calc(var(--radius) + 6px);    /* 22px — the island     */
 }
+
+/* ── light: Rosé Pine Dawn ──
+   The same palette family as Moon, so every hue keeps its meaning and only
+   the lightness flips. Set by the ☀/☾ orb in the header (data-theme on
+   <html>, remembered per machine). Everything derived above — the t-ramp,
+   the planes, tiles, tints — is a color-mix of these tokens, so it follows.
+
+   One rule carried over from the dark ramp, inverted: chip text (the -hi
+   steps and the --i-* inks) has to be the DARKER partner here, because it now
+   sits on a pale fill. Moon's -hi steps were lighter for the same reason. */
+:root[data-theme="light"]{
+  color-scheme: light;
+
+  --background: #faf4ed;              /* base    */
+  --foreground: #575279;              /* text    */
+  --card: #fffaf3;                    /* surface */
+  --card-foreground: #575279;
+  --popover: #fffaf3;
+  --popover-foreground: #575279;
+  --primary: #907aa9;                 /* iris    */
+  --primary-foreground: #fffaf3;
+  --secondary: #f2e9e1;               /* overlay */
+  --secondary-foreground: #575279;
+  --muted: #f2e9e1;
+  --muted-foreground: #797593;        /* subtle  */
+  --accent: #dfdad9;                  /* highlight-med */
+  --accent-foreground: #575279;
+  --destructive: #b4637a;             /* love    */
+  --destructive-foreground: #fffaf3;
+  --border: #dfdad9;
+  --input: #dfdad9;
+  --ring: #907aa9;
+  --chart-1: #286983;   /* pine */
+  --chart-2: #56949f;   /* foam */
+  --chart-3: #ea9d34;   /* gold */
+  --chart-4: #d7827e;   /* rose */
+  --chart-5: #907aa9;   /* iris */
+
+  --glacial:  #56949f;
+  --mint:     #6aa47e;
+  --mint-hi:  #2f6f4a;
+  --iris:     #907aa9;
+  --foam:     #3f7f8a;
+  --gold:     #ea9d34;
+  --gold-hi:  #94580f;
+  --alarm:    #b4637a;
+  --alarm-hi: #8c3a52;
+  --rose:     #d7827e;
+  --rose-hi:  #a4524e;
+
+  --m-good: #56949f;  --i-good: #286983;
+  --m-warn: #ea9d34;  --i-warn: #94580f;
+  --m-ser:  #d7827e;  --i-ser:  #a4524e;
+  --m-crit: #b4637a;  --i-crit: #8c3a52;
+}
+/* The few inks written as literals below, for the dark ramp only. */
+:root[data-theme="light"] .nxw .odue,
+:root[data-theme="light"] .cseg[data-seg="overdue"],
+:root[data-theme="light"] .clate,
+:root[data-theme="light"] .contract .cbody .odue{ color: var(--i-crit); }
+:root[data-theme="light"] .tdate{ color-scheme: light; }
 
 *{ box-sizing: border-box; }
 html{ -webkit-text-size-adjust: 100%; }

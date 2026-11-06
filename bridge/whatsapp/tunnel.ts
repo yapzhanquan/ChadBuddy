@@ -18,10 +18,16 @@ import { DEFAULT_WEBHOOK_PORT, WEBHOOK_PATH } from "./config.ts";
 
 const port = Number(process.env["WHATSAPP_WEBHOOK_PORT"] || DEFAULT_WEBHOOK_PORT);
 
-const proc = Bun.spawn(["cloudflared", "tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], {
-  stdout: "pipe",
-  stderr: "pipe",
-});
+/* http2, not cloudflared's default QUIC: QUIC rides UDP, and on home and
+   mobile networks it timed out ("no recent network activity") and took the
+   tunnel down for good. TCP survives the same blips. */
+const proc = Bun.spawn(
+  ["cloudflared", "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", `http://127.0.0.1:${port}`],
+  {
+    stdout: "pipe",
+    stderr: "pipe",
+  },
+);
 
 let announced = false;
 async function watch(stream: ReadableStream<Uint8Array>): Promise<void> {
