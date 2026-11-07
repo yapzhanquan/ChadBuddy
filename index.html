@@ -685,7 +685,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   margin-right: -.22em; }
 .nav{ display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--tile-2); box-shadow: var(--edge); margin: 0 auto; }
 .nav button{
-  font-family: var(--mono); font-size: 11px; letter-spacing: .03em;
+  font-family: var(--sans); font-size: 12.5px; font-weight: 500; letter-spacing: -.005em;
   padding: 7px 15px; border-radius: 999px; white-space: nowrap;
   display: flex; align-items: center; gap: 6px; color: color-mix(in oklab, var(--foreground) 82%, var(--card));
   transition: color .16s var(--ease), background .16s var(--ease);
@@ -1187,7 +1187,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .toast .tact:hover{ background: var(--butter-a); }
 .toast.bad{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--love) 50%, transparent),
   0 10px 30px rgb(0 0 0 / .4); }
-@keyframes toastin{ from{ opacity: 0; transform: translateY(8px); } to{ opacity: 1; transform: none; } }
+@keyframes toastin{ 0%{ opacity: 0; transform: translateY(14px) scale(.96); } 65%{ opacity: 1; transform: translateY(-2px) scale(1.01); } 100%{ opacity: 1; transform: none; } }
 
 /* ── the stage workroom ── */
 .room{ display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
@@ -1830,6 +1830,10 @@ html[data-shell="tauri"] #desk{ display: none; }
 .needs .done .g{ width: 22px; flex: none; text-align: center; font-size: 11px; color: var(--i-good); }
 .needs .done .col{ display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .needs .done .k{ font-size: 11px; color: var(--t2); }
+/* A person's name, set as a name: the live list leads with who, not with a category. */
+.needs .nrow .k{ font-family: var(--sans); font-size: 13px; font-weight: 600; letter-spacing: -.005em; text-transform: none; color: var(--t1); }
+.needs .nrow .k::first-letter{ text-transform: uppercase; }
+.needs .nrow .k{ display: block; }
 .needs .done .m{ font-family: var(--mono); font-size: 11px; color: var(--t5); }
 .nempty{ font-size: 11px; line-height: 1.5; color: var(--t4); padding: 8px 2px; }
 .timeline{ grid-column: span 2; border-radius: var(--r-xl); background: var(--tile); box-shadow: var(--edge); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -2040,7 +2044,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 /* ══ client profile ═══════════════════════════════════════════════ */
 .phead{ display: flex; align-items: flex-end; gap: 16px; }
 .seg2{ margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--tile-2); box-shadow: var(--edge); margin-bottom: 4px; }
-.seg2 button{ font-family: var(--mono); font-size: 11px; padding: 6px 13px; border-radius: 999px; color: color-mix(in oklab, var(--foreground) 80%, var(--card)); }
+.seg2 button{ font-family: var(--sans); font-size: 12.5px; font-weight: 500; padding: 6px 13px; border-radius: 999px; color: color-mix(in oklab, var(--foreground) 80%, var(--card)); }
 .seg2 button[aria-current="true"]{ background: var(--butter); color: var(--butter-d); font-weight: 600; }
 
 .cols3{ display: grid; grid-template-columns: 262px 1fr 306px; gap: 12px; align-items: stretch; flex: 1; min-height: 0; }
@@ -2428,6 +2432,60 @@ html[data-shell="tauri"] #desk{ display: none; }
 .lrow .st{ font-family: var(--mono); font-size: 11px; letter-spacing: .11em; text-transform: uppercase; text-align: right; white-space: nowrap; }
 .lrow .acts{ display: flex; gap: 6px; font-family: var(--mono); font-size: 11px; }
 .qfoot{ font-family: var(--serif); font-size: 17px; font-style: italic; color: color-mix(in oklab, var(--foreground) 78%, var(--card)); padding: 16px 18px; line-height: 1.45; max-width: 900px; }
+
+/* ══ feel ══════════════════════════════════════════════════════════
+   Driven by src/feel.ts. Each motion answers to an action or a change;
+   the reduced-motion rule below switches every one of them off. --spring
+   overshoots a touch, which is what makes a settle read as physical. */
+:root{ --spring: cubic-bezier(.34,1.42,.64,1); }
+
+/* Tabs and the Day · Week · Month switch: one highlight that glides. */
+.has-glide{ position: relative; isolation: isolate; }
+.has-glide > button[aria-current="page"],
+.has-glide > button[aria-current="true"]{ background: transparent; }
+.glide{ position: absolute; left: 0; top: 4px; bottom: 4px; z-index: -1; border-radius: 999px;
+  background: var(--butter); box-shadow: 0 1px 6px color-mix(in oklab, var(--butter) 35%, transparent);
+  transition: transform .42s var(--spring), width .42s var(--spring); }
+.seg2 .glide{ top: 3px; bottom: 3px; }
+
+/* Every press registers — a small give under the finger. */
+.btn, .ico, .nav button, .seg2 button, .cv, .schip, .tk2, .chchip{
+  transition: transform .2s var(--spring), background .16s var(--ease), box-shadow .16s var(--ease), color .16s var(--ease); }
+.orb{ transition: transform .2s var(--spring), background .16s var(--ease); }
+.btn:active, .ico:active, .orb:active, .nav button:active, .seg2 button:active, .cv:active, .schip:active, .tk2:active, .chchip:active{ transform: scale(.95); }
+.btn:disabled:active{ transform: none; }
+
+/* Cards that open something lift to meet the pointer. */
+.pcard{ transition: background .16s var(--ease), box-shadow .2s var(--ease), transform .3s var(--spring) !important; }
+.pcard:hover{ transform: translateY(-2px); }
+.nrow{ transition: background .16s var(--ease), transform .2s var(--spring); border-radius: var(--r-md); }
+.nrow:hover{ background: color-mix(in oklab, var(--foreground) 5%, transparent); transform: translateX(2px); }
+
+/* The connection dot breathes while — and only while — it is connected. */
+.conn .cn[data-st="ok"] i{ animation: breathe 2.8s ease-in-out infinite; }
+@keyframes breathe{
+  0%, 100%{ box-shadow: 0 0 0 0 color-mix(in oklab, var(--mint) 55%, transparent); }
+  50%{ box-shadow: 0 0 0 4px color-mix(in oklab, var(--mint) 0%, transparent); }
+}
+
+/* A page arriving rises into place; a data refresh of the same page does not. */
+#dashbody.enter > *{ animation: rise .34s var(--ease) both; }
+@keyframes rise{ from{ opacity: 0; transform: translateY(6px); } to{ opacity: 1; transform: none; } }
+
+/* Sent: the button you pressed says so. */
+.btn.sent{ background: var(--mint) !important; color: color-mix(in oklab, var(--mint) 22%, #000) !important; animation: pop .4s var(--spring); }
+@keyframes pop{ 0%{ transform: scale(.92); } 60%{ transform: scale(1.04); } 100%{ transform: none; } }
+.ticking{ font-variant-numeric: tabular-nums; }
+
+/* Theme: colours cross-fade for the length of the switch, the icon turns. */
+html.theming, html.theming *{ transition: background-color .38s var(--ease), color .38s var(--ease),
+  border-color .38s var(--ease), box-shadow .38s var(--ease), fill .38s var(--ease) !important; }
+html.theming [data-act="theme"]{ animation: turn .5s var(--spring); }
+@keyframes turn{ from{ transform: rotate(-120deg) scale(.8); } to{ transform: none; } }
+
+/* Optimistic copy, from real counts only. */
+.greet-sub{ font-size: 14px; color: var(--t3); letter-spacing: -.005em; }
+.nempty b{ color: var(--mint); font-weight: 600; }
 
 /* ══ responsive ═══════════════════════════════════════════════════ */
 @media (max-width: 1180px){

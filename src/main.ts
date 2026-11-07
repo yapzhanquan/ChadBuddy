@@ -35,6 +35,7 @@ import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
 import { canUndo, initSuggest, reopenSuggestion, resolveSuggestion, runSuggest, suggestions } from "./suggest.ts";
+import { afterRender, confirmOn, foldAway, themeFade } from "./feel.ts";
 import { initTrail } from "./trail.ts";
 import { openProposals, proposalReply } from "./proposals.ts";
 import { autopilotRows } from "./autopilot.ts";
@@ -499,7 +500,7 @@ function toast(n: Notif, action?: { label: string; run: () => void }): void {
   const el = document.createElement("div");
   el.className = `toast${n.tone === "critical" ? " bad" : ""}`;
   const b = document.createElement("b");
-  b.textContent = n.title;
+  b.textContent = n.tone === "critical" ? n.title : `✓ ${n.title}`;
   const sp = document.createElement("span");
   sp.textContent = n.body;
   el.append(b, sp);
@@ -718,7 +719,7 @@ function header(): string {
     // The day view lives under Calendar now, so Calendar stays lit on it.
     const on = n.page === state.page || (n.page === "calendar" && state.page === "agenda");
     const count = n.count;
-    const badge = count > 0 ? `<span class="badge">${count}</span>` : "";
+    const badge = count > 0 ? `<span class="badge" data-tick="nav-${n.page}">${count}</span>` : "";
     return `<button data-act="page" data-page="${n.page}" title="${e(n.label)}  ·  ${i + 1}"${on ? ' aria-current="page"' : ""}>
               <span>${e(n.label)}</span>${badge}
             </button>`;
@@ -2630,9 +2631,9 @@ function needsYouLiveTile(): string {
     <div class="needs">
       <div class="nhead">
         <span class="lbl">needs you</span>
-        <span class="fig">${rows.length}</span>
+        <span class="fig" data-tick="needs">${rows.length}</span>
       </div>
-      <div class="nlist">${list || `<p class="nempty">Nobody is waiting on you.</p>`}</div>
+      <div class="nlist">${list || `<p class="nempty"><b>All caught up.</b> Nobody is waiting on you.</p>`}</div>
       ${rows.length > 6 ? `<button class="done" data-act="page" data-page="clients"><span class="col"><span class="k">All ${rows.length} clients →</span></span></button>` : ""}
     </div>`;
 }
@@ -2675,6 +2676,12 @@ function overviewPage(): string {
       <div class="greet">
         <div class="left">
           <div class="hero-h d">${greeting()}, ${e(ADVISOR)}</div>
+          ${demo ? "" : (() => {
+            /* From the same measured list as the tile below — a promise the
+               numbers keep, never a pep talk. */
+            const n = needsYouLive().length;
+            return `<span class="greet-sub">${n === 0 ? "You're all caught up. Nice work." : `${n} ${n === 1 ? "person" : "people"} could use a word from you today.`}</span>`;
+          })()}
         </div>
       </div>
 
@@ -4530,6 +4537,8 @@ function render(): void {
     const slot = document.getElementById("funnel-slot");
     if (slot && !slot.firstChild) slot.append(funnelElement(openStage));
 
+    afterRender(state.page, need("l-open"));
+
     for (const [id, y] of keep) {
       const el = document.getElementById(id);
       if (el) el.scrollTop = y;
@@ -4890,6 +4899,7 @@ island.addEventListener("click", (ev) => {
       // The tokens in index.html do the work; this only flips the attribute
       // and remembers it. Storage can throw, and the switch still applies.
       const root = document.documentElement;
+      themeFade();
       const light = root.dataset.theme !== "light";
       if (light) root.dataset.theme = "light";
       else delete root.dataset.theme;
@@ -5465,6 +5475,7 @@ island.addEventListener("click", (ev) => {
           .then(() => {
             state.replyDraft = "";
             render();
+            confirmOn('[data-act="reply-send"]');
             done("Queued", "the bridge delivers it in about a second", "butter");
             showSendExternally(who, "tg");
           })
@@ -5474,6 +5485,7 @@ island.addEventListener("click", (ev) => {
           .then(() => {
             state.replyDraft = "";
             render();
+            confirmOn('[data-act="reply-send"]');
             done("Email sent", clientMeta(who)?.email ?? "", "butter");
             showSendExternally(who, "em");
           })
@@ -5557,6 +5569,7 @@ island.addEventListener("click", (ev) => {
       const s = suggestions().find((x) => x.id === id);
       const accepted = act === "sugg-accept";
       (hit as HTMLButtonElement).disabled = true;
+      void foldAway(hit.closest<HTMLElement>(".srow, .alrow"));
       void resolveSuggestion(id, accepted)
         .then(() => {
           if (s) {
