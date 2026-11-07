@@ -376,7 +376,13 @@ button{ font: inherit; color: inherit; background: none; border: 0; padding: 0; 
 .t{ font-family: var(--display); }
 .m{ font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .num{ font-variant-numeric: tabular-nums; }
-.lbl{ font-family: var(--label); font-weight: 500; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--t4); }
+/* Section labels in sentence case, the way Apple sets a section header: the
+   body face, semibold, secondary colour. Wide-tracked capitals read as a
+   dashboard shouting; the source text stays lowercase and the first letter is
+   lifted here, so every label is cased the same way without editing 43
+   call sites. */
+.lbl{ display: inline-block; font-family: var(--sans); font-weight: 600; font-size: 12.5px; letter-spacing: -.005em; text-transform: none; color: var(--t3); }
+.lbl::first-letter{ text-transform: uppercase; }
 
 .sc{ scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--foreground) 38%, var(--card)) transparent; }
 .sc::-webkit-scrollbar{ width: 8px; height: 8px; }
@@ -690,6 +696,14 @@ html[data-shell="tauri"] #desk{ display: none; }
 .nav button[aria-current="page"] .badge{ background: color-mix(in oklab, var(--background) 16%, transparent); color: var(--butter-d); }
 
 .orbs{ display: flex; align-items: center; gap: 7px; flex: none; }
+/* Connection status: quiet until something is wrong. */
+.conn{ display: flex; align-items: center; gap: 10px; margin-right: 6px; font-size: 11px; color: var(--t4); }
+.conn .cn{ display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: default; }
+.conn .cn i{ width: 7px; height: 7px; border-radius: 50%; background: var(--t5); }
+.conn .cn[data-st="ok"] i{ background: var(--mint); }
+.conn .cn[data-st="wait"] i{ background: var(--m-warn); }
+.conn .cn[data-st="off"]{ color: var(--i-warn); }
+.conn .cn[data-st="off"] i{ background: transparent; box-shadow: inset 0 0 0 1.5px var(--m-warn); }
 .orb{
   width: 30px; height: 30px; border-radius: 50%; box-shadow: var(--edge-2);
   display: flex; align-items: center; justify-content: center; position: relative;
@@ -1168,6 +1182,9 @@ html[data-shell="tauri"] #desk{ display: none; }
   animation: toastin .22s var(--ease); }
 .toast b{ font-weight: 600; }
 .toast span{ color: var(--t3); }
+.toast .tact{ pointer-events: auto; margin-left: 6px; font-weight: 600; color: var(--butter);
+  padding: 2px 8px; border-radius: 999px; }
+.toast .tact:hover{ background: var(--butter-a); }
 .toast.bad{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--love) 50%, transparent),
   0 10px 30px rgb(0 0 0 / .4); }
 @keyframes toastin{ from{ opacity: 0; transform: translateY(8px); } to{ opacity: 1; transform: none; } }
@@ -2238,7 +2255,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .pcard .nums .n:first-child .v{ color: var(--i-good); }
 /* Tighter tracking than the global label: three of them sit side by side in a
    narrow column, and .14em is what pushed "median reply" onto two lines. */
-.pcard .nums .lbl{ font-size: 11px; letter-spacing: .08em; line-height: 1.25; }
+.pcard .nums .lbl{ font-size: 11px; font-weight: 500; line-height: 1.25; }
 .pcard:hover .nums{ background: color-mix(in oklab, var(--foreground) 6%, transparent); }
 
 .pcard .go{ display: flex; align-items: center; gap: 7px;

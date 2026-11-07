@@ -234,6 +234,8 @@ export interface ClientMeta {
   email: string | null;
   chatApp: string;
   links: ContactLink[];
+  /** Set when the chat's app limits sending to a window after their last message. */
+  replyWindowMs?: number;
 }
 const meta = new Map<string, ClientMeta>();
 
@@ -287,6 +289,21 @@ interface HoldingRow {
   lastUpdateIso: string;
 }
 let holdingRows: HoldingRow[] = [];
+
+/** One app's connection, as the bridge last reported it (convex/chats.ts connections). */
+export interface Connection {
+  app: string;
+  state: string;
+  updatedAt: number;
+  detail?: string;
+}
+let connectionRows: Connection[] = [];
+let connectionsReady = false;
+
+/** null until the first answer arrives, so "no apps" is never shown before it is known. */
+export function liveConnections(): Connection[] | null {
+  return connectionsReady ? connectionRows : null;
+}
 
 export function liveHoldings(): Array<{
   id: string;
@@ -585,12 +602,14 @@ function pushStages(): void {
       email?: string | null;
       chatApp?: string;
       links?: ContactLink[];
+      replyWindowMs?: number;
     }>) {
       meta.set(row.key, {
         sourceId: row.sourceId ?? "",
         email: row.email ?? null,
         chatApp: row.chatApp ?? "Telegram",
         links: row.links ?? [],
+        ...(row.replyWindowMs === undefined ? {} : { replyWindowMs: row.replyWindowMs }),
       });
     }
 
@@ -673,6 +692,12 @@ function pushStages(): void {
   client.onUpdate(q("calls", "ringingNow"), {}, (value) => {
     const rows = value as Array<{ sourceId: string; name: string; startedTs: number }>;
     onRing?.(rows[0] ?? null);
+  });
+
+  client.onUpdate(q("chats", "connections"), {}, (value) => {
+    connectionRows = value as Connection[];
+    connectionsReady = true;
+    apply();
   });
 
   client.onUpdate(q("holdings", "list"), {}, (value) => {

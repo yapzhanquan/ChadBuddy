@@ -359,7 +359,7 @@ describe("sending", () => {
 });
 
 describe("contact links", () => {
-  test("a phone number gets a WhatsApp draft link: the app first, the browser as fallback", async () => {
+  test("a phone number gets a WhatsApp draft link: the app first, then its web client, the browser as fallback", async () => {
     const s = await connected();
     expect(s.source.contactLinks({ phone: CLIENT })).toEqual([
       {
@@ -367,6 +367,7 @@ describe("contact links", () => {
         kind: "draft",
         protocol: `whatsapp://send?phone=${CLIENT}&text={text}`,
         https: `https://wa.me/${CLIENT}?text={text}`,
+        web: `https://web.whatsapp.com/send?phone=${CLIENT}&text={text}`,
       },
     ]);
   });

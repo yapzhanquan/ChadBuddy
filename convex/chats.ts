@@ -15,7 +15,7 @@
 
 import { v } from "convex/values";
 import { query } from "./_generated/server";
-import { platformOf, sourceKey } from "./platform";
+import { PLATFORM_LABEL, platformOf, sourceKey, type Platform } from "./platform";
 
 /** Below this there is no baseline to measure decay against — see threads.ts. */
 const MIN_SPAN_DAYS = 120;
@@ -103,6 +103,24 @@ export const pairing = query({
 export const pairings = query({
   args: {},
   handler: async (ctx) => await ctx.db.query("pairing").take(10),
+});
+
+/**
+ * Each connected app's state for the page's status indicator, labelled here
+ * so the page shows a name and never learns a platform. The login QR is left
+ * out on purpose: a status chip has no business carrying a credential.
+ */
+export const connections = query({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("pairing").take(10);
+    return rows.map((r) => ({
+      app: PLATFORM_LABEL[r.platform as Platform] ?? r.platform,
+      state: r.state,
+      updatedAt: r.updatedAt,
+      ...(r.detail === undefined ? {} : { detail: r.detail }),
+    }));
+  },
 });
 
 /** Tracked clients, with counts. Cheap enough for a status strip. */

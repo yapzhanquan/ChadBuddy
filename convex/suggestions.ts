@@ -69,6 +69,30 @@ export const resolve = mutation({
   },
 });
 
+/**
+ * Undo a verdict — user control and freedom. The suggestion goes back in the
+ * queue, and the task an accept created is removed with it, unless that task
+ * has already been ticked off: undoing a decision must not erase work that
+ * was since done.
+ */
+export const reopen = mutation({
+  args: { id: v.id("taskSuggestions") },
+  handler: async (ctx, { id }): Promise<boolean> => {
+    const s = await ctx.db.get(id);
+    if (!s || s.status === "pending") return false;
+    if (s.status === "accepted") {
+      const task = await ctx.db
+        .query("tasks")
+        .withIndex("by_ref", (q) => q.eq("ref", `sugg:${id}`))
+        .first();
+      if (task?.done) return false;
+      if (task) await ctx.db.delete(task._id);
+    }
+    await ctx.db.patch(id, { status: "pending" });
+    return true;
+  },
+});
+
 /* ── the reading pass ─────────────────────────────────────────────── */
 
 const SUGGEST_SCHEMA = {

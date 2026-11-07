@@ -73,6 +73,8 @@ export const list = query({
           /* Draft, call and chat links into the apps that can reach this
              person, built by the bridge's adapters. Seed clients have none. */
           links: chat?.links ?? [],
+          /** How long after their last message the app lets ChadBuddy send. */
+          ...(chat?.replyWindowMs === undefined ? {} : { replyWindowMs: chat.replyWindowMs }),
           /** The app this client's chat is on, as a label to show. */
           chatApp: PLATFORM_LABEL[platformOf(c)],
           messages: messages

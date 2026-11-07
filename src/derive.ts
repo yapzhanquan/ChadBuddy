@@ -316,9 +316,9 @@ function chipsFor(m: SeedMessage, cited: Map<string, LedgerEntry>, starts: Set<s
     });
   }
   if (isQuestion(m)) out.push({ label: "question", tone: "good", dashed: false });
-  if (m.from === "client" && starts.has(m.externalId)) out.push({ label: "they opened this", tone: "good", dashed: false });
+  if (m.from === "client" && starts.has(m.externalId)) out.push({ label: "they started this", tone: "good", dashed: false });
   if (m.from === "client" && !isQuestion(m) && m.text.length < Math.max(24, avg * 0.4)) {
-    out.push({ label: `minimal · ${m.text.length} chars`, tone: "critical", dashed: false });
+    out.push({ label: "short reply", tone: "critical", dashed: false });
   }
   return out;
 }

@@ -63,6 +63,8 @@ export default defineSchema({
     spanDays: v.number(),
     /** Draft, call and chat links into whichever apps can reach this person. */
     links: v.optional(v.array(contactLink)),
+    /** The platform's send window after the client's last message, if any (bridge/types.ts). */
+    replyWindowMs: v.optional(v.number()),
   })
     .index("by_platform_source", ["platform", "sourceId"])
     // Legacy rows with no platform are only reachable through this one.

@@ -70,6 +70,8 @@ export function whatsappDraftLinks(contact: Contact): ContactLink[] {
 
 export class WhatsAppSource implements Source {
   readonly platform = "whatsapp" as const;
+  /** The Cloud API's customer-service window. Past it, only templates send. */
+  readonly replyWindowMs = 24 * 60 * 60 * 1000;
 
   readonly #graph: Graph;
   readonly #now: () => number;

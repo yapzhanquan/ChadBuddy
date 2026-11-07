@@ -169,6 +169,33 @@ export async function resolveSuggestion(id: string, accept: boolean): Promise<vo
   notify();
 }
 
+/** Whether an accept can be undone here: live has the server's reopen; seed's
+ *  local task store has no matching delete, so seed only undoes a dismissal. */
+export function canUndo(accepted: boolean): boolean {
+  return live || !accepted;
+}
+
+/** Put a resolved suggestion back in the queue (see convex/suggestions.ts reopen). */
+export async function reopenSuggestion(s: Suggestion): Promise<boolean> {
+  const client = convexClient();
+  if (live && client) {
+    return (await client.mutation(
+      lookup["suggestions"]?.["reopen"] as FunctionReference<"mutation">,
+      { id: s.id },
+    )) as boolean;
+  }
+  try {
+    const seen = resolvedLocal();
+    seen.delete(s.id);
+    localStorage.setItem(STORE, JSON.stringify([...seen]));
+  } catch {
+    /* private mode: nothing was remembered either */
+  }
+  rows = [...rows.filter((x) => x.id !== s.id), s].sort((a, b) => a.dueMs - b.dueMs);
+  notify();
+  return true;
+}
+
 /**
  * The on-demand pass, for the demo: "read the chats now". Resolves with how
  * many new suggestions were added — the subscription delivers them — or null

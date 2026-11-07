@@ -27,14 +27,14 @@ import { funnelElement } from "./funnel.tsx";
 import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
-import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, isLive, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
+import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, isLive, liveConnections, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
 import { consentFor, hasConsent } from "./callconsent.ts";
 import { meetingPage, setAskingConsent, setMyNotes, setNoteView, setOpenMeeting, meetingRows } from "./meetingpage.ts";
 import { markSummarySent, meeting, onMeetingChange, setCaptureRoom, startMeeting, stopMeeting } from "./meetingrec.ts";
 import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
-import { initSuggest, resolveSuggestion, runSuggest, suggestions } from "./suggest.ts";
+import { canUndo, initSuggest, reopenSuggestion, resolveSuggestion, runSuggest, suggestions } from "./suggest.ts";
 import { initTrail } from "./trail.ts";
 import { openProposals, proposalReply } from "./proposals.ts";
 import { autopilotRows } from "./autopilot.ts";
@@ -489,7 +489,7 @@ let parked: { notif: Notif; left: number | null } | null = null;
  * The pill states are for the desk across the room; collapsing an open
  * dashboard to show "Sent" was the bug, not the feature.
  */
-function toast(n: Notif): void {
+function toast(n: Notif, action?: { label: string; run: () => void }): void {
   let holder = document.getElementById("toasts");
   if (!holder) {
     holder = document.createElement("div");
@@ -503,8 +503,20 @@ function toast(n: Notif): void {
   const sp = document.createElement("span");
   sp.textContent = n.body;
   el.append(b, sp);
+  /* An Undo rides the confirmation itself — the place the eye already is —
+     and the toast stays a little longer so there is time to reach it. */
+  if (action) {
+    const btn = document.createElement("button");
+    btn.className = "tact";
+    btn.textContent = action.label;
+    btn.addEventListener("click", () => {
+      el.remove();
+      action.run();
+    });
+    el.append(btn);
+  }
   holder.append(el);
-  window.setTimeout(() => el.remove(), 5200);
+  window.setTimeout(() => el.remove(), action ? 8000 : 5200);
 }
 
 function showNotif(n: Notif): void {
@@ -635,12 +647,11 @@ function navItems(): Array<{ page: Page; label: string; count: number }> {
      read as six competing to-do counts, and none could be trusted at a
      glance. The per-tab figures are still on each page. */
   return [
-    { page: "home", label: "overview", count: isLive ? needsYouLive().length : pendingApprovals().length },
-    { page: "agenda", label: "day", count: 0 },
-    { page: "calendar", label: "calendar", count: 0 },
-    { page: "desk", label: "desk", count: 0 },
-    { page: "clients", label: "clients", count: 0 },
-    { page: "calls", label: "meetings", count: 0 },
+    { page: "home", label: "Overview", count: isLive ? needsYouLive().length : pendingApprovals().length },
+    { page: "calendar", label: "Calendar", count: 0 },
+    { page: "clients", label: "Clients", count: 0 },
+    { page: "desk", label: "Market", count: 0 },
+    { page: "calls", label: "Meetings", count: 0 },
   ];
 }
 
@@ -664,12 +675,51 @@ const BRAND_MARK = `
     <path fill="currentColor" fill-rule="evenodd" d="M7.6 0h8.8C20.6 0 24 3.4 24 7.6v8.8c0 4.2-3.4 7.6-7.6 7.6H7.6C3.4 24 0 20.6 0 16.4V7.6C0 3.4 3.4 0 7.6 0Z M7.55 8.05a1.3 1.3 0 0 0 0 2.6h8.9a1.3 1.3 0 0 0 0-2.6Z M7.55 13.35a1.3 1.3 0 0 0 0 2.6h3.8a1.3 1.3 0 0 0 0-2.6Z"/>
   </svg>`;
 
+/**
+ * Is each app actually connected — visibility of system status.
+ *
+ * Before this the only way to know whether WhatsApp was reaching ChadBuddy
+ * was to read the terminal. One quiet dot per app: green when the bridge is
+ * up and reporting, amber while it is logging in, grey when it is not
+ * running. "Not running" is decided by the heartbeat's age, because a bridge
+ * that was killed never gets to say so. The tooltip says what it means for
+ * the advisor, not what the process is doing.
+ */
+const CONN_STALE_MS = 3 * 60_000;
+function connState(c: { state: string; updatedAt: number }): "ok" | "wait" | "off" {
+  if (c.state === "open") return nowMs() - c.updatedAt < CONN_STALE_MS ? "ok" : "off";
+  if (c.state === "connecting" || c.state === "qr" || c.state === "needs-login") return "wait";
+  return "off";
+}
+function connStatus(): string {
+  const rows = isLive ? liveConnections() : null;
+  if (!rows || rows.length === 0) return "";
+  const words = { ok: "connected — new messages arrive here", wait: "logging in", off: "not running — new messages won't arrive until ChadBuddy is open" };
+  return `<span class="conn" role="status">${rows
+    .map((c) => {
+      const st = connState(c);
+      return `<span class="cn" data-st="${st}" title="${e(c.app)}: ${e(words[st])}"><i aria-hidden="true"></i>${e(c.app)}</span>`;
+    })
+    .join("")}</span>`;
+}
+/** Re-draw when a connection goes stale between data updates. */
+let connSig = "";
+window.setInterval(() => {
+  const rows = isLive ? liveConnections() : null;
+  const sig = (rows ?? []).map(connState).join();
+  if (sig !== connSig) {
+    connSig = sig;
+    if (state.st === "open") render();
+  }
+}, 30_000);
+
 function header(): string {
-  const nav = navItems().map((n) => {
-    const on = n.page === state.page;
+  const nav = navItems().map((n, i) => {
+    // The day view lives under Calendar now, so Calendar stays lit on it.
+    const on = n.page === state.page || (n.page === "calendar" && state.page === "agenda");
     const count = n.count;
     const badge = count > 0 ? `<span class="badge">${count}</span>` : "";
-    return `<button data-act="page" data-page="${n.page}"${on ? ' aria-current="page"' : ""}>
+    return `<button data-act="page" data-page="${n.page}" title="${e(n.label)}  ·  ${i + 1}"${on ? ' aria-current="page"' : ""}>
               <span>${e(n.label)}</span>${badge}
             </button>`;
   }).join("");
@@ -695,6 +745,7 @@ function header(): string {
       <span class="brand" title="${e(provenance())}">${BRAND_MARK}<span class="wm">chadbuddy</span></span>
       <nav class="nav" aria-label="Sections">${nav}</nav>
       <div class="orbs">
+        ${connStatus()}
         ${emo}
         ${isTauri ? `<button class="orb" data-act="quit" title="Quit ChadBuddy" aria-label="Quit">⏻</button>` : ""}
         ${isTauri
@@ -1128,6 +1179,7 @@ function agendaPage(): string {
       <div class="qhead" style="flex-direction:row;align-items:baseline;gap:14px">
         <span class="hero-h d">${e(dayTitleFmt.format(day))}</span>
         ${nav}
+        ${calSegment("day")}
       </div>
       <div class="daycols2">
         <div class="dayside sc">${dayBlocks(day, events)}</div>
@@ -1146,6 +1198,7 @@ function agendaPage(): string {
       <div class="qhead" style="flex-direction:row;align-items:baseline;gap:14px;flex-wrap:wrap">
         <span class="hero-h d">${e(dayTitleFmt.format(day))}</span>
         ${nav}
+        ${calSegment("day")}
         <span class="mt" style="flex-basis:100%">${dayTotals.meetings} commitments · ${dayTotals.travelMinutes} min on the road ·
           ${dayTotals.breakMinutes} min break protected</span>
       </div>
@@ -1869,6 +1922,21 @@ function weekGrid(anchor: number): string {
     </div>`;
 }
 
+/**
+ * Day · Week · Month — one switch, the way Apple Calendar does it.
+ *
+ * Hick's law: "day" used to be its own tab and month a pop-over with a "Make
+ * main" button, so seeing time meant choosing between three different
+ * mechanisms in two places. Now it is one tab and one control, a pattern
+ * every calendar user already knows (consistency and standards). The day
+ * segment is the old day page, unchanged.
+ */
+function calSegment(on: "day" | "week" | "month"): string {
+  const seg = (v: "day" | "week" | "month", label: string) =>
+    `<button data-act="cal-seg" data-seg="${v}" aria-current="${on === v}">${label}</button>`;
+  return `<div class="seg2" role="group" aria-label="Calendar view">${seg("day", "Day")}${seg("week", "Week")}${seg("month", "Month")}</div>`;
+}
+
 function weekMain(): string {
   const anchor = state.wk ?? mondayOf(nowMs());
   return `
@@ -1877,7 +1945,7 @@ function weekMain(): string {
       <button class="ico" data-act="wk-step" data-by="-1" aria-label="Previous week">‹</button>
       <button class="btn" data-act="wk-step" data-by="0">Today</button>
       <button class="ico" data-act="wk-step" data-by="1" aria-label="Next week">›</button>
-      <button class="btn" data-act="cal-over" style="margin-left:auto">Month ⌗</button>
+      ${calSegment("week")}
     </div>
     ${todayContract()}
     ${weekGrid(anchor)}
@@ -1893,7 +1961,7 @@ function monthMain(): string {
       <button class="ico" data-act="month-step" data-by="-1" aria-label="Previous month">‹</button>
       <button class="btn" data-act="month-step" data-by="0">Today</button>
       <button class="ico" data-act="month-step" data-by="1" aria-label="Next month">›</button>
-      <button class="btn" data-act="cal-over" style="margin-left:auto">Week ☰</button>
+      ${calSegment("month")}
     </div>
     ${monthGrid(anchor, events)}
     ${IMP_LEGEND}`;
@@ -2021,7 +2089,7 @@ function railPrep(ev: CalendarEvent, carried: string[]): string {
     lines = aiRes.text.split("\n").map((x) => x.replace(/^[-•▢\s]+/, "").trim()).filter(Boolean).slice(0, 3);
     label = "chadbuddy suggests · from their messages";
   } else if (aiRes.status === "pending" && lines.length === 0) {
-    return `<div class="aiprep"><span class="lbl" style="color:var(--iris)">chadbuddy is reading the thread…</span></div>`;
+    return `<div class="aiprep"><span class="lbl" style="color:var(--iris)">ChadBuddy is reading the thread…</span></div>`;
   }
   if (lines.length === 0) return "";
   return `<div class="aiprep"><span class="lbl" style="color:var(--iris)">${e(label)}</span>
@@ -2119,9 +2187,9 @@ function calAdviceCard(): string {
   const text = ai.status === "ready" && ai.text ? ai.text : template;
   const label =
     ai.status === "ready"
-      ? "chadbuddy · from your calendar & plan"
+      ? "ChadBuddy · from your calendar & plan"
       : ai.status === "pending"
-        ? "chadbuddy is reading your calendar…"
+        ? "ChadBuddy is reading your calendar…"
         : "from your calendar & plan";
 
   return `
@@ -2250,7 +2318,7 @@ function daySlotCards(dayMs: number, events: CalendarEvent[]): string {
           ${impSeg(x.id, x.importance)}
           ${
             ai.length
-              ? `<div class="aiprep"><span class="lbl" style="color:var(--iris)">chadbuddy suggests</span>
+              ? `<div class="aiprep"><span class="lbl" style="color:var(--iris)">ChadBuddy suggests</span>
                   ${ai.map((p) => `<span class="prep">▢ ${e(p)}</span>`).join("")}</div>`
               : ""
           }
@@ -2755,13 +2823,43 @@ function reachable(key: ClientKey): boolean {
  * would have worked or offer one that cannot. The button says which road is
  * closed rather than failing at the server.
  */
+/**
+ * Can ChadBuddy still send in this chat — error prevention.
+ *
+ * Some apps only accept a reply for a while after the client's last message
+ * (WhatsApp's Cloud API: 24 hours, then error 131047). The adapter publishes
+ * that window as data; this compares it with their last message, so Send is
+ * switched off with the reason BEFORE the platform refuses it, and the
+ * advisor is pointed at the hand-off, which has no limit. Null when the app
+ * sets no window. Only typed client messages count — a call log is not them
+ * writing.
+ */
+function replyWindow(key: ClientKey): { open: boolean; hoursLeft: number; app: string } | null {
+  const m = clientMeta(key);
+  if (!m?.replyWindowMs) return null;
+  const msgs = findClient(key.toLowerCase())?.thread.messages ?? [];
+  let last = 0;
+  for (const x of msgs) if (x.from === "client" && x.via !== "call") last = Math.max(last, Date.parse(x.at));
+  const left = last + m.replyWindowMs - nowMs();
+  return { open: last > 0 && left > 0, hoursLeft: Math.max(0, Math.floor(left / 3_600_000)), app: m.chatApp };
+}
+function windowClosedWhy(w: { app: string }): string {
+  return `${w.app} only lets ChadBuddy reply within 24 hours of their last message. Use Open in ${w.app} — sending from the app has no time limit.`;
+}
+
 function sendButton(key: ClientKey): string {
   const em = state.replyVia === "em";
-  const ok = em ? canEmail(key) : canTelegram(key);
-  const why = em ? "No email address on file for this client" : "No chat behind this client — seeded book data";
+  const win = em ? null : replyWindow(key);
+  const closed = win !== null && !win.open;
+  const ok = (em ? canEmail(key) : canTelegram(key)) && !closed;
+  const why = em
+    ? "No email address on file for this client"
+    : closed
+      ? windowClosedWhy(win)
+      : "No chat behind this client — seeded book data";
   return `<button class="btn acc" data-act="room-send" data-client="${key}"${
     ok ? "" : ` disabled title="${e(why)}"`
-  }>${ok ? "Approve &amp; send" : em ? "No address to send to" : "No chat to send to"}</button>`;
+  }>${ok ? "Approve &amp; send" : em ? "No address to send to" : closed ? "Reply window closed" : "No chat to send to"}</button>`;
 }
 
 /**
@@ -2972,7 +3070,7 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
   const draft = ai.status === "ready" && ai.text ? ai.text : template;
   const draftLabel =
     ai.status === "ready"
-      ? "drafted by chadbuddy · woven from the news and their own words"
+      ? "drafted by ChadBuddy · woven from the news and their own words"
       : ai.status === "pending"
         ? "chadbuddy is weaving the news into their story… meanwhile, the honest template"
         : "template — the model is off; the impact line is the classifier's";
@@ -3414,7 +3512,7 @@ function keyInfoTile(c: ClientView): string {
           <span class="g" title="Noted by ChadBuddy">✎</span>
           <span class="col">
             <span class="tx">${e(n.text)}</span>
-            <span class="mt">noted by chadbuddy · ${citeChips([n.cite], c.key)}</span>
+            <span class="mt">noted by ChadBuddy · ${citeChips([n.cite], c.key)}</span>
           </span>
         </div>`,
       )
@@ -3760,6 +3858,7 @@ function composer(c: ClientView): string {
   const meta = clientMeta(c.key);
   const emailReady = (meta?.email ?? "") !== "";
   const via = state.replyVia;
+  const win = via === "tg" ? replyWindow(c.key) : null;
   return `
     <div class="composer">
       <div class="cvia">
@@ -3770,8 +3869,18 @@ function composer(c: ClientView): string {
       <textarea class="replybox" data-act="reply-input" rows="2"
         placeholder="${via === "tg" ? `Message ${e(c.name.split(" ")[0]!)} on ${e(chatAppOf(c.key))}…` : `Email ${e(c.name.split(" ")[0]!)}…`}">${e(state.replyDraft)}</textarea>
       <div class="crow">
-        <span class="mt">${via === "tg" ? "sends as you, lands in this thread" : emailReady ? `to ${e(meta?.email ?? "")}` : "add an email first"}</span>
-        <button class="btn acc" data-act="reply-send" data-client="${c.key}">Send</button>
+        <span class="mt">${
+          via !== "tg"
+            ? emailReady ? `to ${e(meta?.email ?? "")}` : "add an email first"
+            : win && !win.open
+              ? `Reply window closed — use Open in ${e(win.app)}`
+              : win && win.hoursLeft < 6
+                ? `sends as you · ${win.hoursLeft === 0 ? "under an hour" : `${win.hoursLeft}h`} left to reply here`
+                : "sends as you, lands in this thread"
+        }</span>
+        <button class="btn acc" data-act="reply-send" data-client="${c.key}"${
+          win && !win.open ? ` disabled title="${e(windowClosedWhy(win))}"` : ""
+        }>Send</button>
         ${via === "tg" ? handoffButtons(c.key, "reply") : ""}
       </div>
     </div>`;
@@ -3779,7 +3888,7 @@ function composer(c: ClientView): string {
 
 function clientDetail(c: ClientView): string {
   const shown = c.messages.filter(searchKeeps);
-  const filters: Array<[Filter, string]> = [["all", "all"], ["client", "theirs"], ["flagged", "flagged"]];
+  const filters: Array<[Filter, string]> = [["all", "All"], ["client", "From them"], ["flagged", "Flagged"]];
 
   return `
     <div class="page fixed">
@@ -4233,7 +4342,7 @@ function stageRoom(key: ClientKey, stage: Stage): string {
   const draft = ai.status === "ready" && ai.text ? ai.text : kit.template;
   const draftLabel =
     ai.status === "ready"
-      ? "drafted by chadbuddy · model, figures table-checked — review, then send"
+      ? "drafted by ChadBuddy · model, figures table-checked — review, then send"
       : ai.status === "pending"
         ? "chadbuddy is writing from their thread… meanwhile, the honest template"
         : "template — the model is off, every figure is from the book";
@@ -4947,6 +5056,25 @@ island.addEventListener("click", (ev) => {
       render();
       return;
 
+    case "cal-seg": {
+      const seg = hit.dataset.seg;
+      state.calOverlay = false;
+      if (seg === "day") {
+        state.page = "agenda";
+      } else {
+        const v = seg === "month" ? "month" : "week";
+        state.page = "calendar";
+        state.calView = v;
+        try {
+          localStorage.setItem("cb-calview", v);
+        } catch {
+          /* private mode: the choice lasts the session */
+        }
+      }
+      render();
+      return;
+    }
+
     case "cal-view": {
       const v = hit.dataset.view === "month" ? "month" : "week";
       state.calView = v;
@@ -5431,12 +5559,27 @@ island.addEventListener("click", (ev) => {
       (hit as HTMLButtonElement).disabled = true;
       void resolveSuggestion(id, accepted)
         .then(() => {
-          if (accepted && s) {
-            showNotif({
-              kind: "reminder", client: s.clientKey, title: "On the plan",
+          if (s) {
+            const n: Notif = {
+              kind: "reminder", client: s.clientKey, title: accepted ? "On the plan" : "Dismissed",
               body: s.title.slice(0, 60), meta: `due ${shortDayFmt.format(s.dueMs)}`,
               tag: "TASK", tone: "butter", dwell: 4500,
-            });
+            };
+            if (state.st === "open" && canUndo(accepted)) {
+              toast(n, {
+                label: "Undo",
+                run: () => {
+                  void reopenSuggestion(s)
+                    .then((ok) => {
+                      if (!ok) toast({ ...n, title: "Can't undo", body: "That task was already done." });
+                      render();
+                    })
+                    .catch((err: unknown) => console.error("[chadbuddy] undo failed", err));
+                },
+              });
+            } else if (accepted) {
+              showNotif(n);
+            }
           }
           render();
         })
@@ -6077,6 +6220,24 @@ document.addEventListener("keydown", (ev) => {
     state.lit = null;
     render();
   }
+});
+
+/* 1–5 jump between the tabs, in tab order — the accelerator a regular uses
+   and a newcomer never has to know about (flexibility and efficiency of use).
+   Shown in each tab's tooltip, the way a Mac menu shows its shortcut. Never
+   while typing: a "1" in a draft is a "1". */
+document.addEventListener("keydown", (ev) => {
+  if (state.st !== "open" || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target as HTMLElement | null;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  const n = Number(ev.key);
+  const item = Number.isInteger(n) && n >= 1 ? navItems()[n - 1] : undefined;
+  if (!item) return;
+  ev.preventDefault();
+  state.page = item.page;
+  if (state.page === "home") state.up = null;
+  if (state.page === "clients") state.cview = "grid";
+  render();
 });
 
 document.addEventListener("pointerdown", (ev) => {

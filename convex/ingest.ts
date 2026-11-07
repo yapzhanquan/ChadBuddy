@@ -64,6 +64,7 @@ export const upsertChats = mutation({
         msgCount: v.number(),
         spanDays: v.number(),
         links: v.optional(v.array(contactLink)),
+        replyWindowMs: v.optional(v.number()),
       }),
     ),
   },

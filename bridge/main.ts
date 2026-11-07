@@ -241,14 +241,21 @@ const DRAFT_LINKS: Record<Platform, (contact: Contact) => ContactLink[]> = {
  * other app's draft link. A person with a phone number gets "Open in
  * Telegram" and "Open in WhatsApp" — decided by data, not by the page.
  */
-function withLinks(source: Source, chats: BridgeChat[]): Array<BridgeChat & { links: ContactLink[] }> {
+function withLinks(
+  source: Source,
+  chats: BridgeChat[],
+): Array<BridgeChat & { links: ContactLink[]; replyWindowMs?: number }> {
   return chats.map((chat) => {
     const contact = contactOf(chat);
     const own = source.contactLinks?.({ ...contact, ownId: chat.sourceId }) ?? [];
     const others = (Object.keys(DRAFT_LINKS) as Platform[])
       .filter((p) => p !== source.platform)
       .flatMap((p) => DRAFT_LINKS[p](contact));
-    return { ...chat, links: [...own, ...others] };
+    return {
+      ...chat,
+      links: [...own, ...others],
+      ...(source.replyWindowMs === undefined ? {} : { replyWindowMs: source.replyWindowMs }),
+    };
   });
 }
 
@@ -701,6 +708,14 @@ async function main(): Promise<void> {
         }, CHAT_REFRESH_MS)
       : null;
 
+  /* A heartbeat on each open source's pairing row. A bridge that is killed
+     (the app quit, the PC slept) never gets to write "closed", so without
+     this the page would keep saying "connected" over a dead bridge. The page
+     treats a row older than a few minutes as not running. */
+  const heartbeat = setInterval(() => {
+    for (const source of running.values()) say(source, "open").catch(() => {});
+  }, 60_000);
+
   /**
    * A Telegram hiccup must not take the bridge down with it.
    *
@@ -723,6 +738,7 @@ async function main(): Promise<void> {
 
   const shutdown = async (): Promise<void> => {
     if (refresh) clearInterval(refresh);
+    clearInterval(heartbeat);
     await live.close().catch(() => {});
     console.log("\n[bridge] shutting down");
     for (const source of running.values()) {

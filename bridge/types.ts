@@ -151,6 +151,13 @@ export interface Contact {
  */
 export interface Source {
   readonly platform: Platform;
+  /**
+   * How long after the client's last message this platform lets the bridge
+   * send, if it limits it at all. WhatsApp's Cloud API: 24h (error 131047
+   * past it). Telegram: no limit, so undefined. Published with each chat so
+   * the page can disable Send before the platform refuses it.
+   */
+  readonly replyWindowMs?: number;
 
   /** Resolve credentials and open the connection. Throws if auth is needed. */
   connect(): Promise<void>;
