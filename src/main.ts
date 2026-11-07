@@ -32,7 +32,7 @@ import { consentFor, hasConsent } from "./callconsent.ts";
 import { meetingPage, setAskingConsent, setMyNotes, setNoteView, setOpenMeeting, meetingRows } from "./meetingpage.ts";
 import { markSummarySent, meeting, onMeetingChange, setCaptureRoom, startMeeting, stopMeeting } from "./meetingrec.ts";
 import { aiText, initDeskAi } from "./deskAi.ts";
-import type { Task } from "./tasks.ts";
+import type { Task, Urgency } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
 import { canUndo, initSuggest, reopenSuggestion, resolveSuggestion, runSuggest, suggestions } from "./suggest.ts";
 import { afterRender, confirmOn, foldAway, shakeOn, themeFade } from "./feel.ts";
@@ -74,7 +74,8 @@ function need<T extends HTMLElement>(id: string): T {
 /** Is this specific recommendation's draft currently open for editing? */
 const isEditing = (key: ClientKey, rank: string): boolean => state.editing === `${key}:${rank}`;
 
-const inkOf = (t: Tone): string => (t === "butter" ? "var(--butter)" : INK[t]);
+/* Accent text uses the text-safe accent; fills (markOf) keep the raw one. */
+const inkOf = (t: Tone): string => (t === "butter" ? "var(--butter-ink)" : INK[t]);
 const markOf = (t: Tone): string => (t === "butter" ? "var(--butter)" : MARK[t]);
 
 /**
@@ -1333,10 +1334,10 @@ function taskContext(id: string): string {
       <div class="ctxacts">
         <button class="btn acc" data-act="task-done" data-task="${e(t.id)}">${t.done ? "○ Reopen" : "✓ Mark done"}</button>
         ${c ? `<button class="btn" data-act="open-client" data-client="${c.key}">Open ${e(c.name.split(" ")[0]!)}</button>` : ""}
-        <button class="btn" data-act="task-remove" data-task="${e(t.id)}">✕ Clear</button>
+        <button class="btn" data-act="task-remove" data-task="${e(t.id)}">✕ Remove</button>
       </div>
       <div class="tmrow">
-        <input class="tdate" type="date" id="tmove-${e(t.id)}" value="${iso}">
+        <input class="tdate" type="date" id="tmove-${e(t.id)}" value="${iso}" aria-label="New deadline for ${e(t.title)}">
         <button class="btn sm" data-act="task-move-to" data-task="${e(t.id)}">Move deadline</button>
       </div>
     </div>`;
@@ -1737,12 +1738,24 @@ const railWhenFmt = new Intl.DateTimeFormat("en-GB", {
  * early and the grid falls apart — so in cells the chip is spans only,
  * still draggable, and the day page carries the toggles.
  */
+/**
+ * The words the chip colours stand for. Overdue, today and soon used to differ
+ * by fill alone, which a screen reader cannot hear and some eyes cannot tell
+ * apart (WCAG 1.4.1). The name always carries the word; the full chip also
+ * shows the two words that change what to do next.
+ */
+const DUE_WORD: Record<Urgency, string> = { over: "overdue", today: "due today", soon: "due tomorrow", week: "", far: "" };
+function chipName(t: Task): string {
+  const due = t.done ? "done" : DUE_WORD[urgencyOf(t)];
+  return `${t.title}${due ? `, ${due}` : ""}`;
+}
+
 function miniTask(t: Task): string {
   const late = t.hardMs !== undefined && startOfDay(t.dueMs) > startOfDay(t.hardMs);
   return `
     <span class="tchip mini urg-${urgencyOf(t)}${t.done ? " tdone" : ""}" draggable="true"
-      data-task="${e(t.id)}" data-act="task-ref" title="${e(t.title)}"
-      role="button" tabindex="0" aria-label="${e(t.title)}">
+      data-task="${e(t.id)}" data-act="task-ref" title="${e(chipName(t))}"
+      role="button" tabindex="0" aria-label="${e(chipName(t))}">
       <span class="tt">${e(t.title)}</span>
       ${late ? `<span class="tlate">!</span>` : ""}
     </span>`;
@@ -1752,11 +1765,14 @@ function taskChip(t: Task, act: "task-ref" | "task-sel" = "task-ref"): string {
   const late = t.hardMs !== undefined && startOfDay(t.dueMs) > startOfDay(t.hardMs);
   return `
     <div class="tchip urg-${urgencyOf(t)}${t.done ? " tdone" : ""}" draggable="true"
-      data-task="${e(t.id)}" data-act="${act}" role="button" tabindex="0" aria-label="${e(t.title)}"
+      data-task="${e(t.id)}" data-act="${act}" role="button" tabindex="0" aria-label="${e(chipName(t))}"
       title="${e(t.title)}${late ? " — planned AFTER the hard deadline" : ""}${t.cite ? " — click for the message behind it" : ""}">
       <button class="tk" data-act="task-done" data-task="${e(t.id)}"
         aria-label="${t.done ? "Reopen" : "Mark done"}">${t.done ? "✓" : "○"}</button>
       <span class="tt">${e(t.title)}</span>
+      ${!t.done && (urgencyOf(t) === "over" || urgencyOf(t) === "today")
+        ? `<span class="tdue" aria-hidden="true">${urgencyOf(t) === "over" ? "overdue" : "today"}</span>`
+        : ""}
       ${late ? `<span class="tlate" title="Past the hard deadline underneath">!</span>` : ""}
     </div>`;
 }
@@ -2019,9 +2035,9 @@ function calOverlay(): string {
     other === "month"
       ? `<div class="mnav">
           <span class="hero-h d" style="font-size:17px">${e(monthFmt.format(state.month ?? nowMs()))}</span>
-          <button class="ico" data-act="month-step" data-by="-1">‹</button>
+          <button class="ico" data-act="month-step" data-by="-1" aria-label="Previous month">‹</button>
           <button class="btn" data-act="month-step" data-by="0">Today</button>
-          <button class="ico" data-act="month-step" data-by="1">›</button>
+          <button class="ico" data-act="month-step" data-by="1" aria-label="Next month">›</button>
           <button class="btn" data-act="cal-view" data-view="month">Make main</button>
           <button class="ico" data-act="cal-over" style="margin-left:auto" aria-label="Close">✕</button>
         </div>
@@ -2031,9 +2047,9 @@ function calOverlay(): string {
         </div>`
       : `<div class="mnav">
           <span class="hero-h d" style="font-size:17px">${e(weekTitle(state.wk ?? mondayOf(nowMs())))}</span>
-          <button class="ico" data-act="wk-step" data-by="-1">‹</button>
+          <button class="ico" data-act="wk-step" data-by="-1" aria-label="Previous week">‹</button>
           <button class="btn" data-act="wk-step" data-by="0">Today</button>
-          <button class="ico" data-act="wk-step" data-by="1">›</button>
+          <button class="ico" data-act="wk-step" data-by="1" aria-label="Next week">›</button>
           <button class="btn" data-act="cal-view" data-view="week">Make main</button>
           <button class="ico" data-act="cal-over" style="margin-left:auto" aria-label="Close">✕</button>
         </div>
@@ -2097,7 +2113,7 @@ function railCard(ev: CalendarEvent): string {
           : ""
       }
       ${railPrep(ev, ai)}
-      <textarea class="prepin" id="prep-${e(ev.id)}" rows="2" data-keep
+      <textarea class="prepin" id="prep-${e(ev.id)}" rows="2" data-keep aria-label="Your prep note"
         placeholder="Your prep note — what to have ready">${e(ev.prepUser ?? "")}</textarea>
       <div class="ctxacts">
         ${
@@ -2362,7 +2378,7 @@ function daySlotCards(dayMs: number, events: CalendarEvent[]): string {
                   ${ai.map((p) => `<span class="prep">▢ ${e(p)}</span>`).join("")}</div>`
               : ""
           }
-          <textarea class="prepin" id="prep-${e(x.id)}" rows="2" data-keep
+          <textarea class="prepin" id="prep-${e(x.id)}" rows="2" data-keep aria-label="Your prep note"
             placeholder="Your prep note">${e(x.prepUser ?? "")}</textarea>
           <div class="ctxacts">
             ${
@@ -2427,8 +2443,8 @@ function dayPlan(dayMs: number): string {
           <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Remove task" aria-label="Remove task: ${e(t.title)}">✕</button>
         </div>`).join("")}
       <div class="taddrow">
-        <input class="tadd" id="taskbox" type="text" data-keep placeholder="Add dated work — what must be done…">
-        <input class="tdate" id="taskdate" type="date" value="${iso}">
+        <input class="tadd" id="taskbox" type="text" data-keep aria-label="New dated task" placeholder="Add dated work — what must be done…">
+        <input class="tdate" id="taskdate" type="date" value="${iso}" aria-label="Due date">
         <button class="btn acc sm" data-act="task-add">Add</button>
       </div>
     </div>`;
@@ -3160,7 +3176,7 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
         <div class="rmright">
           <div class="rmdraft">
             <span class="lbl" style="color:var(--iris)">${e(draftLabel)}</span>
-            <textarea id="roomdraft" data-keep>${e(state.roomText ?? draft)}</textarea>
+            <textarea id="roomdraft" data-keep aria-label="Draft to ${e(c.name)}">${e(state.roomText ?? draft)}</textarea>
             <div class="ctxacts">
               <span class="seg2" style="display:inline-flex">
                 <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">${e(chatAppOf(c.key))}</button>
@@ -3172,7 +3188,7 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
               <button class="btn" data-act="room-regen">↻ Regenerate</button>
               <input type="file" id="roomfile" style="display:none">
             </div>
-            ${state.roomFile ? `<span class="attchip">${e(state.roomFile.fileName)} <button class="trm" data-act="room-detach">✕</button></span>` : ""}
+            ${state.roomFile ? `<span class="attchip">${e(state.roomFile.fileName)} <button class="trm" data-act="room-detach" aria-label="Remove attachment ${e(state.roomFile.fileName)}">✕</button></span>` : ""}
             <span class="m" style="font-size:11px;color:var(--t4)">nothing sends without this button — figures come from the book or the draft is refused</span>
           </div>
         </div>
@@ -3886,7 +3902,7 @@ function emailRow(c: ClientView): string {
     <div class="fact emailrow">
       <span class="g">✉</span><span class="k">Email</span><span class="d"></span>
       <span class="v" style="display:flex;gap:5px;align-items:center">
-        <input class="emailbox" id="emailbox" type="email" value="${e(email)}" placeholder="none on file">
+        <input class="emailbox" id="emailbox" type="email" value="${e(email)}" placeholder="none on file" aria-label="Client email address">
         <button class="btn sm" data-act="email-save" data-client="${c.key}">Save</button>
       </span>
     </div>`;
@@ -3912,7 +3928,7 @@ function composer(c: ClientView): string {
         <button class="cv${via === "em" ? " on" : ""}" data-act="reply-via" data-via="em"
           ${emailReady ? "" : `title="No email on file — add one in Basic information"`}>Email${emailReady ? "" : " ·?"}</button>
       </div>
-      <textarea class="replybox" data-act="reply-input" rows="2"
+      <textarea class="replybox" data-act="reply-input" rows="2" aria-label="Reply to ${e(c.name)}"
         placeholder="${via === "tg" ? `Message ${e(c.name.split(" ")[0]!)} on ${e(chatAppOf(c.key))}…` : `Email ${e(c.name.split(" ")[0]!)}…`}">${e(state.replyDraft)}</textarea>
       <div class="crow">
         <span class="mt">${
@@ -4449,7 +4465,7 @@ function stageRoom(key: ClientKey, stage: Stage): string {
           <div class="rmright">
             <div class="rmdraft">
               <span class="lbl" style="color:var(--iris)">${e(draftLabel)}</span>
-              <textarea id="roomdraft" data-keep>${e(state.roomText ?? draft)}</textarea>
+              <textarea id="roomdraft" data-keep aria-label="Draft to ${e(c.name)}">${e(state.roomText ?? draft)}</textarea>
               <div class="ctxacts">
                 <span class="seg2" style="display:inline-flex">
                   <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">${e(chatAppOf(c.key))}</button>
@@ -4556,6 +4572,20 @@ function render(): void {
       activeId && (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement)
         ? ((active as HTMLTextAreaElement).selectionStart ?? 0)
         : 0;
+    /* Any other focused control — a tab, a tile, a chip — is found again by
+       what it does, not by identity: the swap below replaces every element,
+       and without this a live data refresh dropped keyboard focus to the
+       page (WCAG 2.4.3), so a keyboard user could not get down a page that
+       kept refreshing. */
+    const focusSel = ((): string | null => {
+      if (activeId || !active || !island.contains(active)) return null;
+      const a = active.closest<HTMLElement>("[data-act]");
+      if (!a) return null;
+      const parts = ["act", "page", "client", "task", "id", "seg", "sugg", "stage", "day", "by", "rank", "app", "from"]
+        .map((k) => (a.dataset[k] ? `[data-${k}="${CSS.escape(a.dataset[k]!)}"]` : ""))
+        .join("");
+      return parts === "" ? null : parts;
+    })();
 
     const keep = new Map<string, number>();
     /* dashbody is the page scroll itself. It joined this list with the desk —
@@ -4567,7 +4597,7 @@ function render(): void {
       if (el) keep.set(id, el.scrollTop);
     }
 
-    need("l-open").innerHTML = `<div class="dash">${header()}<div id="dashbody" class="body sc">${body()}</div>${footer()}</div>`;
+    need("l-open").innerHTML = `<div class="dash">${header()}<main id="dashbody" class="body sc">${body()}</main>${footer()}</div>`;
 
     /* The funnel is React and this render just replaced the subtree it was in.
        Re-parenting the same node rather than recreating it is what keeps the
@@ -4577,6 +4607,18 @@ function render(): void {
     if (slot && !slot.firstChild) slot.append(funnelElement(openStage));
 
     afterRender(state.page, need("l-open"));
+    /* Structure a screen reader can jump through: the page's title is its
+       heading, each tile's title a heading under it. Applied here, once per
+       render, rather than re-tagging forty templates. */
+    const dash = need("l-open");
+    dash.querySelector("#dashbody .hero-h")?.setAttribute("role", "heading");
+    dash.querySelector("#dashbody .hero-h")?.setAttribute("aria-level", "1");
+    dash.querySelectorAll("#dashbody .tile-h .t, #dashbody .nhead .lbl, #dashbody .rhead .lbl, #dashbody .book .t").forEach((h) => {
+      h.setAttribute("role", "heading");
+      h.setAttribute("aria-level", "2");
+    });
+    const tab = navItems().find((n) => n.page === state.page || (n.page === "calendar" && state.page === "agenda"));
+    document.title = `${tab?.label ?? "ChadBuddy"} · ChadBuddy`;
 
     for (const [id, y] of keep) {
       const el = document.getElementById(id);
@@ -4600,6 +4642,8 @@ function render(): void {
         const at = Math.min(caret, el.value.length);
         el.setSelectionRange(at, at);
       }
+    } else if (focusSel && (document.activeElement === document.body || !island.contains(document.activeElement))) {
+      need("l-open").querySelector<HTMLElement>(focusSel)?.focus({ preventScroll: true });
     }
   }
   reportHotRect(island);
@@ -5423,7 +5467,7 @@ island.addEventListener("click", (ev) => {
             kind: "reminder",
             client: m.clientKey as ClientKey,
             title: "Summary queued",
-            body: "the bridge delivers it in about a second",
+            body: "It appears in the thread once the app confirms it.",
             meta: "meeting write-up",
             tag: "SENT",
             tone: "butter",
@@ -5433,11 +5477,12 @@ island.addEventListener("click", (ev) => {
         .catch((err: unknown) => {
           btn.disabled = false;
           btn.textContent = "Approve & send to client";
+          console.error("[chadbuddy] write-up send failed", err);
           showNotif({
             kind: "reminder",
             client: m.clientKey as ClientKey,
-            title: "Not sent",
-            body: err instanceof Error ? err.message : String(err),
+            title: "Summary not sent — the write-up is kept",
+            body: "Check the connection dot in the header, then press Approve & send again.",
             meta: "meeting write-up",
             tag: "FAILED",
             tone: "critical",
@@ -5482,7 +5527,7 @@ island.addEventListener("click", (ev) => {
           .then(() => render())
           .catch((err) => {
             console.error("[chadbuddy] email save failed", err);
-            showNotif({ kind: "reminder", client: null, title: "Not saved", body: String(err instanceof Error ? err.message : err).slice(0, 60), meta: "", tag: "EMAIL", tone: "critical", dwell: 6000 });
+            showNotif({ kind: "reminder", client: null, title: "Email not saved", body: "Check the address, then press Save again.", meta: "", tag: "EMAIL", tone: "critical", dwell: 6000 });
           });
       }
       return;
@@ -5810,7 +5855,7 @@ island.addEventListener("click", (ev) => {
             btn.textContent = "Approve & send";
           }, 4000);
         }
-        showNotif({ kind: "reminder", client: who, title, body: body.slice(0, 60), meta: "stage outreach", tag: tone === "critical" ? "FAILED" : "SENT", tone, dwell: 6000 });
+        showNotif({ kind: "reminder", client: who, title, body: body.slice(0, 110), meta: "stage outreach", tag: tone === "critical" ? "FAILED" : "SENT", tone, dwell: 6000 });
       };
       const attachment = state.roomFile ?? undefined;
       const sent = (): void => {
@@ -5822,18 +5867,24 @@ island.addEventListener("click", (ev) => {
         void queueSend(who, text, undefined, attachment)
           .then(() => {
             sent();
-            finish("Queued", `the bridge delivers it${attachment ? " with the file" : ""} in about a second`, "butter");
+            finish("Queued", `It appears in the thread${attachment ? " with the file" : ""} once ${chatAppOf(who as ClientKey)} confirms it.`, "butter");
             showSendExternally(who, "tg");
           })
-          .catch((err) => finish("Not sent", err instanceof Error ? err.message : String(err), "critical"));
+          .catch((err) => {
+            console.error("[chadbuddy] room send failed", err);
+            finish("Not sent — your draft is kept", `Try again in a moment, or use Open in ${chatAppOf(who as ClientKey)}.`, "critical");
+          });
       } else {
         void sendEmailWithFile(who, `Message from ${ADVISOR}`, text, attachment)
           .then(() => {
             sent();
-            finish("Email sent", clientMeta(who)?.email ?? "", "butter");
+            finish("Email sent", `to ${clientMeta(who)?.email ?? "their address"}`, "butter");
             showSendExternally(who, "em");
           })
-          .catch((err) => finish("Not sent", err instanceof Error ? err.message : String(err), "critical"));
+          .catch((err) => {
+            console.error("[chadbuddy] room email failed", err);
+            finish("Email not sent — your draft is kept", "Check the address in Basic information, then send again.", "critical");
+          });
       }
       return;
     }
@@ -5920,9 +5971,32 @@ island.addEventListener("click", (ev) => {
       return;
     }
 
+    /* A dated commitment, gone from one ✕ beside every chip: removal keeps
+       an Undo for eight seconds rather than asking first (impeccable clarify:
+       prefer undo over confirmation when recovery is safe). */
     case "task-remove": {
       const id = hit.dataset.task;
-      if (id) void taskRemove(id).then(() => render());
+      if (!id) return;
+      const t = tasks().find((x) => x.id === id);
+      void taskRemove(id).then(() => {
+        render();
+        if (!t) return;
+        toast(
+          { kind: "reminder", client: t.clientKey ?? null, title: "Task removed", body: t.title.slice(0, 60), meta: "", tag: "TASK", tone: "butter", dwell: 8000 },
+          {
+            label: "Undo",
+            run: () =>
+              void taskCreate({
+                title: t.title, dueMs: t.dueMs, source: t.source,
+                ...(t.clientKey ? { clientKey: t.clientKey } : {}),
+                ...(t.hardMs !== undefined ? { hardMs: t.hardMs } : {}),
+                ...(t.ref ? { ref: t.ref } : {}),
+                ...(t.cite ? { cite: t.cite } : {}),
+                ...(t.kind ? { kind: t.kind } : {}),
+              }).then(render),
+          },
+        );
+      });
       return;
     }
 
@@ -6211,7 +6285,8 @@ island.addEventListener("change", (ev) => {
       showNotif({ kind: "reminder", client: null, title: "Attached", body: att.fileName.slice(0, 50), meta: "rides the next send", tag: "FILE", tone: "butter", dwell: 4000 });
     })
     .catch((err: unknown) => {
-      showNotif({ kind: "reminder", client: null, title: "Not attached", body: err instanceof Error ? err.message : String(err), meta: "", tag: "FAILED", tone: "critical", dwell: 6000 });
+      console.error("[chadbuddy] attach failed", err);
+      showNotif({ kind: "reminder", client: null, title: "File not attached", body: "Try again, or choose another file.", meta: "", tag: "FAILED", tone: "critical", dwell: 6000 });
     });
 });
 

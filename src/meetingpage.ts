@@ -286,7 +286,7 @@ function liveView(): string {
             <button class="btn sm" style="margin-left:auto" data-act="meet-stop">Finish &amp; write up</button>
           </div>
           <div class="mwith">${e(live.title)} · ${e(nameOf(key))}</div>
-          <textarea class="mnotes" id="mynotes" data-keep="mynotes"
+          <textarea class="mnotes" id="mynotes" data-keep="mynotes" aria-label="Your meeting notes"
                     placeholder="Type topic headings as you go — Fees, Timeline, Kids' school…
 
 Leave them bare. The write-up fills each one in from what was actually said.

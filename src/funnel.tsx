@@ -21,6 +21,7 @@
  */
 
 import { StrictMode, useCallback, useMemo, useState } from "react";
+import { MotionConfig } from "motion/react";
 import { createRoot, type Root } from "react-dom/client";
 
 import type { Stage } from "../data/book.ts";
@@ -153,7 +154,11 @@ export function funnelElement(onStage: (stage: Stage) => void): HTMLElement {
   renderNow = () => {
     root?.render(
       <StrictMode>
-        <Funnel key={ver} onStage={onStage} />
+        {/* "user": every spring inside, hover included, stands down when the
+            system asks for reduced motion. */}
+        <MotionConfig reducedMotion="user">
+          <Funnel key={ver} onStage={onStage} />
+        </MotionConfig>
       </StrictMode>,
     );
   };

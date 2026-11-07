@@ -198,6 +198,7 @@ try {
   --butter-d: var(--primary-foreground);
   --butter-a: color-mix(in oklab, var(--primary) 14%, transparent);
   --butter-b: color-mix(in oklab, var(--primary) 26%, transparent);
+  --butter-ink: color-mix(in oklab, var(--primary) 62%, var(--foreground));
   /* Not --chart-1: that is a warm terracotta, and a red-orange behind a neutral
      metric reads as an alarm rather than as a third colour. The counterweight
      has to be genuinely cool and clearly not a status band, so it is a
@@ -224,6 +225,8 @@ try {
   --gold-hi:  #fbe0b0;
   --alarm:    #eb6f92;                /* love */
   --alarm-hi: #f5a8bd;
+  /* --love was used in nine places and never defined; it is the alarm hue. */
+  --love:     var(--alarm);
 
   /* ── bridge: status ──
      MARK fills a shape, INK sets type. The pair is ordered by which one has to
@@ -237,7 +240,7 @@ try {
   --m-good: #3e8fb0;  --i-good: #9ccfd8;   /* pine  → foam */
   --m-warn: #f6c177;  --i-warn: #f6c177;   /* gold        */
   --m-ser:  #ea9a97;  --i-ser:  #ea9a97;   /* rose        */
-  --m-crit: #eb6f92;  --i-crit: #eb6f92;   /* love        */
+  --m-crit: #eb6f92;  --i-crit: #f5a0b8;   /* love, ink lifted for text on tiles */
 
   /* ── hue = meaning, the whole palette working ──
      The audit found rose and pine painting zero pixels and gold and foam
@@ -313,7 +316,7 @@ try {
   --card-foreground: #575279;
   --popover: #fffaf3;
   --popover-foreground: #575279;
-  --primary: #907aa9;                 /* iris    */
+  --primary: #5e4a76;                 /* iris, deepened to clear 4.5:1 on every tint */
   --primary-foreground: #fffaf3;
   --secondary: #f2e9e1;               /* overlay */
   --secondary-foreground: #575279;
@@ -325,7 +328,7 @@ try {
   --destructive-foreground: #fffaf3;
   --border: #dfdad9;
   --input: #dfdad9;
-  --ring: #907aa9;
+  --ring: #5e4a76;
   --chart-1: #286983;   /* pine */
   --chart-2: #56949f;   /* foam */
   --chart-3: #ea9d34;   /* gold */
@@ -335,11 +338,11 @@ try {
   --glacial:  #56949f;
   --mint:     #6aa47e;
   --mint-hi:  #2f6f4a;
-  --iris:     #907aa9;
-  --foam:     #3f7f8a;
-  --gold:     #ea9d34;
-  --gold-hi:  #94580f;
-  --alarm:    #b4637a;
+  --iris:     #6b5682;
+  --foam:     #47777d;
+  --gold:     #955400;
+  --gold-hi:  #7f4800;
+  --alarm:    #a7576e;
   --alarm-hi: #8c3a52;
   --rose:     #d7827e;
   --rose-hi:  #a4524e;
@@ -348,6 +351,15 @@ try {
   --m-warn: #ea9d34;  --i-warn: #94580f;
   --m-ser:  #d7827e;  --i-ser:  #a4524e;
   --m-crit: #b4637a;  --i-crit: #8c3a52;
+
+  /* The dark ramp's 79-86% mixes read 3.6-4.0:1 on Dawn's paper. */
+  --t3: color-mix(in oklab, var(--foreground) 94%, var(--card));
+  --t4: color-mix(in oklab, var(--foreground) 94%, var(--card));
+  --t5: color-mix(in oklab, var(--foreground) 94%, var(--card));
+  /* The translucent plane was tuned for the dark ramp; over a dark desktop
+     Dawn's 71% let it through (pill text 4.05:1, peek date 2.35:1). */
+  --plane: linear-gradient(color-mix(in oklab, var(--card) 94%, transparent), color-mix(in oklab, var(--background) 96%, transparent));
+  --plane-open: linear-gradient(color-mix(in oklab, var(--card) 96%, transparent), color-mix(in oklab, var(--background) 97%, transparent));
 }
 /* The few inks written as literals below, for the dark ramp only. */
 :root[data-theme="light"] .nxw .odue,
@@ -355,6 +367,7 @@ try {
 :root[data-theme="light"] .clate,
 :root[data-theme="light"] .contract .cbody .odue{ color: var(--i-crit); }
 :root[data-theme="light"] .tdate{ color-scheme: light; }
+:root[data-theme="light"] .fpill.on{ background: #3f6f74; }
 
 *{ box-sizing: border-box; }
 html{ -webkit-text-size-adjust: 100%; }
@@ -635,7 +648,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .peek .div{ width: 1px; background: var(--hair); display: block; margin: 1px 0; }
 /* The peek is a fixed 104px: its labels hold one line at the caption size, so
    the numbers they name always land inside the island. */
-.peek .st .lbl{ font-size: 11px; font-weight: 500; white-space: nowrap; color: var(--t3); }
+.peek .st .lbl{ font-size: 11px; font-weight: 500; white-space: nowrap; color: var(--t2); }
 .peek .strip{ display: flex; gap: 4px; margin-top: auto; }
 .peek .strip i{ height: 4px; flex: 1; display: block; border-radius: 2px; }
 
@@ -646,7 +659,7 @@ html[data-shell="tauri"] #desk{ display: none; }
    the four bands stay distinguishable without any of them borrowing the accent
    — "silent" is the one that is genuinely an accent state, and it is the one
    drawn as an outline rather than a fill. */
-.chip[data-tone="silent"]  { color: var(--butter); background: transparent; border: 1px dashed color-mix(in oklab, var(--primary) 50%, transparent); }
+.chip[data-tone="silent"]  { color: var(--butter-ink); background: transparent; border: 1px dashed color-mix(in oklab, var(--primary) 50%, transparent); }
 .chip[data-tone="decaying"]{ color: var(--alarm-hi); background: color-mix(in oklab, var(--m-crit) 22%, var(--background)); border: 1px solid transparent; }
 .chip[data-tone="call"]    { color: var(--alarm-hi); background: color-mix(in oklab, var(--m-crit) 22%, var(--background)); border: 1px solid transparent; }
 .chip[data-tone="healthy"]{ color: var(--i-good); background: color-mix(in oklab, var(--m-good) 26%, var(--background)); border: 1px solid transparent; }
@@ -695,12 +708,12 @@ html[data-shell="tauri"] #desk{ display: none; }
 .nav button{
   font-family: var(--sans); font-size: 12.5px; font-weight: 500; letter-spacing: -.005em;
   padding: 7px 15px; border-radius: 999px; white-space: nowrap;
-  display: flex; align-items: center; gap: 6px; color: color-mix(in oklab, var(--foreground) 82%, var(--card));
+  display: flex; align-items: center; gap: 6px; color: var(--t3);
   transition: color .16s var(--ease), background .16s var(--ease);
 }
 .nav button:hover{ color: var(--t1); }
 .nav button[aria-current="page"]{ background: var(--butter); color: var(--butter-d); font-weight: 600; }
-.nav .badge{ font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--foreground) 10%, transparent); color: color-mix(in oklab, var(--foreground) 90%, var(--card)); }
+.nav .badge{ font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--foreground) 10%, transparent); color: var(--t1); }
 .nav button[aria-current="page"] .badge{ background: color-mix(in oklab, var(--background) 16%, transparent); color: var(--butter-d); }
 
 .orbs{ display: flex; align-items: center; gap: 7px; flex: none; }
@@ -781,7 +794,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 
 /* citation chip — the most important affordance in the product */
 .cite{
-  font-family: var(--mono); font-size: 11px; letter-spacing: .07em; color: var(--butter);
+  font-family: var(--mono); font-size: 11px; letter-spacing: .07em; color: var(--butter-ink);
   border: 1px solid color-mix(in oklab, var(--primary) 30%, transparent); padding: 2.5px 7px; border-radius: var(--r-sm);
   transition: background .16s var(--ease);
 }
@@ -855,13 +868,13 @@ html[data-shell="tauri"] #desk{ display: none; }
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent); }
 .upnext .ar{ width: 22px; height: 22px; border-radius: 50%; flex: none;
   display: flex; align-items: center; justify-content: center;
-  font-size: 12.5px; line-height: 1; color: var(--t2);
+  font-size: 12.5px; line-height: 1; color: var(--t1);
   transition: background .16s var(--ease), color .16s var(--ease); }
 .upnext .ar:hover:not(:disabled){ background: color-mix(in oklab, var(--primary) 26%, transparent); color: var(--t1); }
 /* Disabled rather than hidden: the control keeps its width, so the tile does
    not resize as you reach either end of the day. */
 .upnext .ar:disabled{ opacity: .3; cursor: default; }
-.upnext .pos{ font-family: var(--mono); font-size: 11px; color: var(--t4);
+.upnext .pos{ font-family: var(--mono); font-size: 11px; color: var(--t1);
   padding: 0 3px; font-variant-numeric: tabular-nums; }
 /* What you are inside right now — the other half of knowing the next one is close. */
 .upnext .face .nowline{ position: relative; margin-top: 9px; padding-top: 8px; font-family: var(--mono); font-size: 11px;
@@ -882,7 +895,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .mcols{ display: grid; grid-template-columns: 320px minmax(0,1fr); gap: 12px; flex: 1; min-height: 0; }
 @media (max-width: 1100px){ .mcols{ grid-template-columns: minmax(0,1fr); } .mleft{ display: none; } }
 .mleft, .mmain{ display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; min-width: 0; }
-.mleft .lbl.sub, .mmain .lbl.sub{ margin: 6px 2px 0; opacity: .65; }
+.mleft .lbl.sub, .mmain .lbl.sub{ margin: 6px 2px 0; color: var(--t3); }
 
 .mcard{ padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .mcrow{ display: flex; align-items: baseline; gap: 8px; }
@@ -930,7 +943,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   box-shadow: inset 0 0 0 1px var(--border); color: var(--t2);
   font: 13px/1.65 var(--sans); }
 .mnotes::placeholder{ color: var(--t5); }
-.mnotes:focus{ outline: none; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 45%, transparent); }
+.mnotes:focus{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 45%, transparent); }
 
 /* The write-up. Reads as a document rather than a dashboard — the one surface
    here meant to be read straight through. */
@@ -990,7 +1003,8 @@ html[data-shell="tauri"] #desk{ display: none; }
 .slot.on{ background: color-mix(in oklab, var(--primary) 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 34%, transparent); }
 /* Done is not deleted: the shape of the day so far is why the next one matters. */
-.slot.past{ opacity: .45; }
+.slot.past .ttl, .slot.past .tm, .slot.past .mt{ color: var(--t3); }
+.slot.on.past .ttl, .slot.on.past .tm, .slot.on.past .mt, .slot.on.past .gl{ color: var(--t1) !important; }
 .slot .tm{ font-family: var(--mono); font-size: 11px; color: var(--t4); width: 34px; flex: none; font-variant-numeric: tabular-nums; }
 .slot .gl{ width: 24px; height: 24px; border-radius: var(--r-sm); flex: none;
   display: flex; align-items: center; justify-content: center; font-size: 11px; }
@@ -1002,6 +1016,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: var(--tile); box-shadow: var(--edge); padding: 22px 24px; }
 .ctx{ display: flex; flex-direction: column; gap: 14px; }
 .ctxhead{ display: flex; align-items: center; gap: 10px; }
+.ctxhead .kind{ color: var(--butter-ink) !important; }
 .ctx .kind{ font-family: var(--mono); font-size: 11px; letter-spacing: .09em; text-transform: uppercase;
   padding: 4px 9px; border-radius: 999px; }
 .ctx .when{ margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--t4); }
@@ -1241,7 +1256,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   border-radius: var(--r-md); border: 0; font: inherit; font-size: 12.5px; line-height: 1.6;
   color: var(--t1); background: color-mix(in oklab, var(--glacial) 8%, var(--background));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glacial) 18%, transparent); }
-.rmdraft textarea:focus{ outline: none;
+.rmdraft textarea:focus{
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 45%, transparent); }
 
 /* the staged attachment on a draft */
@@ -1263,7 +1278,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   transition: box-shadow .16s var(--ease); }
 .nevent:hover{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 40%, transparent); }
 .nevent.on{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris) 60%, transparent); }
-.nevent.dim{ opacity: .55; }
+.nevent.dim .nhl, .nevent.dim .nmeta{ color: var(--t4); }
 .nlean{ font-family: var(--label); font-size: 11px; font-weight: 500; letter-spacing: .14em;
   text-transform: uppercase; }
 .nhl{ font-size: 12.5px; line-height: 1.4; color: var(--t1); }
@@ -1379,7 +1394,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   border-radius: var(--r-sm); padding: 6px 8px; resize: vertical; min-height: 34px; }
-.prepin:focus{ outline: none; border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
+.prepin:focus{ border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
 .prepin::placeholder{ color: var(--t4); }
 
 /* ── the overlay: the other view, summoned over the main one ── */
@@ -1428,6 +1443,9 @@ html[data-shell="tauri"] #desk{ display: none; }
 .tchip .tt{ font-size: 11px; line-height: 1.3; color: var(--t1);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tchip .tlate{ font-family: var(--mono); font-size: 11px; color: var(--alarm-hi); flex: none; }
+/* the word the fill stands for, so the state survives without colour */
+.tchip .tdue{ font-size: 11px; font-weight: 600; flex: none; color: var(--t1); letter-spacing: .01em; margin-left: 2px; }
+.tchip.urg-over .tdue, .tchip.urg-today .tdue{ color: var(--background); }
 
 .tchip.urg-week, .tchip.urg-far{ background: color-mix(in oklab, var(--mint) 16%, var(--background)); }
 .tchip.urg-week .tt, .tchip.urg-far .tt,
@@ -1499,7 +1517,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   border-radius: var(--r-sm); padding: 5px 9px; }
-.tadd:focus{ outline: none; border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
+.tadd:focus{ border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
 .tadd::placeholder{ color: var(--t4); }
 .tdate{ font: inherit; font-size: 11px; color: var(--t2);
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
@@ -1518,7 +1536,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   border-radius: var(--r-md); padding: 8px 10px; resize: vertical; min-height: 40px; }
-.replybox:focus{ outline: none; border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
+.replybox:focus{ border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
 .replybox::placeholder{ color: var(--t4); }
 .crow{ display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .crow .mt{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
@@ -1529,7 +1547,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
   border-radius: var(--r-sm); padding: 3px 7px; }
-.emailrow .emailbox:focus{ outline: none; border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
+.emailrow .emailbox:focus{ border-color: color-mix(in oklab, var(--foam) 40%, transparent); }
 .emailrow .emailbox::placeholder{ color: var(--t4); }
 /* The input may shrink; the button may not — at 11px "Save" broke onto two lines. */
 .emailrow .emailbox{ min-width: 0; }
@@ -1855,7 +1873,7 @@ html[data-shell="tauri"] #desk{ display: none; }
      overflow-visible so they can bloom past their own segment — from
      blooming past the tile as well. */
   min-height: 0; overflow: hidden; }
-.book .soon{ margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--butter);
+.book .soon{ margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--butter-ink);
   white-space: nowrap; }
 
 /* Even segments, not a taper. A funnel narrows because its far end is the
@@ -2052,7 +2070,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 /* ══ client profile ═══════════════════════════════════════════════ */
 .phead{ display: flex; align-items: flex-end; gap: 16px; }
 .seg2{ margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--tile-2); box-shadow: var(--edge); margin-bottom: 4px; }
-.seg2 button{ font-family: var(--sans); font-size: 12.5px; font-weight: 500; padding: 6px 13px; border-radius: 999px; color: color-mix(in oklab, var(--foreground) 80%, var(--card)); }
+.seg2 button{ font-family: var(--sans); font-size: 12.5px; font-weight: 500; padding: 6px 13px; border-radius: 999px; color: var(--t3); }
 .seg2 button[aria-current="true"]{ background: var(--butter); color: var(--butter-d); font-weight: 600; }
 
 .cols3{ display: grid; grid-template-columns: 262px 1fr 306px; gap: 12px; align-items: stretch; flex: 1; min-height: 0; }
@@ -2218,7 +2236,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .cgrid{
   /* Wide enough that three land per row at full width, so four clients wrap to
      two rows rather than sitting in one thin strip above a lot of nothing. */
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(344px, 1fr));
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(344px, 100%), 1fr));
   grid-auto-rows: minmax(238px, auto);
   gap: 12px; align-content: start;
 }
@@ -2327,7 +2345,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .qbox{
   flex: 1; min-width: 120px; height: 30px; border-radius: 999px;
   background: var(--tile-2); box-shadow: var(--edge);
-  padding: 0 12px 0 30px; border: 0; outline: 0; color: var(--t1);
+  padding: 0 12px 0 30px; border: 0; color: var(--t1);
   font-family: var(--mono); font-size: 11px;
 }
 .qbox::placeholder{ color: var(--t4); }
@@ -2402,7 +2420,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 
 .ask .composer{ display: flex; align-items: center; gap: 7px; padding: 8px 10px; flex: none; }
 .ask .composer input{
-  flex: 1; min-width: 0; height: 30px; border-radius: 999px; border: 0; outline: 0;
+  flex: 1; min-width: 0; height: 30px; border-radius: 999px; border: 0;
   background: var(--tile-2); box-shadow: var(--edge); padding: 0 12px;
   color: var(--t1); font-family: var(--sans); font-size: 11px;
 }
@@ -2439,7 +2457,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .lrow .actcol{ width: 206px; flex: none; display: flex; flex-direction: column; gap: 9px; align-items: flex-end; }
 .lrow .st{ font-family: var(--mono); font-size: 11px; letter-spacing: .11em; text-transform: uppercase; text-align: right; white-space: nowrap; }
 .lrow .acts{ display: flex; gap: 6px; font-family: var(--mono); font-size: 11px; }
-.qfoot{ font-family: var(--serif); font-size: 17px; font-style: italic; color: color-mix(in oklab, var(--foreground) 78%, var(--card)); padding: 16px 18px; line-height: 1.45; max-width: 900px; }
+.qfoot{ font-family: var(--serif); font-size: 17px; font-style: italic; color: var(--t2); padding: 16px 18px; line-height: 1.45; max-width: 900px; }
 
 /* ══ feel ══════════════════════════════════════════════════════════
    The motion and finish layer, driven partly by src/feel.ts. Where the
@@ -2492,14 +2510,17 @@ html[data-shell="tauri"] #desk{ display: none; }
    from a slight blur and scale as the shell reaches them, and blur out as it
    leaves. The dashboard layer only scales, since blurring a 1360px surface
    would cost a frame on the machine this runs on. */
-.layer{ transition: opacity .18s var(--ease), filter .26s var(--ease-out), transform .3s var(--spring-settle); }
+.layer{ visibility: hidden; transition: opacity .18s var(--ease), filter .26s var(--ease-out), transform .3s var(--spring-settle), visibility 0s linear .18s; }
 .l-idle, .l-peek, .l-alert, .l-call{ filter: blur(5px); transform: scale(.97); }
-.l-open{ transform: scale(.992); transition-delay: .08s; } /* the shell leads, the content follows */
+.l-open{ transform: scale(.992); } /* the shell leads, the content follows */
 .island[data-state="idle"]  .l-idle,
 .island[data-state="alert"] .l-alert,
 .island[data-state="call"]  .l-call,
 .island[data-state="peek"]  .l-peek,
-.island[data-state="open"]  .l-open{ filter: none; transform: none; }
+.island[data-state="open"]  .l-open{ filter: none; transform: none; visibility: visible; transition-delay: 0s; }
+/* The dashboard's content follows the shell by a beat; it becomes focusable at once. */
+.island[data-state="open"] .l-open{ transition-delay: .08s, .08s, .08s, 0s; }
+.l-idle > .row:focus-visible, .l-alert > .row:focus-visible, .l-call > .row:focus-visible, .l-peek > .peek:focus-visible{ outline-offset: -3px; border-radius: inherit; }
 
 /* ── one highlight that glides: tabs and Day · Week · Month ── */
 .has-glide{ position: relative; isolation: isolate; }
@@ -2628,7 +2649,15 @@ html.theming [data-act="theme"] svg{ animation: turn .45s var(--ease-out); }
 }
 @media (max-width: 860px){
   .bento{ grid-template-columns: 1fr; grid-template-rows: none; }
-  .bento.slim, .bento.slim.withq{ grid-template-columns: 1fr; }
+  .bento.slim, .bento.slim.withq{ grid-template-columns: minmax(0, 1fr); }
+  /* rows of chips and plan items wrap instead of widening the page */
+  .apitem, .chchip{ max-width: 100%; min-width: 0; white-space: normal; flex-wrap: wrap; }
+  /* the calendar's side rail drops below the grid; the week grid scrolls in
+     its own box rather than the whole page; the market feed stacks */
+  .calwrap{ flex-direction: column; }
+  .mnav{ flex-wrap: wrap; row-gap: 8px; }
+  .calmain, .wkgrid, .tl-grid{ min-width: 0; overflow-x: auto; }
+  .ndgrid{ grid-template-columns: minmax(0, 1fr); }
   .bento.slim > *, .bento.slim > .book, .bento.slim > .aq{ grid-column: 1; grid-row: auto; }
   .timeline{ grid-column: span 1; }
   .cols3, .cols3.rec{ grid-template-columns: 1fr; }
@@ -2636,6 +2665,12 @@ html.theming [data-act="theme"] svg{ animation: turn .45s var(--ease-out); }
   .greet{ flex-direction: column; align-items: flex-start; gap: 14px; }
   .dcols{ grid-template-columns: 1fr; }
   .dcols > .dcol.agent{ display: none; }
+  .hdr{ flex-wrap: wrap; row-gap: 10px; }
+  .nav{ flex-wrap: wrap; margin: 0; border-radius: var(--r-lg); }
+  .page.fixed{ height: auto; overflow: visible; }
+  .bento, .daycols3, .daycols, .mcols{ flex: none; }
+  .bento, .daycols3, .daycols{ grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .crail{ width: 100%; }
 }
 @media (prefers-reduced-motion: reduce){
   /* Fewer and gentler, not none (apple-design, impeccable animate): geometry
