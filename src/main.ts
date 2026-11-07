@@ -35,7 +35,7 @@ import { aiText, initDeskAi } from "./deskAi.ts";
 import type { Task } from "./tasks.ts";
 import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, urgencyOf } from "./tasks.ts";
 import { canUndo, initSuggest, reopenSuggestion, resolveSuggestion, runSuggest, suggestions } from "./suggest.ts";
-import { afterRender, confirmOn, foldAway, themeFade } from "./feel.ts";
+import { afterRender, confirmOn, foldAway, shakeOn, themeFade } from "./feel.ts";
 import { initTrail } from "./trail.ts";
 import { openProposals, proposalReply } from "./proposals.ts";
 import { autopilotRows } from "./autopilot.ts";
@@ -220,6 +220,33 @@ interface State {
 
 const top = clients[0]!;
 
+/**
+ * Reply drafts, one per client, kept across a restart.
+ *
+ * There used to be one draft for the whole app: type to Priya, open Faizal,
+ * and the same words sat in his composer one click from going to the wrong
+ * person. Each client now has their own, saved as it is typed, so switching
+ * clients, closing the island or a crash loses nothing and mixes nothing.
+ * Storage can throw (private mode); the drafts then last the session.
+ */
+const DRAFT_STORE = "cb-drafts-v1";
+const drafts: Record<string, string> = ((): Record<string, string> => {
+  try {
+    return JSON.parse(localStorage.getItem(DRAFT_STORE) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+})();
+function saveDraft(key: string, text: string): void {
+  if (text.trim() === "") delete drafts[key];
+  else drafts[key] = text;
+  try {
+    localStorage.setItem(DRAFT_STORE, JSON.stringify(drafts));
+  } catch {
+    /* private mode: the draft lasts the session */
+  }
+}
+
 const state: State = {
   st: "idle",
   page: "home",
@@ -277,6 +304,7 @@ const state: State = {
   // deliberately, and hidden only when the advisor says so.
   hidden: false,
 };
+state.replyDraft = drafts[state.sel] ?? "";
 
 const island = need("island");
 
@@ -499,8 +527,15 @@ function toast(n: Notif, action?: { label: string; run: () => void }): void {
   }
   const el = document.createElement("div");
   el.className = `toast${n.tone === "critical" ? " bad" : ""}`;
+  el.setAttribute("role", n.tone === "critical" ? "alert" : "status");
+  el.insertAdjacentHTML(
+    "afterbegin",
+    n.tone === "critical"
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  );
   const b = document.createElement("b");
-  b.textContent = n.tone === "critical" ? n.title : `✓ ${n.title}`;
+  b.textContent = n.title;
   const sp = document.createElement("span");
   sp.textContent = n.body;
   el.append(b, sp);
@@ -517,7 +552,10 @@ function toast(n: Notif, action?: { label: string; run: () => void }): void {
     el.append(btn);
   }
   holder.append(el);
-  window.setTimeout(() => el.remove(), action ? 8000 : 5200);
+  window.setTimeout(() => {
+    el.classList.add("out");
+    window.setTimeout(() => el.remove(), 200);
+  }, action ? 8000 : 5200);
 }
 
 function showNotif(n: Notif): void {
@@ -748,7 +786,7 @@ function header(): string {
       <div class="orbs">
         ${connStatus()}
         ${emo}
-        ${isTauri ? `<button class="orb" data-act="quit" title="Quit ChadBuddy" aria-label="Quit">⏻</button>` : ""}
+        ${isTauri ? `<button class="orb" data-act="quit" title="Quit ChadBuddy" aria-label="Quit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8"/><path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0"/></svg></button>` : ""}
         ${isTauri
           ? `<button class="orb${state.hidden ? " on" : ""}" data-act="protect"
                      aria-pressed="${state.hidden}"
@@ -756,13 +794,13 @@ function header(): string {
                      title="${state.hidden
                        ? "Hidden from screen capture — Zoom, Teams, OBS and PrintScreen see the desktop behind. Not proof against a camera pointed at the screen."
                        : "Visible to screen capture. Click to hide the island while sharing your screen."}"
-             >${state.hidden ? "⊘" : "◉"}</button>`
+             >${state.hidden ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><path d="M4 4l16 16"/></svg>` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>`}</button>`
           : ""}
         ${(() => {
           const light = document.documentElement.dataset.theme === "light";
           return `<button class="orb" data-act="theme" aria-pressed="${light}"
                      aria-label="${light ? "Switch to dark mode" : "Switch to light mode"}"
-                     title="${light ? "Light mode — click for dark" : "Dark mode — click for light"}">${light ? "☀" : "☾"}</button>`;
+                     title="${light ? "Light mode — click for dark" : "Dark mode — click for light"}">${light ? `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>`}</button>`;
         })()}
         ${/* Settings, "open items" and the initials avatar were here. None did
              anything on click, so they were furniture that looked like
@@ -1323,7 +1361,7 @@ function agendaPlanStrip(): string {
           (t) => `
         <span class="apitem">
           ${taskChip(t, "task-sel")}
-          <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Clear it">✕</button>
+          <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Remove task" aria-label="Remove task: ${e(t.title)}">✕</button>
         </span>`,
         )
         .join("")}
@@ -1703,7 +1741,8 @@ function miniTask(t: Task): string {
   const late = t.hardMs !== undefined && startOfDay(t.dueMs) > startOfDay(t.hardMs);
   return `
     <span class="tchip mini urg-${urgencyOf(t)}${t.done ? " tdone" : ""}" draggable="true"
-      data-task="${e(t.id)}" data-act="task-ref" title="${e(t.title)}">
+      data-task="${e(t.id)}" data-act="task-ref" title="${e(t.title)}"
+      role="button" tabindex="0" aria-label="${e(t.title)}">
       <span class="tt">${e(t.title)}</span>
       ${late ? `<span class="tlate">!</span>` : ""}
     </span>`;
@@ -1713,7 +1752,7 @@ function taskChip(t: Task, act: "task-ref" | "task-sel" = "task-ref"): string {
   const late = t.hardMs !== undefined && startOfDay(t.dueMs) > startOfDay(t.hardMs);
   return `
     <div class="tchip urg-${urgencyOf(t)}${t.done ? " tdone" : ""}" draggable="true"
-      data-task="${e(t.id)}" data-act="${act}"
+      data-task="${e(t.id)}" data-act="${act}" role="button" tabindex="0" aria-label="${e(t.title)}"
       title="${e(t.title)}${late ? " — planned AFTER the hard deadline" : ""}${t.cite ? " — click for the message behind it" : ""}">
       <button class="tk" data-act="task-done" data-task="${e(t.id)}"
         aria-label="${t.done ? "Reopen" : "Mark done"}">${t.done ? "✓" : "○"}</button>
@@ -1784,7 +1823,7 @@ function contractDetail(meets: CalendarEvent[]): string {
         ${taskChip(t)}
         ${tail ? tail(t) : ""}
         ${t.clientKey ? `<button class="btn sm" data-act="open-client" data-client="${t.clientKey}">${e(clientById(t.clientKey.toLowerCase()).name.split(" ")[0]!)}</button>` : ""}
-        <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Clear it">✕</button>
+        <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Remove task" aria-label="Remove task: ${e(t.title)}">✕</button>
       </span>`,
           )
           .join("");
@@ -2253,7 +2292,7 @@ function needsReviewCard(): string {
           <span class="nxt">${e(t.title)}</span>
           <span class="nxw">${when}${who}</span>
         </button>
-        <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Clear it">✕</button>
+        <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Remove task" aria-label="Remove task: ${e(t.title)}">✕</button>
       </div>`;
     })
     .join("");
@@ -2385,7 +2424,7 @@ function dayPlan(dayMs: number): string {
           ${taskChip(t, "task-sel")}
           ${t.hardMs !== undefined ? `<span class="thard">hard: ${e(shortDayFmt.format(t.hardMs))}</span>` : ""}
           ${t.clientKey ? `<button class="btn sm" data-act="open-client" data-client="${t.clientKey}">${e(clientById(t.clientKey.toLowerCase()).name.split(" ")[0]!)}</button>` : ""}
-          <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Remove">✕</button>
+          <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Remove task" aria-label="Remove task: ${e(t.title)}">✕</button>
         </div>`).join("")}
       <div class="taddrow">
         <input class="tadd" id="taskbox" type="text" data-keep placeholder="Add dated work — what must be done…">
@@ -2633,7 +2672,7 @@ function needsYouLiveTile(): string {
         <span class="lbl">needs you</span>
         <span class="fig" data-tick="needs">${rows.length}</span>
       </div>
-      <div class="nlist">${list || `<p class="nempty"><b>All caught up.</b> Nobody is waiting on you.</p>`}</div>
+      <div class="nlist">${list || `<p class="nempty"><svg class="ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b>All caught up.</b> Nobody is waiting on you.</p>`}</div>
       ${rows.length > 6 ? `<button class="done" data-act="page" data-page="clients"><span class="col"><span class="k">All ${rows.length} clients →</span></span></button>` : ""}
     </div>`;
 }
@@ -4590,6 +4629,9 @@ function openClient(key: ClientKey): void {
     state.q = "";
     state.filter = "all";
     state.draft = "";
+    // Park this client's reply and pick up the other's: never carry one over.
+    saveDraft(state.sel, state.replyDraft);
+    state.replyDraft = drafts[key] ?? "";
   }
   state.sel = key;
   state.page = "clients";
@@ -5467,29 +5509,46 @@ island.addEventListener("click", (ev) => {
       if (!who || text === "") return;
 
       const done = (title: string, body: string, tone: "butter" | "critical"): void => {
-        showNotif({ kind: "reminder", client: who, title, body: body.slice(0, 60), meta: "", tag: tone === "critical" ? "FAILED" : "SENT", tone, dwell: 6000 });
+        showNotif({ kind: "reminder", client: who, title, body: body.slice(0, 110), meta: "", tag: tone === "critical" ? "FAILED" : "SENT", tone, dwell: 6000 });
+      };
+      /* An error names what failed and how to recover (impeccable clarify):
+         the draft stays in the box, and the hand-off is always the way round.
+         A short server reason is shown; a long one stays in the console. */
+      const app = chatAppOf(who as ClientKey);
+      const failed = (err: unknown): void => {
+        const why = err instanceof Error ? err.message : String(err);
+        console.error("[chadbuddy] send failed", why);
+        shakeOn('[data-act="reply-send"]');
+        done(
+          "Not sent — your draft is kept",
+          `${why.length <= 60 ? `${why}. ` : ""}Try again in a moment${state.replyVia === "tg" ? `, or use Open in ${app}` : ""}.`,
+          "critical",
+        );
       };
 
       if (state.replyVia === "tg") {
         void queueSend(who, text)
           .then(() => {
             state.replyDraft = "";
+            saveDraft(who, "");
             render();
-            confirmOn('[data-act="reply-send"]');
-            done("Queued", "the bridge delivers it in about a second", "butter");
+            // Queued is not delivered: the button says only what is true.
+            confirmOn('[data-act="reply-send"]', "✓ Queued");
+            done("Queued", `It appears in the thread once ${app} confirms it.`, "butter");
             showSendExternally(who, "tg");
           })
-          .catch((err) => done("Not sent", err instanceof Error ? err.message : String(err), "critical"));
+          .catch(failed);
       } else {
         void sendEmail(who, `Message from ${ADVISOR}`, text)
           .then(() => {
             state.replyDraft = "";
+            saveDraft(who, "");
             render();
-            confirmOn('[data-act="reply-send"]');
-            done("Email sent", clientMeta(who)?.email ?? "", "butter");
+            confirmOn('[data-act="reply-send"]', "✓ Sent");
+            done("Email sent", `to ${clientMeta(who)?.email ?? "their address"}`, "butter");
             showSendExternally(who, "em");
           })
-          .catch((err) => done("Not sent", err instanceof Error ? err.message : String(err), "critical"));
+          .catch(failed);
       }
       return;
     }
@@ -6178,6 +6237,7 @@ island.addEventListener("input", (ev) => {
        per keystroke would fight the caret. State is only the lifeboat for
        when something ELSE re-renders mid-thought. */
     state.replyDraft = el.value;
+    saveDraft(state.sel, el.value);
   } else if (act === "edit-draft") {
     /* Held in state rather than read off the DOM at send time, because the
        island re-renders by swapping innerHTML — the textarea the advisor typed
@@ -6233,6 +6293,19 @@ document.addEventListener("keydown", (ev) => {
     state.lit = null;
     render();
   }
+});
+
+/* Enter and Space press the custom controls (task chips) the way they press a
+   button: a control the pointer can use and the keyboard cannot is a
+   blocker, not a polish item (better-interface). Native controls already do
+   this, so they are left alone. */
+island.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" && ev.key !== " ") return;
+  const t = ev.target as HTMLElement | null;
+  if (!t || !t.dataset?.act || t.getAttribute("role") !== "button") return;
+  if (/^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  ev.preventDefault();
+  t.click();
 });
 
 /* 1–5 jump between the tabs, in tab order — the accelerator a regular uses

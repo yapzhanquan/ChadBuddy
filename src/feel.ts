@@ -66,6 +66,12 @@ function tick(el: HTMLElement): void {
   if (key === "" || !Number.isFinite(to)) return;
   const from = lastTick.get(key);
   lastTick.set(key, to);
+  /* The one earned celebration (impeccable delight): the needs-you list just
+     reached zero. Marked on the transition only, so an already-empty list
+     does not replay it on every refresh. */
+  if (key === "needs" && from !== undefined && from > 0 && to === 0) {
+    el.closest(".needs")?.classList.add("celebrate");
+  }
   if (from === undefined || from === to || calm()) return;
   const start = performance.now();
   const span = 520;
@@ -122,12 +128,26 @@ export function foldAway(el: HTMLElement | null): Promise<void> {
    Satisfying, trustworthy, optimistic: the button you pressed says it
    worked, right where you are looking, for a moment. */
 
-export function confirmOn(selector: string, label = "✓ Sent"): void {
+export function confirmOn(selector: string, label: string): void {
   const btn = document.querySelector<HTMLElement>(selector);
   if (!btn) return;
   btn.classList.add("sent");
   btn.textContent = label;
   window.setTimeout(() => btn.classList.remove("sent"), 1600);
+}
+
+/* ── refusing ──────────────────────────────────────────────────────────
+   Trustworthy, satisfying: when something did not go, the control that was
+   pressed says no with a small shake (4px, 300ms) while the message says
+   why. Under reduced motion the message alone carries it. */
+
+export function shakeOn(selector: string): void {
+  const el = document.querySelector<HTMLElement>(selector);
+  if (!el || calm()) return;
+  el.classList.remove("shake");
+  void el.offsetWidth; // restart if it is already shaking
+  el.classList.add("shake");
+  window.setTimeout(() => el.classList.remove("shake"), 320);
 }
 
 /* ── changing theme ────────────────────────────────────────────────────

@@ -16,8 +16,13 @@ if (window.__TAURI_INTERNALS__ || window.__TAURI__ ||
 /* The remembered theme, also before first paint, so a light page never
    flashes dark on load. Storage can throw (private window, blocked data);
    dark is the default either way. */
+/* Until the person picks one, follow the system's own light/dark setting —
+   the theme is chosen by the room it is used in, not by habit. An explicit
+   choice from the ☀/☾ orb always wins. */
 try {
-  if (localStorage.getItem("chadbuddy:theme") === "light") document.documentElement.dataset.theme = "light";
+  var picked = localStorage.getItem("chadbuddy:theme");
+  var light = picked === "light" || (picked === null && matchMedia("(prefers-color-scheme: light)").matches);
+  if (light) document.documentElement.dataset.theme = "light";
 } catch {}
 </script>
 <style>
@@ -628,6 +633,9 @@ html[data-shell="tauri"] #desk{ display: none; }
 .peek .st .dt{ width: 5px; height: 5px; border-radius: 50%; flex: none; display: block; }
 .peek .st .v{ font-size: 21px; line-height: 1; letter-spacing: -.02em; font-weight: 500; color: var(--t1); }
 .peek .div{ width: 1px; background: var(--hair); display: block; margin: 1px 0; }
+/* The peek is a fixed 104px: its labels hold one line at the caption size, so
+   the numbers they name always land inside the island. */
+.peek .st .lbl{ font-size: 11px; font-weight: 500; white-space: nowrap; color: var(--t3); }
 .peek .strip{ display: flex; gap: 4px; margin-top: auto; }
 .peek .strip i{ height: 4px; flex: 1; display: block; border-radius: 2px; }
 
@@ -1187,7 +1195,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .toast .tact:hover{ background: var(--butter-a); }
 .toast.bad{ box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--love) 50%, transparent),
   0 10px 30px rgb(0 0 0 / .4); }
-@keyframes toastin{ 0%{ opacity: 0; transform: translateY(14px) scale(.96); } 65%{ opacity: 1; transform: translateY(-2px) scale(1.01); } 100%{ opacity: 1; transform: none; } }
+@keyframes toastin{ from{ opacity: 0; transform: translateY(10px) scale(.98); } to{ opacity: 1; transform: none; } }
 
 /* ── the stage workroom ── */
 .room{ display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
@@ -2434,58 +2442,176 @@ html[data-shell="tauri"] #desk{ display: none; }
 .qfoot{ font-family: var(--serif); font-size: 17px; font-style: italic; color: color-mix(in oklab, var(--foreground) 78%, var(--card)); padding: 16px 18px; line-height: 1.45; max-width: 900px; }
 
 /* ══ feel ══════════════════════════════════════════════════════════
-   Driven by src/feel.ts. Each motion answers to an action or a change;
-   the reduced-motion rule below switches every one of them off. --spring
-   overshoots a touch, which is what makes a settle read as physical. */
-:root{ --spring: cubic-bezier(.34,1.42,.64,1); }
+   The motion and finish layer, driven partly by src/feel.ts. Where the
+   rules come from, so nobody re-litigates them:
+     apple-design      — springs as damping + response; the island morph is
+                         the one authored moment; content materializes;
+                         press feedback on pointer-down; reduced
+                         transparency and increased contrast honoured
+     impeccable        — polish (every state, browser surfaces), delight (one
+                         earned moment), clarify, adapt (hover only where
+                         hover exists), the craft floor (no reflexive bounce)
+     interactive-hit-areas — no dead gaps inside a control strip; small
+                         controls get a larger hit area than they draw
+     animation-systems + bencium motion specs — one timing scale, exits
+                         faster than entrances
+   ChadBuddy's pace is a finance tool's: quick and precise. Bounce is kept
+   to the one place a physical object would carry it — a small island state
+   arriving — and never on a menu, a toast or a tab. */
+:root{
+  /* damping 0.8, response 0.42s → settles in 540ms with 1.5% overshoot */
+  --spring-arrive: linear(0, 0.0223, 0.0791, 0.1576, 0.2478, 0.3426, 0.4364, 0.5257, 0.608, 0.6821, 0.7471, 0.8032, 0.8507, 0.8901, 0.9223, 0.9481, 0.9682, 0.9836, 0.9951, 1.0033, 1.0089, 1.0124, 1.0144, 1.0151, 1.015, 1.0143, 1.0132, 1.0119, 1.0105, 1.009, 1.0076, 1.0063, 1.0052, 1.0041, 1.0033, 1.0025, 1);
+  /* damping 1.0 (critically damped), response 0.36s → 485ms, no overshoot */
+  --spring-settle: linear(0, 0.0237, 0.0813, 0.1577, 0.2424, 0.3286, 0.4119, 0.4898, 0.5608, 0.6245, 0.6808, 0.73, 0.7726, 0.8092, 0.8404, 0.8669, 0.8894, 0.9082, 0.924, 0.9373, 0.9483, 0.9574, 0.965, 0.9713, 0.9765, 0.9807, 0.9843, 0.9871, 0.9895, 0.9915, 0.993, 0.9943, 0.9954, 0.9963, 0.997, 0.9975, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);   /* confident arrival */
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);    /* leaving, quicker than arriving */
+  --t-press: 100ms; --t-hover: 150ms; --t-state: 250ms; --t-toast: 300ms; --t-exit: 180ms;
+}
 
-/* Tabs and the Day · Week · Month switch: one highlight that glides. */
+/* ── the island: the authored moment ──
+   Small states (peek, alert, call) arrive on the under-damped spring: the
+   hair of overshoot is what makes the pill read as a physical thing being
+   stretched. The full dashboard and the return to idle settle critically
+   damped, because a 1360px surface that overshoots goes off-screen. */
+.island[data-state="peek"], .island[data-state="alert"], .island[data-state="call"]{
+  transition: width .54s var(--spring-arrive), height .54s var(--spring-arrive),
+    border-radius .54s var(--spring-arrive), box-shadow .3s var(--ease);
+}
+.island[data-state="open"]{
+  transition: width .485s var(--spring-settle), height .485s var(--spring-settle),
+    border-radius .485s var(--spring-settle), box-shadow .3s var(--ease);
+}
+.island[data-state="idle"]{
+  transition: width .485s var(--spring-settle), height .485s var(--spring-settle),
+    border-radius .485s var(--spring-settle), transform var(--t-press) var(--ease-out);
+}
+/* Response on the press itself, not the release: the pill gives under the finger. */
+.island[data-state="idle"]:active:not([data-dragging="on"]){ transform: scale(.97); }
+
+/* Content materializes rather than fading: compact layers come into focus
+   from a slight blur and scale as the shell reaches them, and blur out as it
+   leaves. The dashboard layer only scales, since blurring a 1360px surface
+   would cost a frame on the machine this runs on. */
+.layer{ transition: opacity .18s var(--ease), filter .26s var(--ease-out), transform .3s var(--spring-settle); }
+.l-idle, .l-peek, .l-alert, .l-call{ filter: blur(5px); transform: scale(.97); }
+.l-open{ transform: scale(.992); transition-delay: .08s; } /* the shell leads, the content follows */
+.island[data-state="idle"]  .l-idle,
+.island[data-state="alert"] .l-alert,
+.island[data-state="call"]  .l-call,
+.island[data-state="peek"]  .l-peek,
+.island[data-state="open"]  .l-open{ filter: none; transform: none; }
+
+/* ── one highlight that glides: tabs and Day · Week · Month ── */
 .has-glide{ position: relative; isolation: isolate; }
 .has-glide > button[aria-current="page"],
 .has-glide > button[aria-current="true"]{ background: transparent; }
 .glide{ position: absolute; left: 0; top: 4px; bottom: 4px; z-index: -1; border-radius: 999px;
-  background: var(--butter); box-shadow: 0 1px 6px color-mix(in oklab, var(--butter) 35%, transparent);
-  transition: transform .42s var(--spring), width .42s var(--spring); }
+  background: var(--butter); box-shadow: 0 1px 4px color-mix(in oklab, var(--butter) 30%, transparent);
+  transition: transform .485s var(--spring-settle), width .485s var(--spring-settle); }
 .seg2 .glide{ top: 3px; bottom: 3px; }
+/* Flush segments: the 2px gaps between tabs were dead to the pointer, so a
+   sweep across the bar dropped its hover between every pair. The padding
+   inside each button already gives the visual spacing. */
+.nav, .seg2, .cvia{ gap: 0; }
 
-/* Every press registers — a small give under the finger. */
-.btn, .ico, .nav button, .seg2 button, .cv, .schip, .tk2, .chchip{
-  transition: transform .2s var(--spring), background .16s var(--ease), box-shadow .16s var(--ease), color .16s var(--ease); }
-.orb{ transition: transform .2s var(--spring), background .16s var(--ease); }
-.btn:active, .ico:active, .orb:active, .nav button:active, .seg2 button:active, .cv:active, .schip:active, .tk2:active, .chchip:active{ transform: scale(.95); }
-.btn:disabled:active{ transform: none; }
+/* ── presses: instant, small, every time ── */
+.btn, .ico, .nav button, .seg2 button, .cv, .schip, .tk2, .chchip, .orb, .tk, .trm, .ar{
+  transition: transform var(--t-press) var(--ease-out), background var(--t-hover) var(--ease),
+    box-shadow var(--t-hover) var(--ease), color var(--t-hover) var(--ease), opacity var(--t-hover) var(--ease); }
+.btn:active, .ico:active, .orb:active, .nav button:active, .seg2 button:active, .cv:active,
+.schip:active, .tk2:active, .chchip:active, .tk:active, .trm:active, .ar:active{ transform: scale(.97); }
+.btn:disabled:active, .ar:disabled:active{ transform: none; }
 
-/* Cards that open something lift to meet the pointer. */
-.pcard{ transition: background .16s var(--ease), box-shadow .2s var(--ease), transform .3s var(--spring) !important; }
-.pcard:hover{ transform: translateY(-2px); }
-.nrow{ transition: background .16s var(--ease), transform .2s var(--spring); border-radius: var(--r-md); }
-.nrow:hover{ background: color-mix(in oklab, var(--foreground) 5%, transparent); transform: translateX(2px); }
+/* ── hit areas larger than the glyph ──
+   WCAG 2.2's 24px minimum without growing what is drawn: an invisible
+   margin that still belongs to the control. */
+/* z-index lifts the margin over a neighbouring row, which would otherwise paint on top of it. */
+.tchip .tk, .trm, .upnext .ar, .tk2, .cseg, .clabel{ position: relative; z-index: 1; }
+.tchip .tk::after, .trm::after, .upnext .ar::after, .tk2::after{ content: ""; position: absolute; inset: -5px; border-radius: inherit; }
+.cseg::after, .clabel::after{ content: ""; position: absolute; inset: -4px -2px; }
 
-/* The connection dot breathes while — and only while — it is connected. */
-.conn .cn[data-st="ok"] i{ animation: breathe 2.8s ease-in-out infinite; }
+/* ── hover lift, only where a pointer can hover ──
+   On a touch laptop a lift that sticks after the tap is a bug, not a flourish. */
+.pcard{ transition: background .16s var(--ease), box-shadow .2s var(--ease), transform .485s var(--spring-settle) !important; }
+.nrow{ transition: background var(--t-hover) var(--ease), transform .485s var(--spring-settle); border-radius: var(--r-md); }
+@media (hover: hover){
+  .pcard:hover{ transform: translateY(-2px); }
+  .nrow:hover{ background: color-mix(in oklab, var(--foreground) 5%, transparent); transform: translateX(2px); }
+}
+@media (hover: none){ .pcard:hover{ transform: none; } }
+
+/* ── connection: breathes only while connected ──
+   A small pulse, quicker than the slow 0.2Hz band apple-design warns about. */
+.conn .cn[data-st="ok"] i{ animation: breathe 2.6s ease-in-out infinite; }
 @keyframes breathe{
   0%, 100%{ box-shadow: 0 0 0 0 color-mix(in oklab, var(--mint) 55%, transparent); }
   50%{ box-shadow: 0 0 0 4px color-mix(in oklab, var(--mint) 0%, transparent); }
 }
 
-/* A page arriving rises into place; a data refresh of the same page does not. */
-#dashbody.enter > *{ animation: rise .34s var(--ease) both; }
+/* ── arriving on a page: once per page change, never on a data refresh ── */
+#dashbody.enter > *{ animation: rise .32s var(--ease-out) both; }
 @keyframes rise{ from{ opacity: 0; transform: translateY(6px); } to{ opacity: 1; transform: none; } }
 
-/* Sent: the button you pressed says so. */
-.btn.sent{ background: var(--mint) !important; color: color-mix(in oklab, var(--mint) 22%, #000) !important; animation: pop .4s var(--spring); }
-@keyframes pop{ 0%{ transform: scale(.92); } 60%{ transform: scale(1.04); } 100%{ transform: none; } }
-.ticking{ font-variant-numeric: tabular-nums; }
+/* ── toasts: in from where they live (below), out the same way, faster ── */
+.toast{ animation: toastin var(--t-toast) var(--ease-out) both; }
+.toast.out{ animation: toastout var(--t-exit) var(--ease-exit) both; }
+@keyframes toastout{ to{ opacity: 0; transform: translateY(8px) scale(.98); } }
+.toast svg{ width: 14px; height: 14px; flex: none; align-self: center; fill: none; stroke: var(--mint);
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.toast.bad svg{ stroke: var(--alarm); }
 
-/* Theme: colours cross-fade for the length of the switch, the icon turns. */
+/* ── outcomes on the button that caused them ── */
+.btn.sent{ background: var(--mint) !important; color: color-mix(in oklab, var(--mint) 22%, #000) !important;
+  animation: settle var(--t-state) var(--ease-out); }
+@keyframes settle{ from{ transform: scale(.96); } to{ transform: none; } }
+/* A refusal shakes: 4px over 300ms, a head shake rather than an earthquake. */
+.shake{ animation: shake .3s ease-in-out; }
+@keyframes shake{ 0%, 100%{ transform: none; } 20%, 60%{ transform: translateX(-4px); } 40%, 80%{ transform: translateX(4px); } }
+.ticking, .badge, .fig{ font-variant-numeric: tabular-nums; }
+
+/* ── theme: colours cross-fade for exactly as long as the switch; the icon turns ── */
 html.theming, html.theming *{ transition: background-color .38s var(--ease), color .38s var(--ease),
-  border-color .38s var(--ease), box-shadow .38s var(--ease), fill .38s var(--ease) !important; }
-html.theming [data-act="theme"]{ animation: turn .5s var(--spring); }
-@keyframes turn{ from{ transform: rotate(-120deg) scale(.8); } to{ transform: none; } }
+  border-color .38s var(--ease), box-shadow .38s var(--ease), fill .38s var(--ease), stroke .38s var(--ease) !important; }
+html.theming [data-act="theme"] svg{ animation: turn .45s var(--ease-out); }
+@keyframes turn{ from{ transform: rotate(-90deg) scale(.7); opacity: .4; } to{ transform: none; opacity: 1; } }
 
-/* Optimistic copy, from real counts only. */
+/* ── header icons: drawn, one stroke, one weight ── */
+.orb svg{ width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round; }
+
+/* ── the one earned moment: nobody is waiting on you ──
+   The check draws itself only when the list has just reached zero, not on
+   every repaint of an already-empty list. */
+.nempty .ok{ display: block; width: 26px; height: 26px; margin-bottom: 6px; fill: none;
+  stroke: var(--mint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.needs.celebrate .nempty .ok path{ stroke-dasharray: 22; stroke-dashoffset: 22; animation: draw .55s var(--ease-out) .12s forwards; }
+@keyframes draw{ to{ stroke-dashoffset: 0; } }
 .greet-sub{ font-size: 14px; color: var(--t3); letter-spacing: -.005em; }
 .nempty b{ color: var(--mint); font-weight: 600; }
+
+/* ── the parts browsers draw: themed, so nothing ships in a default ── */
+::selection{ background: color-mix(in oklab, var(--primary) 34%, transparent); color: var(--t1); }
+:root{ caret-color: var(--butter); accent-color: var(--butter); }
+/* Large type tightens as it grows (apple-design, typography). */
+.hero-h{ letter-spacing: -.025em; }
+
+/* ── touch screens: a coarse pointer gets targets it can hit ── */
+@media (pointer: coarse){
+  .orb{ width: 40px; height: 40px; }
+  .btn{ min-height: 40px; }
+  .nav button, .seg2 button{ padding-top: 10px; padding-bottom: 10px; }
+}
+
+/* ── the person's own settings ── */
+@media (prefers-reduced-transparency: reduce){
+  .island{ background: var(--card); }
+  .island[data-state="open"]{ background: var(--background); }
+}
+@media (prefers-contrast: more){
+  :root{ --t3: var(--t2); --t4: var(--t2); --t5: var(--t3); }
+  .island{ --isl-edge: inset 0 0 0 1.5px color-mix(in oklab, var(--foreground) 45%, transparent); }
+  :focus-visible{ outline-width: 3px; }
+}
 
 /* ══ responsive ═══════════════════════════════════════════════════ */
 @media (max-width: 1180px){
@@ -2512,7 +2638,12 @@ html.theming [data-act="theme"]{ animation: turn .5s var(--spring); }
   .dcols > .dcol.agent{ display: none; }
 }
 @media (prefers-reduced-motion: reduce){
-  *, *::before, *::after{ transition-duration: 1ms !important; animation: none !important; }
+  /* Fewer and gentler, not none (apple-design, impeccable animate): geometry
+     and movement stop, but opacity and colour still change, so a press, a
+     state and a confirmation stay legible. */
+  *, *::before, *::after{ animation: none !important;
+    transition-property: opacity, color, background-color, border-color, box-shadow !important; }
+  .l-idle, .l-peek, .l-alert, .l-call, .l-open{ filter: none !important; transform: none !important; }
   /* Killing the animation also kills the halo, which lives in its keyframes.
      The notification states are the one place that matters — the frame is
      carrying meaning, not decoration — so they get it back as a static ring.
