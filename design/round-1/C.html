@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C</title>
+<style>
+@font-face{ font-family: "Intel One Mono"; src: url("fonts/IntelOneMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face{ font-family: "Intel One Mono"; src: url("fonts/IntelOneMono-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+html{ background: #E1E9DA; }
+body{
+  margin: 0; min-height: 100vh; background: #E1E9DA; color: #18221B;
+  font-family: "Intel One Mono", ui-monospace, Consolas, monospace;
+  font-size: clamp(13px, 1.25vw, 18px); line-height: 1.7;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+/* One character grid for the whole book. Every column is a whole number of
+   characters wide, so a name, a count of days and a sum of money line up the
+   way entries in a ledger do. Three inks: the entries, the figures, the
+   references back to the message each entry came from. */
+.book{
+  padding: clamp(32px, 7vh, 88px) clamp(16px, 5vw, 80px);
+  display: grid;
+  grid-template-columns: 15ch 17ch minmax(0, 46ch) 7ch;
+  column-gap: 2ch; row-gap: 0; align-items: baseline;
+}
+.row{ display: contents; }
+.full{ grid-column: 1 / -1; }
+.c2{ grid-column: 2; }
+.c3{ grid-column: 3; }
+.c23{ grid-column: 2 / 4; }
+.c4{ grid-column: 4; }
+.fig{ color: #7A4510; }
+.ref{ color: #4F6156; }
+.head{ font-weight: 500; letter-spacing: .02em; }
+.skip{ grid-column: 1 / -1; height: 1.7em; }
+.big{ font-size: 2.6em; line-height: 1.1; letter-spacing: -.01em; }
+@media (max-width: 760px){
+  .book{ grid-template-columns: minmax(0, 1fr) 7ch; }
+  .c2, .c3, .c23{ grid-column: 1; }
+  .c4{ grid-column: 2; }
+  .row > :first-child{ grid-column: 1 / -1; margin-top: .9em; }
+}
+</style>
+</head>
+<body>
+  <main class="book">
+    <span class="full head">ChadBuddy</span>
+    <span class="full">Which relationships are decaying, why, and what is owed.</span>
+    <span class="full ref">Every claim traceable to a message.</span>
+    <span class="skip"></span>
+
+    <div class="row">
+      <span>Adrian Lim</span>
+      <span class="c2 fig">silent 148 days</span>
+      <span class="c3 fig">3 owed</span>
+      <span class="c4"></span>
+    </div>
+    <div class="row">
+      <span>Faizal Rahman</span>
+      <span class="c23">“This week hard. Next week better.”</span>
+      <span class="c4 ref">B-041</span>
+    </div>
+    <div class="row">
+      <span>Michelle Tan</span>
+      <span class="c23">“A written summary is fine for now, thanks. No need for a call this quarter.”</span>
+      <span class="c4 ref">C-051</span>
+    </div>
+    <span class="skip"></span>
+
+    <span class="c2 fig big">RM 436,600</span>
+    <span class="c23 ref">From 105 characters to 20.</span>
+    <span class="skip"></span>
+    <span class="full head">Nothing sends without you.</span>
+  </main>
+</body>
+</html>

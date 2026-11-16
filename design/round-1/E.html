@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E</title>
+<style>
+@font-face{ font-family: "League Gothic"; src: url("fonts/LeagueGothic-Condensed.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face{ font-family: "Commit Mono"; src: url("fonts/CommitMono.woff2") format("woff2"); font-weight: 200 700; font-style: normal; font-display: swap; }
+html{ background: #344150; }
+body{
+  margin: 0; min-height: 100vh; background: #344150; color: #ECF0F3; overflow-x: hidden;
+  font-family: "Commit Mono", ui-monospace, Consolas, monospace; font-weight: 400;
+  font-size: clamp(12px, 1vw, 15px); line-height: 1.55; font-variant-numeric: tabular-nums;
+}
+p{ margin: 0; }
+/* Silence is the loudest fact about a relationship, so the count of days is
+   set at the scale of the page and everything else is a footnote to it. The
+   words that qualify the silence, and what is owed because of it, take the
+   second ink. */
+.stage{ position: relative; padding: clamp(18px, 3vh, 34px) clamp(16px, 3vw, 44px) 0; }
+.who{ display: flex; justify-content: space-between; gap: 2ch; flex-wrap: wrap; }
+.num{ font-family: "League Gothic", "Arial Narrow", sans-serif; font-weight: 400;
+  font-size: clamp(220px, 58vw, 900px); line-height: .78; letter-spacing: -.01em;
+  margin: clamp(4px, 1vh, 12px) 0 0 -.03em; font-variant-numeric: lining-nums; }
+.q{ color: #F0A27F; }
+.side{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30ch), 1fr)); gap: 1.4em 3ch;
+  padding: clamp(18px, 3vh, 30px) clamp(16px, 3vw, 44px) clamp(28px, 6vh, 64px); }
+.side p{ max-width: 46ch; }
+.bold{ font-weight: 650; }
+</style>
+</head>
+<body>
+  <section class="stage">
+    <div class="who">
+      <p class="bold">Adrian Lim</p>
+      <p><span class="q">silent</span> 148 <span class="q">days</span>, <span class="q">3 owed</span></p>
+    </div>
+    <p class="num" aria-hidden="true">148</p>
+  </section>
+  <section class="side">
+    <p><span class="bold">ChadBuddy</span><br>Which relationships are decaying, why, and what is owed.</p>
+    <p>Faizal Rahman<br>“This week hard. Next week better.” B-041</p>
+    <p>Michelle Tan<br>“A written summary is fine for now, thanks. No need for a call this quarter.” C-051</p>
+    <p>From 105 characters to 20.<br>RM 436,600</p>
+    <p>Every claim traceable to a message.<br><span class="q">Nothing sends without you.</span></p>
+  </section>
+</body>
+</html>

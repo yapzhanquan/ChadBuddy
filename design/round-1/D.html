@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D</title>
+<style>
+@font-face{ font-family: "Alegreya Sans"; src: url("fonts/AlegreyaSans-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face{ font-family: "Alegreya Sans"; src: url("fonts/AlegreyaSans-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face{ font-family: "Alegreya Sans"; src: url("fonts/AlegreyaSans-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face{ font-family: "Alegreya Sans"; src: url("fonts/AlegreyaSans-Italic.ttf") format("truetype"); font-weight: 400; font-style: italic; font-display: swap; }
+p{ margin: 0; }
+html{ background: #0D0E10; }
+body{
+  margin: 0; min-height: 100vh; background: #0D0E10; color: #E6E2D8;
+  font-family: "Alegreya Sans", "Segoe UI", sans-serif; font-kerning: normal;
+  font-variant-numeric: lining-nums tabular-nums;
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: clamp(14px, 2.4vh, 26px) max(16px, 4vw) clamp(18px, 3vh, 32px);
+  box-sizing: border-box;
+}
+/* The type sits where the island sits: one short line, centred at the top
+   edge, small enough to live above someone else's work. The rest of the
+   page is the work it defers to, so it stays empty until the bottom edge,
+   where the remainder waits at the smallest size. */
+.top{ text-align: center; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.line{ font-size: clamp(14px, 1.2vw, 17px); letter-spacing: .015em; line-height: 1.3; }
+.line b{ font-weight: 700; letter-spacing: .03em; }
+.line .sp{ display: inline-block; width: 1.6em; }
+.under{ font-size: clamp(12px, .95vw, 14px); letter-spacing: .02em; font-style: italic; }
+.foot{ display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 2.4em;
+  font-size: 12px; letter-spacing: .03em; line-height: 1.5; text-align: center; }
+.foot span{ max-width: 52ch; }
+</style>
+</head>
+<body>
+  <header class="top">
+    <p class="line"><b>ChadBuddy</b><span class="sp"></span>Adrian Lim<span class="sp"></span>silent 148 days<span class="sp"></span>3 owed</p>
+    <p class="under">Faizal Rahman, “This week hard. Next week better.” B-041</p>
+  </header>
+  <footer class="foot">
+    <span>Which relationships are decaying, why, and what is owed.</span>
+    <span>Michelle Tan, “A written summary is fine for now, thanks. No need for a call this quarter.” C-051</span>
+    <span>From 105 characters to 20.</span>
+    <span>RM 436,600</span>
+    <span>Every claim traceable to a message.</span>
+    <span>Nothing sends without you.</span>
+  </footer>
+</body>
+</html>

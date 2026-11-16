@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I</title>
+<style>
+@font-face{ font-family: "Archivo"; src: url("fonts/Archivo.ttf") format("truetype"); font-weight: 100 900; font-stretch: 62% 125%; font-style: normal; font-display: swap; }
+html{ background: #D6CFBE; }
+body{
+  margin: 0; min-height: 100vh; background: #D6CFBE; color: #1F241C;
+  font-family: "Archivo", "Segoe UI", sans-serif; font-variant-numeric: lining-nums tabular-nums;
+  padding: clamp(30px, 6vh, 76px) clamp(18px, 5vw, 84px) clamp(40px, 9vh, 104px);
+}
+p{ margin: 0; }
+/* ChadBuddy's mark is a message and the reply that came back shorter. Every
+   statement here is set as that pair: the first line wide and full, its
+   partner beneath it in the same family, condensed and shorter. The figure
+   that measures the shortening takes the accent. */
+.pair{ display: grid; gap: .1em; margin-bottom: clamp(26px, 5vh, 58px); }
+.msg{ font-stretch: 125%; font-weight: 620; font-size: clamp(22px, 3.3vw, 52px); line-height: 1.02; letter-spacing: -.02em; max-width: 30ch; }
+.rep{ font-stretch: 62%; font-weight: 460; font-size: clamp(18px, 2.3vw, 34px); line-height: 1.05; color: #46523F; letter-spacing: 0; max-width: 40ch; }
+.pair.quote .msg{ font-weight: 480; font-size: clamp(19px, 2.5vw, 38px); line-height: 1.08; max-width: 38ch; }
+.acc{ color: #963A17; }
+.brand .msg{ font-weight: 860; font-size: clamp(44px, 8vw, 128px); letter-spacing: -.04em; line-height: .92; }
+</style>
+</head>
+<body>
+  <div class="pair brand">
+    <p class="msg">ChadBuddy</p>
+    <p class="rep">Nothing sends without you.</p>
+  </div>
+  <div class="pair">
+    <p class="msg">Which relationships are decaying, why, and what is owed.</p>
+    <p class="rep">Every claim traceable to a message.</p>
+  </div>
+  <div class="pair quote">
+    <p class="msg">Michelle Tan, “A written summary is fine for now, thanks. No need for a call this quarter.”</p>
+    <p class="rep">C-051</p>
+  </div>
+  <div class="pair quote">
+    <p class="msg">Faizal Rahman, “This week hard. Next week better.”</p>
+    <p class="rep">B-041</p>
+  </div>
+  <div class="pair">
+    <p class="msg">Adrian Lim, silent <span class="acc">148</span> days</p>
+    <p class="rep"><span class="acc">3</span> owed</p>
+  </div>
+  <div class="pair">
+    <p class="msg">From <span class="acc">105</span> characters</p>
+    <p class="rep">to <span class="acc">20</span>.</p>
+  </div>
+  <div class="pair">
+    <p class="msg">RM 436,600</p>
+  </div>
+</body>
+</html>

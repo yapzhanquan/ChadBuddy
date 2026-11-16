@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B</title>
+<style>
+@font-face{ font-family: "EB Garamond"; src: url("fonts/EBGaramond.woff2") format("woff2"); font-weight: 400 800; font-stretch: 75% 100%; font-style: normal; font-display: swap; }
+@font-face{ font-family: "EB Garamond"; src: url("fonts/EBGaramond-Italic.woff2") format("woff2"); font-weight: 400 800; font-stretch: 75% 100%; font-style: italic; font-display: swap; }
+html{ background: #2B1915; }
+body{
+  margin: 0; min-height: 100vh; background: #2B1915;
+  font-family: "EB Garamond", Garamond, "Times New Roman", serif; font-kerning: normal;
+  font-feature-settings: "kern", "liga", "onum";
+  color: #C4A79A;
+}
+/* Two voices, never mixed. What a client actually wrote is the only large
+   type, in the italic, in ink. Everything ChadBuddy says sits small in the
+   margin, in small capitals, beside the words it answers to. */
+.page{
+  display: grid; grid-template-columns: minmax(96px, 15fr) minmax(0, 58fr) minmax(0, 12fr);
+  column-gap: clamp(16px, 3vw, 48px);
+  padding: clamp(36px, 8vh, 96px) clamp(18px, 4vw, 64px) clamp(44px, 10vh, 120px);
+  align-items: baseline;
+}
+.m{ grid-column: 1; text-align: right; font-variant: small-caps; font-variant-numeric: oldstyle-nums tabular-nums;
+  font-size: clamp(13px, 1.05vw, 16px); line-height: 1.35; letter-spacing: .06em; }
+.q{ grid-column: 2; margin: 0; font-style: italic; font-weight: 420; color: #F4EAE0;
+  font-size: clamp(28px, 4.4vw, 66px); line-height: 1.08; letter-spacing: -.012em; hanging-punctuation: first;
+  text-wrap: balance; }
+.q.short{ font-size: clamp(34px, 6vw, 92px); line-height: 1.02; }
+.r{ grid-column: 3; font-variant: small-caps; font-variant-numeric: oldstyle-nums tabular-nums;
+  font-size: clamp(13px, 1.05vw, 16px); letter-spacing: .08em; }
+.gap{ grid-column: 1 / -1; height: clamp(40px, 9vh, 104px); }
+.notes{ grid-column: 2; display: grid; gap: .35em; font-variant: small-caps; letter-spacing: .06em;
+  font-size: clamp(13px, 1.05vw, 16px); line-height: 1.4; font-variant-numeric: oldstyle-nums proportional-nums; }
+.notes .lead{ font-variant: normal; letter-spacing: 0; font-size: clamp(16px, 1.35vw, 20px); }
+.brand{ grid-column: 1; text-align: right; font-variant: small-caps; letter-spacing: .1em; font-size: clamp(13px, 1.05vw, 16px); }
+@media (max-width: 560px){
+  .page{ grid-template-columns: minmax(0, 1fr); }
+  .m, .q, .r, .notes, .brand{ grid-column: 1; text-align: left; }
+}
+</style>
+</head>
+<body>
+  <main class="page">
+    <span class="m">Michelle Tan</span>
+    <p class="q">“A written summary is fine for now, thanks. No need for a call this quarter.”</p>
+    <span class="r">C-051</span>
+
+    <span class="gap"></span>
+
+    <span class="m">Faizal Rahman</span>
+    <p class="q short">“This week hard. Next week better.”</p>
+    <span class="r">B-041</span>
+
+    <span class="gap"></span>
+
+    <span class="brand">ChadBuddy</span>
+    <div class="notes">
+      <span class="lead">Which relationships are decaying, why, and what is owed.</span>
+      <span>Adrian Lim · silent 148 days · 3 owed</span>
+      <span>From 105 characters to 20.</span>
+      <span>RM 436,600</span>
+      <span>Every claim traceable to a message.</span>
+      <span>Nothing sends without you.</span>
+    </div>
+  </main>
+</body>
+</html>

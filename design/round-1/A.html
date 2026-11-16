@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A</title>
+<style>
+@font-face{ font-family: "Crimson Pro"; src: url("fonts/CrimsonPro.woff2") format("woff2"); font-weight: 200 900; font-style: normal; font-display: swap; }
+@font-face{ font-family: "Crimson Pro"; src: url("fonts/CrimsonPro-Italic.woff2") format("woff2"); font-weight: 200 900; font-style: italic; font-display: swap; }
+html{ background: #DCE5EC; }
+body{
+  margin: 0; min-height: 100vh; background: #DCE5EC; color: #13202F;
+  font-family: "Crimson Pro", Georgia, serif; font-kerning: normal;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+  padding: clamp(40px, 9vh, 110px) clamp(20px, 6vw, 96px) clamp(48px, 12vh, 140px) clamp(24px, 13vw, 220px);
+}
+/* The thread, from its longest message to its shortest: each turn gets a
+   narrower measure, a smaller size and a lighter weight than the one before. */
+p{ margin: 0; }
+.t1{ font-size: clamp(30px, 4.6vw, 64px); line-height: 1.04; font-weight: 640; letter-spacing: -.022em; max-width: 19ch; }
+.t2{ margin-top: clamp(22px, 3.4vh, 40px); font-size: clamp(25px, 3.4vw, 46px); line-height: 1.1; font-weight: 520; font-style: italic; letter-spacing: -.015em; max-width: 24ch; }
+.t2 .id{ font-style: normal; font-weight: 420; font-size: .5em; letter-spacing: .04em; white-space: nowrap; }
+.t3{ margin-top: clamp(20px, 3vh, 34px); font-size: clamp(21px, 2.6vw, 34px); line-height: 1.12; font-weight: 450; letter-spacing: -.01em; max-width: 21ch; }
+.t4{ margin-top: clamp(18px, 2.8vh, 30px); font-size: clamp(19px, 2.1vw, 28px); line-height: 1.15; font-weight: 400; font-style: italic; max-width: 15ch; }
+.t4 .id{ font-style: normal; font-size: .62em; letter-spacing: .04em; white-space: nowrap; }
+.t5{ margin-top: clamp(16px, 2.4vh, 26px); font-size: clamp(17px, 1.7vw, 23px); line-height: 1.18; font-weight: 360; max-width: 13ch; }
+.t6{ margin-top: clamp(14px, 2.2vh, 22px); font-size: clamp(16px, 1.45vw, 20px); line-height: 1.2; font-weight: 320; max-width: 11ch; }
+.t7{ margin-top: clamp(13px, 2vh, 20px); font-size: clamp(15px, 1.25vw, 18px); line-height: 1.22; font-weight: 290; letter-spacing: .005em; max-width: 10ch; font-variant-numeric: lining-nums tabular-nums; }
+.t8{ margin-top: clamp(12px, 1.8vh, 18px); font-size: clamp(14px, 1.1vw, 16px); line-height: 1.25; font-weight: 260; letter-spacing: .01em; max-width: 8ch; }
+.t9{ margin-top: clamp(11px, 1.6vh, 16px); font-size: 14px; line-height: 1.25; font-weight: 240; letter-spacing: .03em; }
+</style>
+</head>
+<body>
+  <p class="t1">Which relationships are decaying, why, and what is owed.</p>
+  <p class="t2">Michelle Tan. “A written summary is fine for now, thanks. No need for a call this quarter.” <span class="id">C-051</span></p>
+  <p class="t3">Every claim traceable to a message.</p>
+  <p class="t4">Faizal Rahman. “This week hard. Next week better.” <span class="id">B-041</span></p>
+  <p class="t5">Adrian Lim, silent 148 days, 3 owed.</p>
+  <p class="t6">Nothing sends without you.</p>
+  <p class="t7">From 105 characters to 20.</p>
+  <p class="t8">RM 436,600</p>
+  <p class="t9">ChadBuddy</p>
+</body>
+</html>

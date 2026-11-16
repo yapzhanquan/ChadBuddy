@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G</title>
+<style>
+@font-face{ font-family: "League Spartan"; src: url("fonts/LeagueSpartan.ttf") format("truetype"); font-weight: 100 900; font-style: normal; font-display: swap; }
+html{ background: #FFFFFF; }
+body{
+  margin: 0; min-height: 100vh; background: #FFFFFF; color: #6E685F;
+  font-family: "League Spartan", "Segoe UI", sans-serif; font-weight: 250;
+  display: grid; grid-template-rows: auto 1fr auto; box-sizing: border-box;
+  padding: clamp(24px, 5vh, 60px) clamp(18px, 5vw, 80px) clamp(20px, 4vh, 52px);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+p{ margin: 0; }
+/* Weight is permission. Everything ChadBuddy found or drafted is set thin —
+   provisional, waiting. The one human act is the heaviest type on the page,
+   and "you" is heavier still. */
+.drafted{ justify-self: end; text-align: right; display: grid; gap: .55em;
+  font-size: clamp(15px, 1.35vw, 20px); line-height: 1.25; letter-spacing: .01em; max-width: 44ch; }
+.drafted .brand{ font-weight: 400; letter-spacing: .14em; text-transform: uppercase; font-size: .8em; margin-bottom: .6em; }
+.drafted .lede{ font-weight: 200; font-size: 1.5em; line-height: 1.12; letter-spacing: -.01em; }
+.act{ align-self: end; color: #0F0E0C; font-weight: 800;
+  font-size: clamp(54px, 10.5vw, 176px); line-height: .9; letter-spacing: -.035em; max-width: 9ch; }
+.act b{ font-weight: 900; }
+.small{ margin-top: clamp(18px, 3vh, 34px); display: flex; flex-wrap: wrap; gap: .4em 2.4em;
+  font-size: clamp(12px, .95vw, 14px); letter-spacing: .02em; }
+</style>
+</head>
+<body>
+  <div class="drafted">
+    <p class="brand">ChadBuddy</p>
+    <p class="lede">Which relationships are decaying, why, and what is owed.</p>
+    <p>Adrian Lim, silent 148 days, 3 owed</p>
+    <p>Faizal Rahman, “This week hard. Next week better.” B-041</p>
+    <p>Michelle Tan, “A written summary is fine for now, thanks. No need for a call this quarter.” C-051</p>
+  </div>
+  <p class="act">Nothing sends without <b>you.</b></p>
+  <div class="small">
+    <p>RM 436,600</p>
+    <p>From 105 characters to 20.</p>
+    <p>Every claim traceable to a message.</p>
+  </div>
+</body>
+</html>

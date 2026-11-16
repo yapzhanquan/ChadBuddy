@@ -1,0 +1,172 @@
+{
+ "A.html": "design/round-1/A.html",
+ "capsules/A.md": {
+  "from": "design/round-1/capsules/A.md",
+  "contentType": "text/markdown"
+ },
+ "B.html": "design/round-1/B.html",
+ "capsules/B.md": {
+  "from": "design/round-1/capsules/B.md",
+  "contentType": "text/markdown"
+ },
+ "C.html": "design/round-1/C.html",
+ "capsules/C.md": {
+  "from": "design/round-1/capsules/C.md",
+  "contentType": "text/markdown"
+ },
+ "D.html": "design/round-1/D.html",
+ "capsules/D.md": {
+  "from": "design/round-1/capsules/D.md",
+  "contentType": "text/markdown"
+ },
+ "E.html": "design/round-1/E.html",
+ "capsules/E.md": {
+  "from": "design/round-1/capsules/E.md",
+  "contentType": "text/markdown"
+ },
+ "F.html": "design/round-1/F.html",
+ "capsules/F.md": {
+  "from": "design/round-1/capsules/F.md",
+  "contentType": "text/markdown"
+ },
+ "G.html": "design/round-1/G.html",
+ "capsules/G.md": {
+  "from": "design/round-1/capsules/G.md",
+  "contentType": "text/markdown"
+ },
+ "H.html": "design/round-1/H.html",
+ "capsules/H.md": {
+  "from": "design/round-1/capsules/H.md",
+  "contentType": "text/markdown"
+ },
+ "I.html": "design/round-1/I.html",
+ "capsules/I.md": {
+  "from": "design/round-1/capsules/I.md",
+  "contentType": "text/markdown"
+ },
+ "J.html": "design/round-1/J.html",
+ "capsules/J.md": {
+  "from": "design/round-1/capsules/J.md",
+  "contentType": "text/markdown"
+ },
+ "fonts/AlegreyaSans-Bold.ttf": {
+  "from": "design/round-1/fonts/AlegreyaSans-Bold.ttf",
+  "contentType": "font/ttf"
+ },
+ "fonts/AlegreyaSans-Italic.ttf": {
+  "from": "design/round-1/fonts/AlegreyaSans-Italic.ttf",
+  "contentType": "font/ttf"
+ },
+ "fonts/AlegreyaSans-Medium.ttf": {
+  "from": "design/round-1/fonts/AlegreyaSans-Medium.ttf",
+  "contentType": "font/ttf"
+ },
+ "fonts/AlegreyaSans-Regular.ttf": {
+  "from": "design/round-1/fonts/AlegreyaSans-Regular.ttf",
+  "contentType": "font/ttf"
+ },
+ "fonts/Archivo.ttf": {
+  "from": "design/round-1/fonts/Archivo.ttf",
+  "contentType": "font/ttf"
+ },
+ "fonts/CommitMono.woff2": {
+  "from": "design/round-1/fonts/CommitMono.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/Cormorant-Italic.ttf": {
+  "from": "design/round-1/fonts/Cormorant-Italic.ttf",
+  "contentType": "font/ttf"
+ },
+ "fonts/Cormorant.ttf": {
+  "from": "design/round-1/fonts/Cormorant.ttf",
+  "contentType": "font/ttf"
+ },
+ "fonts/CrimsonPro-Italic.woff2": {
+  "from": "design/round-1/fonts/CrimsonPro-Italic.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/CrimsonPro.woff2": {
+  "from": "design/round-1/fonts/CrimsonPro.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/EBGaramond-Italic.woff2": {
+  "from": "design/round-1/fonts/EBGaramond-Italic.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/EBGaramond.woff2": {
+  "from": "design/round-1/fonts/EBGaramond.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/IntelOneMono-Medium.woff2": {
+  "from": "design/round-1/fonts/IntelOneMono-Medium.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/IntelOneMono-Regular.woff2": {
+  "from": "design/round-1/fonts/IntelOneMono-Regular.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/Junicode-Italic.woff2": {
+  "from": "design/round-1/fonts/Junicode-Italic.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/Junicode.woff2": {
+  "from": "design/round-1/fonts/Junicode.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/LeagueGothic-Condensed.woff2": {
+  "from": "design/round-1/fonts/LeagueGothic-Condensed.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/LeagueSpartan.ttf": {
+  "from": "design/round-1/fonts/LeagueSpartan.ttf",
+  "contentType": "font/ttf"
+ },
+ "fonts/Recursive.woff2": {
+  "from": "design/round-1/fonts/Recursive.woff2",
+  "contentType": "font/woff2"
+ },
+ "fonts/licenses/AlegreyaSans-LICENSE.md": {
+  "from": "design/round-1/fonts/licenses/AlegreyaSans-LICENSE.md",
+  "contentType": "text/markdown"
+ },
+ "fonts/licenses/Archivo-OFL.txt": {
+  "from": "design/round-1/fonts/licenses/Archivo-OFL.txt",
+  "contentType": "text/plain"
+ },
+ "fonts/licenses/CommitMono-LICENSE.txt": {
+  "from": "design/round-1/fonts/licenses/CommitMono-LICENSE.txt",
+  "contentType": "text/plain"
+ },
+ "fonts/licenses/Cormorant-OFL.txt": {
+  "from": "design/round-1/fonts/licenses/Cormorant-OFL.txt",
+  "contentType": "text/plain"
+ },
+ "fonts/licenses/CrimsonPro-OFL.txt": {
+  "from": "design/round-1/fonts/licenses/CrimsonPro-OFL.txt",
+  "contentType": "text/plain"
+ },
+ "fonts/licenses/EBGaramond-OFL.txt": {
+  "from": "design/round-1/fonts/licenses/EBGaramond-OFL.txt",
+  "contentType": "text/plain"
+ },
+ "fonts/licenses/IntelOneMono-OFL.txt": {
+  "from": "design/round-1/fonts/licenses/IntelOneMono-OFL.txt",
+  "contentType": "text/plain"
+ },
+ "fonts/licenses/Junicode-OFL.txt": {
+  "from": "design/round-1/fonts/licenses/Junicode-OFL.txt",
+  "contentType": "text/plain"
+ },
+ "fonts/licenses/LeagueGothic-OFL.md": {
+  "from": "design/round-1/fonts/licenses/LeagueGothic-OFL.md",
+  "contentType": "text/markdown"
+ },
+ "fonts/licenses/LeagueSpartan-OFL.txt": {
+  "from": "design/round-1/fonts/licenses/LeagueSpartan-OFL.txt",
+  "contentType": "text/plain"
+ },
+ "fonts/licenses/Recursive-OFL.txt": {
+  "from": "design/round-1/fonts/licenses/Recursive-OFL.txt",
+  "contentType": "text/plain"
+ }
+}

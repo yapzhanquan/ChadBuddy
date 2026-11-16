@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J</title>
+<style>
+@font-face{ font-family: "Junicode"; src: url("fonts/Junicode.woff2") format("woff2"); font-weight: 300 700; font-stretch: 75% 125%; font-style: normal; font-display: swap; }
+@font-face{ font-family: "Junicode"; src: url("fonts/Junicode-Italic.woff2") format("woff2"); font-weight: 300 700; font-stretch: 75% 125%; font-style: italic; font-display: swap; }
+html{ background: #0F1D18; }
+body{
+  margin: 0; min-height: 100vh; background: #0F1D18; color: #ECE3CB;
+  font-family: "Junicode", Garamond, serif; font-feature-settings: "kern", "liga", "onum", "pnum";
+  text-align: center; line-height: 1.45;
+  padding: clamp(36px, 8vh, 100px) max(18px, 8vw) clamp(44px, 10vh, 120px);
+}
+p{ margin: 0; }
+/* Money held on behalf of people. The sum is set like a sum on a deed —
+   centred, old-style figures, the largest thing on the page — and the
+   people around it like signatories, in spaced small capitals. Their own
+   words keep their italic. Four inks: the document, the names, the words of
+   the clients, and what is owed. */
+.doc{ max-width: 46em; margin: 0 auto; display: grid; gap: clamp(18px, 3.4vh, 38px); justify-items: center; }
+.brand{ font-variant: small-caps; letter-spacing: .32em; font-size: clamp(13px, 1.05vw, 16px); padding-left: .32em; }
+.lede{ font-size: clamp(17px, 1.6vw, 23px); font-weight: 400; max-width: 30ch; }
+.sum{ font-size: clamp(56px, 11vw, 168px); line-height: .95; font-weight: 400; letter-spacing: -.01em; font-stretch: 92%; }
+.sum .cur{ font-variant: small-caps; font-size: .32em; letter-spacing: .2em; vertical-align: .9em; margin-right: .3em; }
+.names{ display: grid; gap: clamp(14px, 2.6vh, 28px); justify-items: center; max-width: 40em; }
+.sig{ display: grid; gap: .3em; justify-items: center; }
+.who{ color: #C2AE7C; font-variant: small-caps; letter-spacing: .22em; font-size: clamp(14px, 1.15vw, 17px); padding-left: .22em; }
+.said{ color: #98C2AD; font-style: italic; font-size: clamp(17px, 1.7vw, 25px); max-width: 34ch; }
+.ref{ color: #98C2AD; font-variant: small-caps; letter-spacing: .14em; font-size: .8em; }
+.owed{ color: #E58A6B; }
+.close{ font-size: clamp(13px, 1.05vw, 16px); letter-spacing: .04em; display: grid; gap: .3em; }
+.close .last{ font-variant: small-caps; letter-spacing: .18em; font-size: 1.1em; }
+</style>
+</head>
+<body>
+  <main class="doc">
+    <p class="brand">ChadBuddy</p>
+    <p class="lede">Which relationships are decaying, why, and what is owed.</p>
+    <p class="sum"><span class="cur">RM</span>436,600</p>
+    <div class="names">
+      <div class="sig"><p class="who">Michelle Tan</p><p class="said">“A written summary is fine for now, thanks. No need for a call this quarter.”</p><p class="ref">C-051</p></div>
+      <div class="sig"><p class="who">Faizal Rahman</p><p class="said">“This week hard. Next week better.”</p><p class="ref">B-041</p></div>
+      <div class="sig"><p class="who">Adrian Lim</p><p>silent 148 days, <span class="owed">3 owed</span></p></div>
+    </div>
+    <div class="close">
+      <p>From 105 characters to 20.</p>
+      <p>Every claim traceable to a message.</p>
+      <p class="last">Nothing sends without you.</p>
+    </div>
+  </main>
+</body>
+</html>

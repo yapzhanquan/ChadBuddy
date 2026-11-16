@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChadBuddy — relationship decay for financial advisors</title>
 <meta name="description" content="ChadBuddy reads the Telegram history an advisor already has and shows which client relationships are decaying, why, and what is owed — every claim traceable to a message.">
-<link rel="stylesheet" href="/fonts.css">
 <script>
 /* Before first paint: inside the Tauri shell the OS paints the backdrop, so the
    page drops its simulated desktop and lets the real one show through. */
@@ -66,308 +65,176 @@ try {
 :root{
   color-scheme: dark;
 
-  --background: #232136;              /* base    */
-  --foreground: #e0def4;              /* text    */
-  --card: #2a273f;                    /* surface */
-  --card-foreground: #e0def4;
-  --popover: #2a273f;
-  --popover-foreground: #e0def4;
-  --primary: #c4a7e7;                 /* iris    */
-  --primary-foreground: #232136;
-  --secondary: #393552;               /* overlay */
-  --secondary-foreground: #e0def4;
-  --muted: #393552;
-  --muted-foreground: #908caa;        /* subtle  */
-  --accent: #44415a;                  /* highlight-med */
-  --accent-foreground: #e0def4;
-  --destructive: #eb6f92;             /* love    */
-  --destructive-foreground: #232136;
-  --border: #44415a;
-  --input: #44415a;
-  --ring: #c4a7e7;
-  --chart-1: #3e8fb0;   /* pine */
-  --chart-2: #9ccfd8;   /* foam */
-  --chart-3: #f6c177;   /* gold */
-  --chart-4: #ea9a97;   /* rose */
-  --chart-5: #c4a7e7;   /* iris */
+  /* ── the ink palette (dark) ──
+     The interface is ink: near-black and near-white, like the island itself.
+     Colour carries only two meanings, both things the advisor acts on — how
+     warm a relationship is (warm amber, cooling blue, cold grey) and time
+     pressure (red is overdue or waiting on you, green is clear). Anything a
+     colour cannot justify with "this tells you what to do" is neutral. */
+  --ink: #EEF0ED;  --ink-2: #BFC4C0;  --ink-3: #959B97;  --on-ink: #0F1110;
+  --bg: #0F1110;   --surface: #181A19; --sunk: #121413;
+  --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.13);
+  --island: #000000; --island-fg: #F4F5F3; --island-mute: #9EA39F;
+  --warm: #F0A050;  --warm-soft: rgba(240,160,80,.14);
+  --cool: #7FAEDD;  --cool-soft: rgba(127,174,221,.13);
+  --cold: #9AA2B2;  --cold-soft: rgba(154,162,178,.13);
+  --late: #FF7B66;  --late-soft: rgba(255,123,102,.12);
+  --clear: #6FCF97; --clear-soft: rgba(111,207,151,.12);
+  --shadow: 0 30px 80px -30px rgba(0,0,0,.85), 0 2px 10px rgba(0,0,0,.4);
+
+  /* The design system's slots, filled from the ink palette. Nothing else in
+     the sheet writes a colour down; everything below is derived from these. */
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--on-ink);
+  --secondary: #1E2120;
+  --secondary-foreground: var(--ink);
+  --muted: #1E2120;
+  --muted-foreground: var(--ink-3);
+  --accent: #2A2E2B;
+  --accent-foreground: var(--ink);
+  --destructive: var(--late);
+  --destructive-foreground: var(--on-ink);
+  --border: var(--line-2);
+  --input: var(--line-2);
+  --ring: var(--ink);
+  --chart-1: var(--cool);
+  --chart-2: var(--cool);
+  --chart-3: var(--warm);
+  --chart-4: var(--cold);
+  --chart-5: var(--ink-2);
   --radius: 1rem;
 
-  --shadow-2xs: 0 1px 10px 0px hsl(0 0% 0% / 0.03);
-  --shadow-xs:  0 1px 10px 0px hsl(0 0% 0% / 0.03);
-  --shadow-sm:  0 1px 10px 0px hsl(0 0% 0% / 0.05), 0 1px 2px -1px hsl(0 0% 0% / 0.05);
-  --shadow:     0 1px 10px 0px hsl(0 0% 0% / 0.05), 0 1px 2px -1px hsl(0 0% 0% / 0.05);
-  --shadow-md:  0 1px 10px 0px hsl(0 0% 0% / 0.05), 0 2px 4px -1px hsl(0 0% 0% / 0.05);
-  --shadow-lg:  0 1px 10px 0px hsl(0 0% 0% / 0.05), 0 4px 6px -1px hsl(0 0% 0% / 0.05);
-  --shadow-xl:  0 1px 10px 0px hsl(0 0% 0% / 0.05), 0 8px 10px -1px hsl(0 0% 0% / 0.05);
-  --shadow-2xl: 0 1px 10px 0px hsl(0 0% 0% / 0.13);
+  --shadow-2xs: 0 1px 2px rgba(0,0,0,.2);
+  --shadow-xs:  0 1px 2px rgba(0,0,0,.2);
+  --shadow-sm:  0 1px 3px rgba(0,0,0,.25);
+  --shadow-md:  0 2px 8px rgba(0,0,0,.3);
+  --shadow-lg:  0 8px 24px -8px rgba(0,0,0,.45);
+  --shadow-xl:  0 14px 34px -12px rgba(0,0,0,.6);
+  --shadow-2xl: var(--shadow);
 
-  /* ── the type stacks ──
-     Three faces carrying three jobs, the split Alché uses: one face for
-     headings, one for reading, one for the uppercase labels above them.
-
-     Acumin Pro and Kozuka Gothic Pr6N are Adobe Fonts. They cannot be
-     self-hosted, and fonts.css exists precisely because the Tauri shell loads
-     from disk with no network — so each is named first and backed by the
-     closest open face from the same drawing tradition, base64'd in fonts.css:
-
-       Acumin Pro        → Source Sans 3   (Robert Slimbach, same designer,
-                                            same neo-grotesque skeleton)
-       Kozuka Gothic Pr6N → Noto Sans JP   (Adobe/Google's open gothic, the
-                                            direct descendant of Kozuka)
-
-     A machine with Creative Cloud installed renders the real faces; every
-     other machine gets a twin close enough that the metrics barely move. */
-  --sans: "IBM Plex Sans JP", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "Google Sans Code", "Geist Mono", ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
-
-  /* The uppercase mini-headings — stat labels, chips, the brand mark. Kozuka's
-     even, open caps are what make wide tracking read as deliberate rather than
-     as a sans stretched apart. Numbers stay on --mono: the figures in this app
-     have to line up in columns, and neither of these faces is tabular. */
-  --label: "Kozuka Gothic Pr6N", "KozGoPr6N", "Noto Sans JP", var(--sans);
-
-  /* Titles get their own face rather than the body sans cut tight.
-     A UI sans set large is legible but characterless — it reads as text that
-     happens to be big. Acumin is a neo-grotesque built for exactly this: a
-     tighter aperture and a firmer stroke than Plex, which holds at 26–46px
-     where a UI face goes slack. It carries headings only, so the two never sit
-     close enough to compete. */
-  --display: "Acumin Pro", "Acumin Variable Concept", "Source Sans 3", var(--sans);
-  /* The one place a real serif still earns its keep: the italic pull-quote at
-     the foot of a queue. The display face does have a true italic now, but a
-     sans italic there reads as emphasis inside the UI rather than as a change
-     of voice — the serif is what makes the quote sound like someone else
-     speaking. --serif means this and only this. */
-  --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  /* ── type: the platform's own faces ──
+     SF Pro on a Mac, Segoe UI Variable on Windows. A product that lives on top
+     of the advisor's desktop should look like it belongs to that desktop, not
+     like a brand that arrived from somewhere else. One family carries text,
+     headings and labels; sizes and weights carry the hierarchy. Monospace is
+     kept for the one place exact characters matter: message ids. */
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --label: var(--sans);
+  --mono: var(--sans);
+  --code: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  --serif: var(--sans);
 
   --morph: cubic-bezier(.32,.94,.28,1);
   --ease:  cubic-bezier(.32,.72,.28,1);
 
-  /* ── bridge: surfaces ──
-     The plane stays genuinely translucent: the desktop has to read through it,
-     that is the whole premise of the overlay. Compact states sit lighter
-     because they carry one line of text; the open dashboard steps up because a
-     wall of numbers has to survive a white document underneath it. */
-  /* Text sits on top of the plane at full strength, so the plane is the entire
-     contrast budget — every point of transparency here has to be paid for by
-     darker type in the --t ramp below. 71% is the lowest the compact states go
-     while the 9px labels still clear 4:1 over a black wallpaper; past that the
-     ramp runs out of room to compensate and the metadata starts disappearing
-     again. If this needs to go lower, the labels have to get bigger first. */
-  --plane:      linear-gradient(color-mix(in oklab, var(--card) 71%, transparent),
-                                color-mix(in oklab, var(--background) 77%, transparent));
-  --plane-open: linear-gradient(color-mix(in oklab, var(--card) 86%, transparent),
-                                color-mix(in oklab, var(--background) 90%, transparent));
-  /* The boxes carry their own card backing now — the glassy look lives in
-     the plane BETWEEN tiles, not through them, so text never fights the
-     desktop wallpaper behind the window.
-
-     And the boxes are GLACIAL: the ground stays Rosé Pine, the tiles sit on
-     it in a pale powder blue of the same low-chroma temperament — colder
-     hue, same quietness — so a box reads as a box without needing a border.
-     Surface tint only, never an ink. */
-  --glacial:   #a8c8dc;
-  --mint:      #a9d9b6;   /* task on track — green means nothing else here */
-  --mint-hi:   #d6eedd;
-  --tile:      color-mix(in oklab, var(--glacial) 11%, color-mix(in oklab, var(--card) 72%, transparent));
-  --tile-2:    color-mix(in oklab, var(--glacial) 12%, color-mix(in oklab, var(--card) 80%, transparent));
-  /* wells — a step *down* from the plane, which on the light ramp means ink */
-  /* Wells go DARK glacial — glacial is a light hue, so an inset surface
-     mixes only a whisper of it into the base and reads colder, not
-     brighter. Measured: every ink on these stays over 4.6:1. */
-  --deep:      color-mix(in oklab, var(--glacial) 7%, var(--background));
-  --deep-2:    color-mix(in oklab, var(--glacial) 11%, var(--background));
+  /* ── bridge: the vocabulary the island was built in, on the new palette ── */
+  /* The compact island is a solid black capsule in either theme, the way a
+     notch is: it never borrows from the desktop behind it. */
+  --plane: var(--island);
+  --plane-open: var(--bg);
+  --glacial: var(--ink);
+  --mint: var(--clear);
+  --mint-hi: var(--clear);
+  --tile: var(--surface);
+  --tile-2: color-mix(in oklab, var(--ink) 4%, var(--surface));
+  --deep: var(--sunk);
+  --deep-2: color-mix(in oklab, var(--ink) 6%, var(--sunk));
   --chip-dark: var(--secondary);
 
-  /* ── bridge: edges ──
-     Inset rings, never borders, so an edge never adds to the box model. */
-  --edge:   inset 0 0 0 1px var(--border);
-  --edge-2: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent);
-  --edge-3: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 24%, transparent);
-  --hair:   color-mix(in oklab, var(--foreground) 10%, transparent);
-  --hair-2: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --edge:   inset 0 0 0 .5px var(--line-2);
+  --edge-2: inset 0 0 0 1px var(--line-2);
+  --edge-3: inset 0 0 0 1px var(--line-2);
+  --hair:   var(--line);
+  --hair-2: var(--line-2);
 
-  /* the absence texture — a hatch means "not measured", never "low" */
   --hatch: repeating-linear-gradient(135deg,
     color-mix(in oklab, var(--foreground) 10%, transparent) 0 1px, transparent 1px 7px);
 
-  /* ── bridge: accent ──
-     --butter is the one emphasis colour; --butter-d is the ink that sits on
-     it. --iris is the cool counterweight that keeps nothing accent-only. */
-  --butter:   var(--primary);
-  --butter-d: var(--primary-foreground);
-  --butter-a: color-mix(in oklab, var(--primary) 14%, transparent);
-  --butter-b: color-mix(in oklab, var(--primary) 26%, transparent);
-  --butter-ink: color-mix(in oklab, var(--primary) 62%, var(--foreground));
-  /* Not --chart-1: that is a warm terracotta, and a red-orange behind a neutral
-     metric reads as an alarm rather than as a third colour. The counterweight
-     has to be genuinely cool and clearly not a status band, so it is a
-     low-chroma indigo pitched to sit in the same muted world as the rest.
+  --butter:   var(--ink);
+  --butter-d: var(--on-ink);
+  --butter-a: color-mix(in oklab, var(--ink) 9%, transparent);
+  --butter-b: color-mix(in oklab, var(--ink) 18%, transparent);
+  --butter-ink: var(--ink);
+  /* "The assistant" was iris; it is ink now — machine prose is marked by its
+     label, not by a hue that means nothing to act on. */
+  --iris:   var(--ink-2);
+  --iris-a: color-mix(in oklab, var(--ink) 8%, transparent);
+  --iris-b: color-mix(in oklab, var(--ink) 26%, transparent);
+  --foam:   var(--cool);
 
-     Both of these are *lighter* than the accent rather than darker, which is
-     the inversion the dark ramp forces: they set type and small marks against
-     the plane, so they carry the contrast the way --i-* does in the status
-     pairs. Left at their old light-ramp lightness they came out near-black on
-     the base and the brand mark disappeared into it. */
-  --iris:     oklch(0.7800 0.0850 285);
-  --iris-a:   color-mix(in oklab, var(--iris) 16%, transparent);
-  --iris-b:   color-mix(in oklab, var(--iris) 32%, transparent);
-  --foam:     oklch(0.8000 0.0700 196);
+  --gold:     var(--warm);
+  --gold-hi:  var(--warm);
+  --alarm:    var(--late);
+  --alarm-hi: var(--late);
+  --love:     var(--late);
 
-  /* ── bridge: the lit frame ──
-     Notification hues, and the one place the palette steps outside itself.
-     --primary is near-black on this ramp, which is right for a chip and useless
-     for a light: a frame has to glow, so gold and red are named directly rather
-     than derived. --*-hi is the hot centre of the travelling band, a lighter
-     step of the same hue so the sweep reads as a highlight rather than as a
-     second colour crossing the first. */
-  --gold:     #f6c177;                /* gold */
-  --gold-hi:  #fbe0b0;
-  --alarm:    #eb6f92;                /* love */
-  --alarm-hi: #f5a8bd;
-  /* --love was used in nine places and never defined; it is the alarm hue. */
-  --love:     var(--alarm);
+  /* Relationship temperature. Healthy is warm, watch is cooling, slipping is
+     cold, decaying is the red that means "this one needs you". */
+  --m-good: var(--warm);  --i-good: var(--warm);
+  --m-warn: var(--cool);  --i-warn: var(--cool);
+  --m-ser:  var(--cold);  --i-ser:  var(--cold);
+  --m-crit: var(--late);  --i-crit: var(--late);
 
-  /* ── bridge: status ──
-     MARK fills a shape, INK sets type. The pair is ordered by which one has to
-     survive the surface: on the old light ramp INK was the darker of the two,
-     and on this dark ramp that inverts — INK is now the lighter, because it is
-     the one holding against a dark plane. MARK only ever appears mixed down to
-     a low-alpha fill, so it takes the deeper step.
+  --rose:    var(--warm);
+  --rose-hi: var(--warm);
 
-     Four bands, on the palette's own accents: pine/foam steady, gold watch,
-     rose slipping, love gone. */
-  --m-good: #3e8fb0;  --i-good: #9ccfd8;   /* pine  → foam */
-  --m-warn: #f6c177;  --i-warn: #f6c177;   /* gold        */
-  --m-ser:  #ea9a97;  --i-ser:  #ea9a97;   /* rose        */
-  --m-crit: #eb6f92;  --i-crit: #f5a0b8;   /* love, ink lifted for text on tiles */
-
-  /* ── hue = meaning, the whole palette working ──
-     The audit found rose and pine painting zero pixels and gold and foam
-     locked inside the calendar, which is why the app read as one purple.
-     The assignment, so every use can say why: iris is the assistant and the
-     brand; foam is the client's side and live evidence; pine is structure
-     and steady state (fills and dots, never text — it is too dark to be
-     ink); gold is time and money; rose is the relationship — the personal
-     facts worth remembering; love is alarm, and only alarm.
-
-     The -hi steps exist because of the audit's one repeated failure: a
-     saturated ink on a wash of its own hue. Chips keep their hue by pairing
-     a LIGHTER ink with a fill mixed toward the BACKGROUND — darker fill,
-     brighter text, same identity, and the ratios clear 4.5:1. */
-  --rose:     #ea9a97;
-  --rose-hi:  #f5c2c0;
-
-  /* ── bridge: elevation ──
-     The system's shadow scale is tuned for cards sitting on a page. The
-     island is a floating overlay on someone's actual desktop, so lift-3 adds
-     one long, low-opacity throw on top of the system's near shadow rather
-     than replacing it — same colour, same 10px near blur, more distance. */
   --lift-1: var(--shadow-sm);
-  --lift-2: var(--shadow-md), 0 10px 22px -10px hsl(0 0% 0% / 0.10);
-  --lift-3: var(--shadow-xl), 0 28px 56px -22px hsl(0 0% 0% / 0.22);
+  --lift-2: var(--shadow-md);
+  --lift-3: var(--shadow);
 }
 
-/* The text ramp: five steps of one colour, so they stay in a fixed relationship
-   and there is one value to change instead of five.
-
-   Mixed toward --card, NOT toward transparent, and this is the whole point.
-   The plane the app sits on is translucent, so a translucent grey stacks two
-   unknowns: as the user's wallpaper darkens the plane composites darker AND
-   the muted text lightens toward it, and the contrast between them collapses
-   from both ends at once. Measured against a black wallpaper the old alpha
-   ramp put --t4 at 2.0:1 and --t5 at 1.6:1 — labels and timestamps were
-   genuinely invisible.
-
-   Mixing toward the opaque card colour instead pins every step to a fixed
-   grey. The text no longer tracks the backdrop, so the only variable left is
-   the plane, and the ramp holds over anything the desktop puts behind it. The
-   steps are darker than the alphas they replace for the same reason. */
+/* The text ramp: three real steps, the rest aliases, so nothing between them
+   drifts into a grey that fails contrast. */
 :root{
-  --t1: var(--foreground);
-  --t2: color-mix(in oklab, var(--foreground) 90%, var(--card));
-  --t3: color-mix(in oklab, var(--foreground) 86%, var(--card));
-  --t4: color-mix(in oklab, var(--foreground) 79%, var(--card));
-  --t5: color-mix(in oklab, var(--foreground) 78%, var(--card));
+  --t1: var(--ink);
+  --t2: var(--ink-2);
+  --t3: var(--ink-3);
+  --t4: var(--ink-3);
+  --t5: var(--ink-3);
 
-  /* radius scale — everything is derived from the system's 1rem */
-  --r-sm: calc(var(--radius) - 10px);   /*  6px — chips, ticks   */
-  --r-md: calc(var(--radius) - 5px);    /* 11px — cells, bubbles */
-  --r-lg: calc(var(--radius));          /* 16px — cards          */
-  --r-xl: calc(var(--radius) + 4px);    /* 20px — tiles, panels  */
-  --r-2xl:calc(var(--radius) + 6px);    /* 22px — the island     */
+  --r-sm: 6px;    /* chips, ticks   */
+  --r-md: 10px;   /* cells, bubbles */
+  --r-lg: 14px;   /* rows           */
+  --r-xl: 16px;   /* cards          */
+  --r-2xl: 26px;  /* the island     */
 }
 
-/* ── light: Rosé Pine Dawn ──
-   The same palette family as Moon, so every hue keeps its meaning and only
-   the lightness flips. Set by the ☀/☾ orb in the header (data-theme on
-   <html>, remembered per machine). Everything derived above — the t-ramp,
-   the planes, tiles, tints — is a color-mix of these tokens, so it follows.
-
-   One rule carried over from the dark ramp, inverted: chip text (the -hi
-   steps and the --i-* inks) has to be the DARKER partner here, because it now
-   sits on a pale fill. Moon's -hi steps were lighter for the same reason. */
+/* ── light ── the same meanings, lightness flipped. */
 :root[data-theme="light"]{
   color-scheme: light;
-
-  --background: #faf4ed;              /* base    */
-  --foreground: #575279;              /* text    */
-  --card: #fffaf3;                    /* surface */
-  --card-foreground: #575279;
-  --popover: #fffaf3;
-  --popover-foreground: #575279;
-  --primary: #5e4a76;                 /* iris, deepened to clear 4.5:1 on every tint */
-  --primary-foreground: #fffaf3;
-  --secondary: #f2e9e1;               /* overlay */
-  --secondary-foreground: #575279;
-  --muted: #f2e9e1;
-  --muted-foreground: #797593;        /* subtle  */
-  --accent: #dfdad9;                  /* highlight-med */
-  --accent-foreground: #575279;
-  --destructive: #b4637a;             /* love    */
-  --destructive-foreground: #fffaf3;
-  --border: #dfdad9;
-  --input: #dfdad9;
-  --ring: #5e4a76;
-  --chart-1: #286983;   /* pine */
-  --chart-2: #56949f;   /* foam */
-  --chart-3: #ea9d34;   /* gold */
-  --chart-4: #d7827e;   /* rose */
-  --chart-5: #907aa9;   /* iris */
-
-  --glacial:  #56949f;
-  --mint:     #6aa47e;
-  --mint-hi:  #2f6f4a;
-  --iris:     #6b5682;
-  --foam:     #47777d;
-  --gold:     #955400;
-  --gold-hi:  #7f4800;
-  --alarm:    #a7576e;
-  --alarm-hi: #8c3a52;
-  --rose:     #d7827e;
-  --rose-hi:  #a4524e;
-
-  --m-good: #56949f;  --i-good: #286983;
-  --m-warn: #ea9d34;  --i-warn: #94580f;
-  --m-ser:  #d7827e;  --i-ser:  #a4524e;
-  --m-crit: #b4637a;  --i-crit: #8c3a52;
-
-  /* The dark ramp's 79-86% mixes read 3.6-4.0:1 on Dawn's paper. */
-  --t3: color-mix(in oklab, var(--foreground) 94%, var(--card));
-  --t4: color-mix(in oklab, var(--foreground) 94%, var(--card));
-  --t5: color-mix(in oklab, var(--foreground) 94%, var(--card));
-  /* The translucent plane was tuned for the dark ramp; over a dark desktop
-     Dawn's 71% let it through (pill text 4.05:1, peek date 2.35:1). */
-  --plane: linear-gradient(color-mix(in oklab, var(--card) 94%, transparent), color-mix(in oklab, var(--background) 96%, transparent));
-  --plane-open: linear-gradient(color-mix(in oklab, var(--card) 96%, transparent), color-mix(in oklab, var(--background) 97%, transparent));
+  --ink: #111412;  --ink-2: #474D49;  --ink-3: #6B716D;  --on-ink: #FFFFFF;
+  --bg: #F4F5F3;   --surface: #FFFFFF; --sunk: #ECEEEB;
+  --line: rgba(17,20,18,.09); --line-2: rgba(17,20,18,.15);
+  --island: #050505; --island-fg: #F4F5F3; --island-mute: #9EA39F;
+  --warm: #A85A12;  --warm-soft: rgba(201,115,28,.13);
+  --cool: #3E6E9E;  --cool-soft: rgba(62,110,158,.12);
+  --cold: #5F6778;  --cold-soft: rgba(110,118,134,.13);
+  --late: #C2321F;  --late-soft: rgba(194,50,31,.10);
+  --clear: #2C7D52; --clear-soft: rgba(44,125,82,.11);
+  --shadow: 0 30px 70px -28px rgba(10,12,11,.45), 0 2px 10px rgba(10,12,11,.06);
+  --secondary: #ECEEEB;
+  --muted: #ECEEEB;
+  --accent: #E1E4E0;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.08);
+  --shadow-md: 0 2px 8px rgba(0,0,0,.08);
+  --shadow-lg: 0 8px 24px -8px rgba(0,0,0,.18);
+  --shadow-xl: 0 14px 34px -12px rgba(0,0,0,.25);
 }
+
 /* The few inks written as literals below, for the dark ramp only. */
 :root[data-theme="light"] .nxw .odue,
 :root[data-theme="light"] .cseg[data-seg="overdue"],
 :root[data-theme="light"] .clate,
 :root[data-theme="light"] .contract .cbody .odue{ color: var(--i-crit); }
 :root[data-theme="light"] .tdate{ color-scheme: light; }
-:root[data-theme="light"] .fpill.on{ background: #3f6f74; }
+:root[data-theme="light"] .fpill.on{ background: var(--ink); }
 
 *{ box-sizing: border-box; }
 html{ -webkit-text-size-adjust: 100%; }
@@ -1162,7 +1029,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .nxgo:hover{ background: var(--deep); }
 .nxt{ font-size: 11px; color: var(--t2); line-height: 1.3; }
 .nxw{ font-family: var(--mono); font-size: 11px; color: var(--t4); }
-.nxw .odue{ color: #f9cdd9; font-weight: 600; }
+.nxw .odue{ color: var(--late); font-weight: 600; }
 .nxrow .trm, .apitem .trm{ width: 18px; height: 18px; flex: none; border-radius: var(--r-sm);
   font-size: 11px; display: grid; place-items: center; background: none; border: 0;
   cursor: pointer; color: var(--t4); }
@@ -1455,7 +1322,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .tchip.urg-today{ background: var(--gold); box-shadow: none; }
 .tchip.urg-today .tt, .tchip.urg-today .tk{ color: var(--background); }
 .tchip.urg-today .tk:hover{ background: color-mix(in oklab, var(--background) 18%, transparent); color: var(--background); }
-.tchip.urg-today .tlate{ color: #8c1d3f; font-weight: 700; }
+.tchip.urg-today .tlate{ color: var(--on-ink); font-weight: 700; }
 .tchip.urg-over{ background: var(--alarm); box-shadow: none; }
 .tchip.urg-over .tt, .tchip.urg-over .tk, .tchip.urg-over .tlate{ color: var(--background); }
 .tchip.urg-over .tk:hover{ background: color-mix(in oklab, var(--background) 18%, transparent); color: var(--background); }
@@ -1483,7 +1350,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   cursor: pointer; transition: background .16s var(--ease); }
 .cseg:hover{ background: color-mix(in oklab, var(--gold) 18%, transparent); }
 .cseg.on{ background: color-mix(in oklab, var(--gold) 80%, var(--background)); color: var(--background); }
-.cseg[data-seg="overdue"]{ color: #f9cdd9; font-weight: 600; }
+.cseg[data-seg="overdue"]{ color: var(--late); font-weight: 600; }
 .cseg[data-seg="overdue"].on{ background: color-mix(in oklab, var(--love) 80%, var(--background)); color: var(--background); }
 .cdetail{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px;
   padding: 10px 12px; border-radius: var(--r-md);
@@ -1494,12 +1361,12 @@ html[data-shell="tauri"] #desk{ display: none; }
 .cdetail .ctime{ font-family: var(--mono); font-size: 11px; color: var(--t3); }
 .cdetail .cttl{ font-size: 12.5px; color: var(--t1); }
 .cdetail .cmin{ font-family: var(--mono); font-size: 11px; color: var(--t4); margin-left: auto; }
-.clate{ font-family: var(--mono); font-size: 11px; color: #f9cdd9; flex: none; }
+.clate{ font-family: var(--mono); font-size: 11px; color: var(--late); flex: none; }
 .contract.clear{ background: color-mix(in oklab, var(--foam) 7%, transparent); }
 .contract .clabel{ font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
   text-transform: uppercase; color: var(--t3); }
 .contract .cbody{ font-size: 12.5px; color: var(--t1); }
-.contract .cbody .odue{ color: #f9cdd9; font-weight: 600; }
+.contract .cbody .odue{ color: var(--late); font-weight: 600; }
 .contract .cnote{ font-family: var(--mono); font-size: 11px; color: var(--t4); margin-left: auto; }
 
 /* The day page plan. */
@@ -2690,6 +2557,429 @@ html.theming [data-act="theme"] svg{ animation: turn .45s var(--ease-out); }
                 0 0 20px 1px color-mix(in oklab, var(--frame) 30%, transparent),
                 var(--lift-3);
   }
+}
+
+/* ══ the redesign layer ═════════════════════════════════════════════
+   Everything above this line is the app as it was, re-pointed at the ink
+   palette by the token block. Everything below is the redesign itself:
+   the island as a black capsule, the sheet's chrome, the shared atoms, and
+   the new pages (Today, Plan · Today, the client orbit, the market pulse).
+   It sits last so it wins at equal specificity without !important.
+   New components carry a `p-` prefix so nothing here can collide with an
+   older class of the same name. */
+
+/* ── the compact island: a black capsule in either theme ── */
+.island:not([data-state="open"]){
+  background: var(--island);
+  --isl-edge: inset 0 0 0 1px rgba(255,255,255,.08);
+  --isl-seat: 0 0 0 0 transparent;
+  box-shadow: var(--isl-edge), 0 12px 30px -12px rgba(0,0,0,.55);
+}
+/* Inside the capsule the palette is always the dark one, whatever the sheet
+   uses — the island never changes colour with the theme, like a notch. */
+.l-idle, .l-peek, .l-alert, .l-call{
+  --t1: #F4F5F3; --t2: #D9DCD9; --t3: #B4B9B5; --t4: #9EA39F; --t5: #9EA39F;
+  --foreground: #F4F5F3; --hair: rgba(255,255,255,.1);
+  --butter: #F4F5F3; --butter-d: #050505; --butter-a: rgba(255,255,255,.14); --butter-ink: #F4F5F3;
+  --iris: #BFC4C0; --foam: #7FAEDD; --gold: #F0A050; --alarm: #FF7B66; --love: #FF7B66;
+  --m-good: #F0A050; --m-crit: #FF7B66; --i-crit: #FF7B66; --destructive: #FF7B66;
+  color: #F4F5F3;
+}
+.island[data-state="idle"]{ width: 264px; height: 38px; border-radius: 19px; }
+.island[data-state="idle"]:hover{ --isl-edge: inset 0 0 0 1px rgba(255,255,255,.2); }
+.island[data-state="peek"]{ width: 468px; height: 176px; border-radius: 28px; }
+.island[data-state="alert"]{ width: 384px; height: 54px; border-radius: 27px; }
+.island[data-state="call"]{ width: 404px; height: 54px; border-radius: 27px; }
+.island[data-state="open"]{
+  width: min(1360px, calc(100vw - 24px)); height: min(860px, calc(100vh - 20px));
+  border-radius: 26px; background: var(--plane-open); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+}
+
+/* the pill: one signal at a time */
+.p-pill{ gap: 0; padding: 0 14px; }
+.p-sig{ display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+  font-size: 13px; font-weight: 500; white-space: nowrap; line-height: 1;
+  animation: p-sigin .4s var(--ease-out) both; }
+.p-sig b{ font-weight: 600; flex: none; }
+.p-sig .m{ color: #9EA39F; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@keyframes p-sigin{ from{ opacity: 0; transform: translateY(6px); filter: blur(3px); } }
+.p-dot{ width: 8px; height: 8px; border-radius: 50%; flex: none; background: #9EA39F; }
+.p-dot.late{ background: #FF7B66; box-shadow: 0 0 0 3px rgba(255,123,102,.22); }
+.p-dot.clear{ background: #6FCF97; }
+.p-ring{ width: 16px; height: 16px; border-radius: 50%; flex: none;
+  background: conic-gradient(#6FCF97 calc(var(--p) * 1%), rgba(255,255,255,.2) 0);
+  -webkit-mask: radial-gradient(circle 5px, transparent 98%, #000); mask: radial-gradient(circle 5px, transparent 98%, #000); }
+
+/* the peek: three rows, three doors */
+.p-peek{ padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; }
+.p-peek .top{ display: flex; justify-content: space-between; align-items: baseline; width: 100%;
+  padding: 4px 8px 6px; border-radius: 10px; font-size: 12px; color: #9EA39F; }
+.p-peek .top b{ color: #F4F5F3; font-size: 13.5px; font-weight: 600; }
+.p-prow{ display: grid; grid-template-columns: 104px minmax(0,1fr) auto; gap: 10px; align-items: center;
+  width: 100%; padding: 8px 10px; border-radius: 12px; color: #F4F5F3; }
+@media (hover: hover){ .p-prow:hover, .p-peek .top:hover{ background: rgba(255,255,255,.08); } }
+.p-prow:focus-visible, .p-peek .top:focus-visible{ outline: 2px solid #F4F5F3; outline-offset: -2px; }
+.p-prow .pk{ font-size: 11.5px; color: #9EA39F; }
+.p-prow .pv{ display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-prow .pgo{ font-size: 12px; color: #9EA39F; white-space: nowrap; }
+.p-stack{ display: inline-flex; flex: none; }
+.p-stack i{ width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font-style: normal; font-size: 8.5px; font-weight: 700; background: #3A2622; color: #FFB4A6;
+  box-shadow: 0 0 0 2px #000; margin-left: -5px; }
+.p-stack i:first-child{ margin-left: 0; }
+
+/* alert and call: an avatar, the words, the one action */
+.row.pad{ gap: 12px; padding: 0 9px 0 10px; }
+.row .txt{ font-size: 13px; }
+.ava-sq{ width: 36px; height: 36px; border-radius: 50%; font-family: var(--sans); font-size: 13px; font-weight: 600;
+  background: #262A27; color: #F4F5F3; }
+.tag{ font-family: var(--sans); letter-spacing: 0; font-weight: 700; font-size: 11px; padding: 5px 9px; border-radius: 999px; }
+.tag.new{ background: #F4F5F3; color: #050505; }
+
+/* ── the sheet ── */
+.dash::before, .dash::after{ display: none; }
+.hdr{ padding: 14px 16px 8px 22px; gap: 12px; }
+.brand{ padding: 0; box-shadow: none; color: var(--ink); gap: 9px; }
+.brand .mk{ width: 22px; height: 22px; }
+.brand .wm{ font: 600 14px/1 var(--display); letter-spacing: -.01em; text-transform: none; margin-right: 0; }
+.nav{ padding: 3px; border-radius: 11px; background: var(--sunk); box-shadow: none; }
+.nav button{ padding: 6px 15px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.nav button:hover{ color: var(--ink); }
+.nav button[aria-current="page"]{ background: transparent; color: var(--ink); font-weight: 600; }
+.glide{ background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.12), inset 0 0 0 .5px var(--line-2); border-radius: 8px; top: 3px; bottom: 3px; }
+.nav .badge, .nav button[aria-current="page"] .badge{ min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;
+  background: var(--late); color: var(--on-ink); font: 700 11px/17px var(--sans); text-align: center; }
+.orbs{ gap: 2px; }
+.orb{ width: 32px; height: 32px; border-radius: 9px; box-shadow: none; color: var(--ink-2); }
+.orb:hover{ background: var(--sunk); color: var(--ink); }
+.orb.on{ background: var(--ink); color: var(--on-ink); }
+.orb.emo{ border-radius: 9px; box-shadow: none; font-family: var(--sans); font-size: 12px; }
+.conn{ font-size: 12px; color: var(--ink-3); }
+.conn .cn[data-st="ok"] i{ background: var(--clear); }
+.page{ padding: 4px 24px 28px; gap: 16px; }
+.hero-h{ font: 650 30px/1.08 var(--display); letter-spacing: -.028em; text-wrap: balance; }
+
+/* ── shared atoms ── */
+.tile{ border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line-2), 0 1px 2px rgba(0,0,0,.04); }
+.tile.deep{ background: var(--sunk); }
+.btn{ display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 12px;
+  border-radius: 9px; font-size: 13px; font-weight: 600; background: var(--sunk); color: var(--ink); white-space: nowrap; box-shadow: none; }
+@media (hover: hover){ .btn:hover:not([disabled]){ background: color-mix(in oklab, var(--ink) 9%, var(--sunk)); } }
+.btn.acc{ background: var(--ink); color: var(--on-ink); }
+@media (hover: hover){ .btn.acc:hover:not([disabled]){ background: color-mix(in oklab, var(--ink) 86%, var(--bg)); } }
+.btn.ghost{ background: transparent; color: var(--ink-2); box-shadow: none; padding: 0 8px; }
+@media (hover: hover){ .btn.ghost:hover:not([disabled]){ background: var(--sunk); color: var(--ink); } }
+.btn.sm{ min-height: 28px; font-size: 12.5px; padding: 0 10px; }
+.btn[disabled]{ opacity: .45; }
+.btn.sent{ background: var(--clear) !important; color: var(--on-ink) !important; }
+.chip{ display: inline-block; font: 650 11.5px/1 var(--sans); letter-spacing: 0; text-transform: none;
+  padding: 5px 8px; border-radius: 6px; border: 0 !important; }
+.chip::first-letter{ text-transform: uppercase; }
+.chip[data-tone="healthy"]{ background: var(--warm-soft); color: var(--warm); }
+.chip[data-tone="watch"]{ background: var(--cool-soft); color: var(--cool); }
+.chip[data-tone="silent"]{ background: var(--cold-soft); color: var(--cold); }
+.chip[data-tone="decaying"], .chip[data-tone="call"]{ background: var(--late-soft); color: var(--late); }
+.cite{ font-family: var(--code); font-size: 11px; letter-spacing: 0; color: var(--ink-3); border: 0;
+  box-shadow: inset 0 0 0 .5px var(--line-2); padding: 1px 6px; border-radius: 5px; background: transparent; }
+@media (hover: hover){ .cite:hover{ color: var(--ink); background: var(--sunk); } }
+.lbl{ font-size: 12px; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
+.bub .id, .qcite{ font-family: var(--code); }
+/* Small labels speak in sentence case now: wide-tracked capitals read as a
+   dashboard shouting, and none of these were saying anything urgent. */
+.viachip, .nlean, .ncli .tbadge, .kchip, .demotag, .owechip, .rmfacts .rk, .ropt .rb, .ec, .msg .gap span,
+.msg .flag, .turn .hd, .sug .draft .lb, .idea .draft .lb, .ask .hd .tag, .lrow .kind, .lrow .st, .fpill,
+.ctx .kind, .contract .clabel, .whead .wd, .alrow .allbl, .grid .chip, .cb-funnel-names span{
+  text-transform: none; letter-spacing: 0; }
+.viachip, .kchip, .demotag, .owechip, .ec, .ask .hd .tag, .fpill, .ctx .kind{ font-family: var(--sans); font-size: 11.5px; font-weight: 600; }
+.seg2{ background: var(--sunk); padding: 2px; border-radius: 9px; box-shadow: none; margin-bottom: 0; }
+.seg2 button{ padding: 5px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.seg2 button[aria-current="true"]{ background: transparent; color: var(--ink); font-weight: 600; }
+.seg2 .glide{ top: 2px; bottom: 2px; border-radius: 7px; }
+#toasts{ bottom: 20px; }
+.toast{ align-items: center; gap: 10px; padding: 10px 12px 10px 14px; border-radius: 14px; font-size: 13px;
+  background: var(--island); color: #F4F5F3; box-shadow: 0 14px 34px -12px rgba(0,0,0,.6); }
+.toast b{ color: #F4F5F3; } .toast span{ color: #9EA39F; }
+.toast svg{ stroke: #6FCF97; } .toast.bad svg{ stroke: #FF7B66; }
+.toast .tact{ color: #fff; background: rgba(255,255,255,.14); border-radius: 6px; padding: 3px 9px; font-weight: 700; }
+.toast.bad{ box-shadow: inset 0 0 0 1px rgba(255,123,102,.5), 0 14px 34px -12px rgba(0,0,0,.6); }
+.empty, .sempty, .kempty{ font-family: var(--sans); font-size: 12.5px; color: var(--ink-3); }
+.wcol.today .whead .wn, .grid .cell.today .dn{ background: var(--ink); color: var(--on-ink); }
+.grid .cell.today{ box-shadow: inset 0 0 0 1.5px var(--ink); }
+.wcol.today .wtrack{ box-shadow: inset 0 0 0 1px var(--line-2); }
+
+/* ── page atoms ── */
+.p-page{ padding-top: 4px; }
+.p-h1{ margin: 8px 0 0; }
+.p-lede{ margin: -6px 0 2px; color: var(--ink-2); font-size: 15px; line-height: 1.5; max-width: 64ch; }
+.p-lede.sm{ margin: 0; font-size: 13.5px; }
+.p-h2{ margin: 0; font: 600 15px/1.3 var(--display); letter-spacing: -.01em; }
+.p-h2.big{ font-size: 21px; line-height: 1.2; letter-spacing: -.02em; }
+.p-sub{ font-size: 12.5px; color: var(--ink-3); }
+.p-two{ display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.p-col{ display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.p-card{ background: var(--surface); border-radius: 16px; box-shadow: inset 0 0 0 .5px var(--line-2), 0 1px 2px rgba(0,0,0,.04);
+  padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; text-align: left; width: 100%; }
+.p-hd{ display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.p-more{ font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 6px 4px; align-self: flex-start; border-radius: 8px; }
+@media (hover: hover){ .p-more:hover{ color: var(--ink); } }
+.p-empty{ margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.5; }
+.p-empty b{ color: var(--clear); }
+.p-acts{ display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.p-sp{ flex: 1; }
+.p-row{ display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.p-tag{ display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border-radius: 6px; font-size: 11.5px;
+  font-weight: 650; white-space: nowrap; background: var(--sunk); color: var(--ink-2); }
+.p-tag.late{ background: var(--late-soft); color: var(--late); } .p-tag.warm{ background: var(--warm-soft); color: var(--warm); }
+.p-tag.cool{ background: var(--cool-soft); color: var(--cool); } .p-tag.cold{ background: var(--cold-soft); color: var(--cold); }
+.p-tag.clear{ background: var(--clear-soft); color: var(--clear); }
+.p-tags{ display: flex; gap: 6px; flex-wrap: wrap; }
+.p-av{ width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  font-weight: 650; font-size: 12.5px; background: var(--sunk); color: var(--ink-2); }
+.p-av.warm{ background: var(--warm-soft); color: var(--warm); } .p-av.cool{ background: var(--cool-soft); color: var(--cool); }
+.p-av.cold{ background: var(--cold-soft); color: var(--cold); } .p-av.late{ background: var(--late-soft); color: var(--late); }
+.p-who{ display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.p-who b{ font-weight: 600; }
+.p-who span{ font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-rowbtn{ display: grid; grid-template-columns: 34px minmax(0,1fr) auto; gap: 12px; align-items: center;
+  padding: 9px 8px; border-radius: 12px; width: 100%; }
+.p-rowbtn + .p-rowbtn{ box-shadow: inset 0 .5px 0 var(--line); }
+.p-rowbtn[aria-pressed="true"]{ background: var(--sunk); }
+@media (hover: hover){ .p-rowbtn:hover{ background: var(--sunk); } }
+
+/* Today */
+.p-first .p-big{ font: 650 22px/1.2 var(--display); letter-spacing: -.02em; }
+.p-first.clear .p-big{ color: var(--clear); }
+.p-sg{ display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--sunk); }
+.p-sg b{ font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.p-meta{ display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-3); }
+.p-next{ cursor: pointer; }
+@media (hover: hover){ button.p-next:hover{ box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-md); } }
+.p-nextrow{ display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.p-clock{ font: 650 24px/1 var(--display); letter-spacing: -.02em; }
+.p-qrow{ display: grid; grid-template-columns: 24px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 6px 0; }
+.p-qrow + .p-qrow{ box-shadow: inset 0 .5px 0 var(--line); }
+.p-qrow.done b{ text-decoration: line-through; color: var(--ink-3); }
+.p-tick{ width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; color: var(--on-ink); }
+.p-qrow.done .p-tick{ background: var(--clear); box-shadow: none; }
+.p-qbody{ display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+.p-qbody b{ font-size: 13px; font-weight: 600; }
+
+/* Plan · Today */
+.p-planhd{ display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.p-planhd .p-h1{ margin: 6px 0 0; }
+.p-contract{ display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.p-verdict{ position: relative; overflow: hidden; padding: 20px; border-radius: 18px; background: var(--ink); color: var(--on-ink);
+  display: flex; flex-direction: column; gap: 12px; justify-content: space-between; }
+.p-verdict .say{ font: 650 26px/1.12 var(--display); letter-spacing: -.025em; text-wrap: balance; }
+.p-verdict .meta{ font-size: 13.5px; opacity: .8; }
+.p-verdict .p-track{ height: 6px; border-radius: 3px; background: color-mix(in oklab, var(--on-ink) 22%, transparent); overflow: hidden; }
+.p-verdict .p-track i{ display: block; height: 100%; background: var(--on-ink); border-radius: 3px; transition: width .6s var(--spring-settle); }
+.p-verdict.clear{ background: var(--clear); }
+.p-burst i{ position: absolute; right: 64px; top: 44px; width: 6px; height: 6px; border-radius: 50%; background: var(--on-ink);
+  opacity: 0; animation: p-pop 1s var(--ease-out) forwards; }
+@keyframes p-pop{ 0%{ opacity: 1; transform: none; } 100%{ opacity: 0; transform: translate(var(--x), var(--y)) scale(.4); } }
+.p-ifs{ display: grid; grid-template-rows: 1fr 1fr; gap: 10px; }
+.p-if{ border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line-2); }
+.p-if .k{ font-size: 12px; font-weight: 650; color: var(--ink-3); }
+.p-if .v{ font: 600 15px/1.3 var(--display); }
+.p-if.stop .v{ color: var(--late); } .p-if.go .v{ color: var(--clear); }
+.p-horizon{ display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+.p-hday{ padding: 10px 12px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line-2);
+  display: flex; flex-direction: column; gap: 6px; text-align: left; }
+@media (hover: hover){ .p-hday:hover{ box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm); } }
+.p-hday .d{ display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-3); }
+.p-hday .d b{ color: var(--ink); font-weight: 600; }
+.p-hday .load{ height: 6px; border-radius: 3px; background: var(--sunk); overflow: hidden; }
+.p-hday .load i{ display: block; height: 100%; border-radius: 3px; background: var(--ink-3); transition: width .5s var(--spring-settle); }
+.p-hday.heavy .load i{ background: var(--late); } .p-hday.light .load i{ background: var(--clear); }
+.p-hday .w{ font-size: 12px; font-weight: 600; }
+.p-hday.heavy .w{ color: var(--late); } .p-hday.light .w, .p-hday.free .w{ color: var(--clear); }
+.p-order{ display: flex; flex-direction: column; gap: 8px; }
+.p-todo{ display: grid; grid-template-columns: 28px minmax(0,1fr) auto; gap: 12px; align-items: start; padding: 12px; border-radius: 14px;
+  background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line-2); transition: box-shadow .3s var(--ease); }
+.p-todo.lit{ box-shadow: 0 0 0 2px var(--warm); }
+.p-rank{ width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--sunk); }
+.p-todo.first .p-rank{ background: var(--ink); color: var(--on-ink); }
+.p-body{ display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.p-who2{ display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--ink-2); align-self: flex-start; border-radius: 8px; }
+.p-who2 .p-av{ width: 20px; height: 20px; font-size: 9px; }
+.p-t{ font-weight: 600; text-align: left; }
+@media (hover: hover){ .p-t:hover, .p-who2:hover{ text-decoration: underline; text-underline-offset: 3px; } }
+.p-why{ font-size: 12.5px; color: var(--ink-3); display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.p-cost{ font-size: 12.5px; color: var(--late); }
+.p-acts2{ display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.p-acts2 .trm{ align-self: center; width: 28px; height: 24px; border-radius: 7px; color: var(--ink-3); }
+@media (hover: hover){ .p-acts2 .trm:hover{ color: var(--late); background: var(--sunk); } }
+.p-cleared{ color: var(--clear); }
+.p-add{ display: flex; gap: 6px; }
+.p-add .tadd, .p-add .tdate{ font-size: 13px; padding: 7px 10px; border-radius: 9px; border: 0; background: var(--surface);
+  box-shadow: inset 0 0 0 .5px var(--line-2); color: var(--ink); }
+.p-add .tadd{ flex: 1; min-width: 0; }
+.p-add .tadd:focus, .p-add .tdate:focus{ outline: none; box-shadow: inset 0 0 0 1.5px var(--ink); }
+:root[data-theme="light"] .p-add .tdate{ color-scheme: light; }
+.p-later{ display: flex; flex-direction: column; gap: 6px; }
+.p-li{ display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--sunk); }
+.p-lt{ display: flex; flex-direction: column; gap: 2px; text-align: left; font-size: 13px; min-width: 0; }
+.p-fit{ display: flex; flex-direction: column; }
+.p-fslot{ display: grid; grid-template-columns: 48px minmax(0,1fr); gap: 10px; padding: 8px 4px; font-size: 13px; width: 100%; text-align: left; border-radius: 8px; }
+.p-fslot + .p-fslot{ box-shadow: inset 0 .5px 0 var(--line); }
+.p-fslot .tm{ font-size: 12px; color: var(--ink-3); padding-top: 1px; }
+.p-fslot.meet .what{ font-weight: 600; }
+.p-fslot.gap .what{ color: var(--ink-3); }
+.p-fslot.past{ opacity: .55; }
+.p-fslot.now .tm{ color: var(--ink); font-weight: 700; }
+@media (hover: hover){ button.p-fslot:hover{ background: var(--sunk); } }
+.p-fslot .chips{ display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.p-chip{ font-size: 12px; padding: 3px 8px; border-radius: 7px; background: var(--late-soft); color: var(--late); font-weight: 600; }
+
+/* Clients: the orbit */
+.p-orbitwrap{ display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
+.p-orbit{ position: relative; aspect-ratio: 1; width: 100%; max-width: 560px; margin: 0 auto; }
+.p-orbit .rg{ position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
+.p-orbit .rl{ position: absolute; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--ink-3); background: var(--bg); padding: 0 6px; border-radius: 4px; }
+.p-orbit .me{ position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 46px; height: 46px; border-radius: 50%;
+  background: var(--ink); color: var(--on-ink); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.p-dotc{ position: absolute; border-radius: 50%; transform: translate(-50%, -50%); transition: opacity .25s, transform .3s var(--spring-settle), box-shadow .2s; }
+.p-dotc.warm{ background: var(--warm); } .p-dotc.cool{ background: var(--cool); } .p-dotc.cold{ background: var(--cold); } .p-dotc.late{ background: var(--late); }
+.p-dotc.dim{ opacity: .14; }
+.p-dotc.hit{ box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--ink); z-index: 2; }
+@media (hover: hover){ .p-dotc:hover{ transform: translate(-50%, -50%) scale(1.5); z-index: 3; } }
+.p-dotc::after{ content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
+  white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s;
+  background: var(--ink); color: var(--on-ink); font-size: 12px; padding: 5px 9px; border-radius: 8px; }
+@media (hover: hover){ .p-dotc:hover::after{ opacity: 1; } }
+.p-legend{ display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 8px; font-size: 12px; color: var(--ink-3); }
+.p-legend i{ display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.p-legend i.warm{ background: var(--warm); } .p-legend i.cool{ background: var(--cool); } .p-legend i.cold{ background: var(--cold); } .p-legend i.late{ background: var(--late); }
+.p-pick{ display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.p-find{ display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 38px; border-radius: 11px; background: var(--surface);
+  box-shadow: inset 0 0 0 .5px var(--line-2); color: var(--ink-3); }
+.p-find input{ flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; }
+.p-find:focus-within{ box-shadow: inset 0 0 0 1.5px var(--ink); }
+.p-lenses{ display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.p-lens{ padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--sunk); color: var(--ink-2); }
+.p-lens[aria-pressed="true"]{ background: var(--ink); color: var(--on-ink); }
+.p-lens::first-letter{ text-transform: uppercase; }
+.p-lens .num{ opacity: .6; }
+.p-group{ display: flex; flex-direction: column; }
+.p-ghead{ display: flex; justify-content: space-between; align-items: baseline; padding: 4px 4px 6px; }
+.p-glist{ max-height: 320px; overflow-y: auto; }
+.p-pickhd{ display: flex; gap: 10px; align-items: center; }
+
+/* one client, opened */
+.p-roompage{ gap: 12px; }
+.p-roomhd{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+.p-roomhd .p-who b{ font: 650 18px/1.2 var(--display); letter-spacing: -.015em; }
+.p-room{ display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; flex: 1; min-height: 0; }
+.p-aside{ display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding-right: 2px; }
+.p-aside > *{ flex: none; }
+.p-aside .ask{ height: 440px; flex: none; }
+.thread{ background: transparent; box-shadow: none; border-radius: 0; }
+.thread .bar{ border-bottom: 0; padding: 0 0 8px; }
+.thread .filters button{ font-family: var(--sans); font-size: 12.5px; box-shadow: none; background: var(--sunk); }
+.thread .filters button[aria-pressed="true"]{ background: var(--ink); color: var(--on-ink); }
+.thread.sm .msgs{ padding: 4px 2px; }
+.thread.sm .bub .tx{ font-size: 13px; line-height: 1.45; }
+.bub{ border-radius: 16px; }
+.msg[data-who="client"] .bub{ background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line-2); border-bottom-left-radius: 5px; }
+.msg[data-who="advisor"] .bub{ background: var(--ink); box-shadow: none; border-bottom-right-radius: 5px; }
+.msg[data-who="advisor"] .bub .tx{ color: var(--on-ink); }
+.msg[data-who="advisor"] .bub .id{ color: color-mix(in oklab, var(--on-ink) 62%, var(--ink)); }
+.msg[data-who="advisor"] .ec{ color: var(--on-ink) !important; border-color: color-mix(in oklab, var(--on-ink) 40%, transparent) !important; }
+.msg[data-who="advisor"] .viachip{ color: color-mix(in oklab, var(--on-ink) 70%, var(--ink)); }
+.msg[data-via="call"] .bub{ background: var(--sunk); box-shadow: inset 0 0 0 .5px var(--line-2); }
+.msg[data-via="call"] .bub .tx{ color: var(--ink-3); }
+.msg[data-via="call"] .bub .id{ color: var(--ink-3); }
+.msg[data-via="call"] .viachip{ color: var(--ink-3); }
+.msg.lit .bub{ box-shadow: 0 0 0 2px var(--warm) !important; }
+.msg .flag{ font-size: 11.5px; font-weight: 600; }
+.hit{ background: var(--warm-soft); }
+.composer{ background: var(--surface); border-radius: 16px; box-shadow: inset 0 0 0 .5px var(--line-2); padding: 10px; border-top: 0; margin-top: 8px; gap: 8px; }
+.composer:focus-within{ box-shadow: inset 0 0 0 1.5px var(--ink); }
+.replybox{ border: 0; background: transparent; font-size: 13.5px; min-height: 48px; }
+.replybox:focus{ outline: none; }
+.cvia{ background: var(--sunk); border-radius: 9px; }
+.cvia .cv{ font-family: var(--sans); font-size: 12.5px; border-radius: 7px; color: var(--ink-2); }
+.cvia .cv.on{ background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+.crow{ flex-wrap: wrap; } .crow .mt{ font-family: var(--sans); font-size: 12px; color: var(--ink-3); margin-right: auto; }
+.turn{ background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line-2); border-radius: 16px; }
+.turn .hd{ font-family: var(--sans); font-size: 12px; font-weight: 650; color: var(--ink-3); }
+.turn .q i{ background: var(--warm); }
+.ask .hd .t{ font-size: 14px; font-weight: 600; }
+.ask .chips button{ font-family: var(--sans); font-size: 12px; box-shadow: none; background: var(--sunk); }
+.ask .composer{ background: transparent; box-shadow: none; border-radius: 0; margin: 0; flex-direction: row; }
+.ask .note{ font-family: var(--sans); }
+.fact{ font-family: var(--sans); font-size: 12.5px; }
+.qbox{ font-family: var(--sans); font-size: 12.5px; box-shadow: inset 0 0 0 .5px var(--line-2); background: var(--surface); }
+.back{ font-family: var(--sans); font-size: 12.5px; }
+
+/* Market */
+.p-market{ gap: 14px; }
+.p-pulse{ display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 16px; background: var(--ink); color: var(--on-ink); flex: none; }
+.p-pulse .n{ font: 700 30px/1 var(--display); }
+.p-pulse .say{ font: 650 20px/1.2 var(--display); letter-spacing: -.02em; }
+.p-pulse .sub{ font-size: 12.5px; color: color-mix(in oklab, var(--on-ink) 72%, transparent); }
+.p-stories{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; flex: 1; min-height: 0; }
+.p-feed{ display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; padding: 1px; }
+.p-story{ gap: 10px; }
+.p-story[aria-expanded="true"]{ box-shadow: inset 0 0 0 1.5px var(--ink); }
+@media (hover: hover){ .p-story:hover{ box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm); } .p-story[aria-expanded="true"]:hover{ box-shadow: inset 0 0 0 1.5px var(--ink); } }
+.p-story .hl{ font: 600 16px/1.3 var(--display); letter-spacing: -.01em; }
+.p-story .p-srow{ display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-3); }
+.p-story .p-srow b{ color: var(--ink); }
+.p-expo{ height: 8px; border-radius: 4px; background: var(--sunk); overflow: hidden; }
+.p-expo i{ display: block; height: 100%; border-radius: 4px; background: var(--ink); transition: width .6s var(--spring-settle); }
+.p-quiet{ font-size: 13px; color: var(--ink-3); }
+.p-quiet summary{ cursor: pointer; padding: 6px 4px; font-weight: 600; }
+.p-qrowx{ display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; }
+.p-qrowx b{ font-weight: 500; color: var(--ink-2); }
+@media (hover: hover){ .p-qrowx:hover{ background: var(--sunk); } }
+.p-impact{ overflow-y: auto; min-height: 0; }
+.p-ripple{ display: flex; flex-direction: column; gap: 8px; }
+.p-rp{ display: grid; grid-template-columns: 34px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 10px; border-radius: 12px;
+  background: var(--sunk); width: 100%; text-align: left; animation: rise .35s var(--ease-out) both; }
+@media (hover: hover){ .p-rp:hover{ background: color-mix(in oklab, var(--ink) 7%, var(--sunk)); } }
+.p-rp .note{ font-size: 12.5px; color: var(--ink-2); white-space: normal; }
+.p-rp.t-action{ box-shadow: inset 3px 0 0 var(--late); }
+.p-rp.nofly{ opacity: .7; }
+.p-rpside{ display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12.5px; }
+.p-go{ font-size: 12px; font-weight: 650; color: var(--ink); }
+.p-roomname{ font: 650 21px/1.2 var(--display); letter-spacing: -.02em; }
+.rmclock{ font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--warm); background: var(--warm-soft); }
+.rmhead{ align-items: center; }
+.rmfacts, .rmnotes, .rmreport, .ropt, .ccard, .dslot, .dtasks, .tctx, .scard, .cdetail, .srow{
+  background: var(--sunk); box-shadow: none; }
+.rmdraft textarea{ background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line-2); font-size: 13.5px; }
+.rmdraft textarea:focus{ outline: none; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.nrw.hot{ background: var(--warm-soft); box-shadow: none; }
+.kchip{ color: var(--ink-3); border-color: var(--line-2); }
+
+/* the meetings workspace: tokens carry most of it; the list reads as a list */
+.mleft .tile, .mmain .tile{ box-shadow: inset 0 0 0 .5px var(--line-2); }
+.mpast{ border-radius: 10px; }
+.mclock, .mpwhen, .mtime{ font-family: var(--sans); }
+.msay{ font-style: normal; box-shadow: inset 3px 0 0 var(--warm); }
+.qhead .mt{ font-family: var(--sans); font-size: 12.5px; color: var(--ink-3); }
+
+/* ── narrow windows ── */
+@media (max-width: 900px){
+  .p-two, .p-contract, .p-orbitwrap, .p-stories, .p-room{ grid-template-columns: minmax(0, 1fr); }
+  .p-horizon{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .p-room .p-aside{ max-height: none; overflow: visible; }
+  .page.fixed.p-roompage, .page.fixed.p-market{ height: auto; overflow: visible; }
+}
+@media (max-width: 520px){
+  .island[data-state="peek"], .island[data-state="alert"], .island[data-state="call"]{ width: calc(100vw - 24px); }
+  .p-prow{ grid-template-columns: minmax(0, 1fr) auto; } .p-prow .pk{ display: none; }
+  .page{ padding: 4px 14px 20px; }
+  .hero-h{ font-size: 24px; } .p-verdict .say{ font-size: 21px; }
+  .p-todo{ grid-template-columns: 28px minmax(0, 1fr); } .p-acts2{ grid-column: 2; flex-direction: row; }
+}
+@media (prefers-reduced-motion: reduce){
+  .p-sig, .p-rp{ animation: none !important; }
 }
 </style>
 </head>

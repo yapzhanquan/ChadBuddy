@@ -21,11 +21,10 @@ import {
 } from "./derive.ts";
 import { openDays } from "./ledger.ts";
 import type { LedgerEntry } from "./ledger.ts";
-import { bookTotals, buckets, stageOf } from "./book.ts";
+import { buckets, stageOf } from "./book.ts";
 import { STAGE_NOTE } from "../data/book.ts";
-import { funnelElement } from "./funnel.tsx";
 import type { Stage } from "../data/book.ts";
-import { agenda, bigSlots, dayTotals, happeningNow, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
+import { agenda, bigSlots, dayTotals, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
 import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, isLive, liveConnections, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
 import { consentFor, hasConsent } from "./callconsent.ts";
@@ -37,16 +36,15 @@ import { initTasks, taskCreate, taskDone, taskMove, taskRemove, tasks, tasksOn, 
 import { canUndo, initSuggest, reopenSuggestion, resolveSuggestion, runSuggest, suggestions } from "./suggest.ts";
 import { afterRender, confirmOn, foldAway, shakeOn, themeFade } from "./feel.ts";
 import { initTrail } from "./trail.ts";
-import { openProposals, proposalReply } from "./proposals.ts";
+import { openProposals, proposalReply, proposalWhen } from "./proposals.ts";
 import { autopilotRows } from "./autopilot.ts";
 import type { AutoRow } from "./autopilot.ts";
 import { digestFor, emotionTone, keyPointsFor, latestEmotion } from "./emotions.ts";
 import type { KeyPoint } from "./emotions.ts";
 import { connectCalendar } from "./convexCalendar.ts";
 import { initScramble } from "./scramble.ts";
-import { POINT_GLYPH, POINT_LABEL, callStats, notesFor } from "./contact.ts";
-import type { TaskKind } from "./inbox.ts";
-import { TASK_GLYPH, TASK_LABEL, decisions, inboxTotals, tasksOfKind } from "./inbox.ts";
+import { POINT_GLYPH, POINT_LABEL, notesFor } from "./contact.ts";
+import { decisions, inboxTotals } from "./inbox.ts";
 import { GATE_REASON, TIER_ACTION } from "./gates.ts";
 import { NOTIFY_THRESHOLD_MIN, conflictsFrom, delayText, laterToday, markRunningOver, overrunFor } from "./presence.ts";
 import { calendarDay, calendarMonth, calendarSource, calendarWeek, mondayOf, nowMs, refreshCalendar, refreshMonth, refreshWeek } from "./daysource.ts";
@@ -217,6 +215,14 @@ interface State {
    * Set from Rust's answer, never from the request — see setContentProtected.
    */
   hidden: boolean;
+  /** Plan: the day contract (Today) rather than the week or month grid. */
+  planToday: boolean;
+  /** Clients: which lens narrows the orbit, the search text, the picked dot. */
+  lens: "all" | "needs" | "quiet" | "top" | "maturing";
+  cq: string;
+  pick: ClientKey | null;
+  /** Clients: groups opened to show everyone rather than the top three. */
+  expand: Record<string, boolean>;
 }
 
 const top = clients[0]!;
@@ -304,6 +310,11 @@ const state: State = {
   // Off by default: the island should be visible in a screen recording made
   // deliberately, and hidden only when the advisor says so.
   hidden: false,
+  planToday: true,
+  lens: "all",
+  cq: "",
+  pick: null,
+  expand: {},
 };
 state.replyDraft = drafts[state.sel] ?? "";
 
@@ -311,73 +322,251 @@ const island = need("island");
 
 /* ── island: compact states ──────────────────────────────────────── */
 
-/** What the advisor owes right now — shared by the idle pill and the peek card. */
-function owedNow(): { tasksLeft: number; overdue: number; unreplied: number; toReturn: number } {
-  const today = startOfDay(nowMs());
-  const undone = tasks().filter((t) => !t.done);
-  return {
-    tasksLeft: undone.length,
-    overdue: undone.filter((t) => startOfDay(t.dueMs) < today).length,
-    unreplied: clients.filter((c) => c.thread.messages[c.thread.messages.length - 1]?.from === "client").length,
-    toReturn: clients.reduce((n, c) => n + callStats(c.key).unreturned, 0),
-  };
+
+/* ── the day, as a contract ───────────────────────────────────────────
+   What the advisor actually asks of this product, many times a day: what do
+   I do first, who is waiting on me, and when am I on top of it. Everything
+   below answers those from the real task book, the real threads and the real
+   calendar — the pill, the peek, Today and Plan all read the same three
+   answers, so they can never disagree with each other. */
+
+/**
+ * Minutes a task will take, by kind.
+ *
+ * Tasks carry no duration, and asking for one on every task is a form nobody
+ * fills in. These are honest round estimates, and everywhere they surface the
+ * copy says "about", because a guess dressed as a measurement is the one
+ * thing this app refuses to do.
+ */
+const EST_MIN: Record<string, number> = { email: 15, outreach: 10, prep: 20 };
+const estMin = (t: Task): number => EST_MIN[t.kind ?? ""] ?? 15;
+
+const fmtMin = (m: number): string =>
+  m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m} min`;
+
+/** Somebody whose last word was to you, or to whom you owe something. */
+interface Waiting {
+  c: ClientView;
+  /** Days since the thing they are waiting on began. */
+  days: number;
+  why: string;
+}
+
+/* One render asks this many times — the orbit asks once per client — so the
+   answer is held for a moment rather than re-walked per dot. */
+let waitMemo: { at: number; v: Waiting[] } | null = null;
+function waitingOn(): Waiting[] {
+  if (waitMemo && performance.now() - waitMemo.at < 250) return waitMemo.v;
+  const v = computeWaiting();
+  waitMemo = { at: performance.now(), v };
+  return v;
+}
+
+function computeWaiting(): Waiting[] {
+  const now = nowMs();
+  const out: Waiting[] = [];
+  for (const c of clients) {
+    const msgs = c.thread.messages;
+    let last = msgs.length - 1;
+    while (last >= 0 && msgs[last]!.via === "call") last--;
+    const tail = msgs[last];
+    const unreplied = tail !== undefined && tail.from === "client";
+    const mine = c.open.filter((x) => x.owedBy === "advisor");
+    if (!unreplied && mine.length === 0) continue;
+    const since = mine.length > 0 ? Math.min(...mine.map((x) => x.openedAt)) : Date.parse(tail!.at);
+    const days = Math.max(0, Math.floor((now - since) / 86_400_000));
+    const ago = days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`;
+    out.push({
+      c,
+      days,
+      why: mine.length > 0 ? `You owe them: ${mine[0]!.text}` : `Messaged you ${ago} — not answered`,
+    });
+  }
+  return out.sort((a, b) => b.days - a.days);
+}
+
+/** How long a client has been waiting on you, or -1 if they are not. */
+function waitingDays(key: ClientKey): number {
+  return waitingOn().find((w) => w.c.key === key)?.days ?? -1;
 }
 
 /**
- * The resting pill answers one question: what matters most right now?
+ * Today's must-dos, in the order to do them.
  *
- * A priority ladder, first match wins — a meeting bearing down beats owed
- * work, owed work beats a quiet book, and a genuinely clear plate says so
- * with the next commitment attached. Book-health (decaying/silent) moved to
- * the overview page, where reading it is a choice rather than wallpaper.
- * Re-rendered every minute by the live ticker, so the countdown is real.
+ * Overdue first — it is already a broken promise. Then anything with a hard
+ * deadline today, because that one cannot move. Then work a client is
+ * waiting on, longest wait first, because a person is worse to keep waiting
+ * than a spreadsheet. Then the rest by due date.
  */
-function idleLayer(): string {
-  const owed = owedNow();
+function mustDos(): Task[] {
+  const today = startOfDay(nowMs());
+  const end = today + DAY_MS;
+  const late = (t: Task): number => Number(startOfDay(t.dueMs) < today);
+  const hard = (t: Task): number => Number(t.hardMs !== undefined && t.hardMs < end);
+  const wait = (t: Task): number => (t.clientKey ? waitingDays(t.clientKey) : -1);
+  return tasks()
+    .filter((t) => !t.done && t.dueMs < end)
+    .sort((a, b) => late(b) - late(a) || hard(b) - hard(a) || wait(b) - wait(a) || a.dueMs - b.dueMs);
+}
+
+/** Everything due today, done or not — the denominator of "3 of 5 done". */
+function todayTotal(): { done: number; total: number } {
+  const today = startOfDay(nowMs());
+  const due = tasks().filter((t) => startOfDay(t.dueMs) === today || (!t.done && t.dueMs < today));
+  return { done: due.filter((t) => t.done).length, total: due.length };
+}
+
+/** The single most valuable thing to do next. */
+type NextMove = { kind: "task"; t: Task } | { kind: "reply"; w: Waiting };
+function nextMove(): NextMove | null {
+  const t = mustDos()[0];
+  if (t) return { kind: "task", t };
+  const w = waitingOn()[0];
+  return w ? { kind: "reply", w } : null;
+}
+
+/** The control that carries out a next move, as data attributes. */
+function moveAct(m: NextMove): string {
+  if (m.kind === "reply") return `data-act="open-client" data-client="${e(m.w.c.key)}"`;
+  return `data-act="task-ref" data-task="${e(m.t.id)}"`;
+}
+const moveTitle = (m: NextMove): string =>
+  m.kind === "task" ? m.t.title : `Reply to ${m.w.c.name.split(" ")[0]!}`;
+
+/**
+ * Where today's must-dos fit between today's commitments.
+ *
+ * Free time is the gaps between booked blocks from now until 18:00, and the
+ * tasks are poured into them in order, each going into the first gap it fits
+ * whole. `clearBy` is when the last one lands — the moment the advisor is on
+ * top of it — or null when the day cannot hold them all, which is shown as
+ * "tonight" rather than pretended away.
+ */
+interface Fit {
+  slots: Array<{ at: number; end: number; ev?: CalendarEvent; put: Task[] }>;
+  clearBy: number | null;
+}
+function fitToday(): Fit {
   const now = nowMs();
-
-  // The next commitment, today or across days — for the headline when close,
-  // for the trailing countdown otherwise.
-  const todayNext = nextUp && !nextUp.past ? { when: nextUp.start, title: nextUp.title, who: nextUp.withClient ? clientById(nextUp.withClient.toLowerCase()).name.split(" ")[0]! : nextUp.title } : null;
-  const ahead = todayNext === null ? nextAhead() : null;
-  const upcoming = todayNext ?? (ahead && ahead.kind === "event" ? { when: ahead.when, title: ahead.title, who: ahead.who.split(" ")[0]! } : null);
-  const minsToNext = upcoming ? (upcoming.when - now) / 60_000 : null;
-  const farCountdown = minsToNext !== null ? untilText(minsToNext).replace(/^in /, "") : "";
-
-  let dot = "var(--m-good)";
-  let live = false;
-  let line: string;
-  let far = farCountdown;
-
-  if (upcoming && minsToNext !== null && minsToNext <= 120) {
-    line = `${upcoming.who} · ${untilText(minsToNext)}`;
-    dot = "var(--iris)";
-    live = minsToNext <= 15;
-    far = "";
-  } else if (owed.overdue > 0 || owed.unreplied > 0 || owed.toReturn > 0 || owed.tasksLeft > 0) {
-    // Everything owed, in urgency order; the pill carries the two heaviest
-    // and the dot wears the heaviest one's colour.
-    const bits: Array<{ t: string; c: string }> = [];
-    if (owed.overdue > 0) bits.push({ t: `! ${owed.overdue} overdue`, c: "var(--love)" });
-    if (owed.unreplied > 0) bits.push({ t: `↩ ${owed.unreplied} unreplied`, c: "var(--foam)" });
-    if (owed.toReturn > 0) bits.push({ t: `☏ ${owed.toReturn} to return`, c: "var(--foam)" });
-    const open = owed.tasksLeft - owed.overdue;
-    if (open > 0) bits.push({ t: `○ ${open} task${open === 1 ? "" : "s"}`, c: "var(--gold)" });
-    line = bits.slice(0, 2).map((b) => b.t).join(" · ");
-    dot = bits[0]!.c;
-  } else if (upcoming) {
-    line = `✓ clear · next ${untilText(minsToNext ?? 0)}`;
-    far = "";
-  } else {
-    line = "✓ all steady";
+  const day = startOfDay(now);
+  const close = day + 18 * 3_600_000;
+  const events = calendarDay()
+    .filter((ev) => ev.booking !== "cancelled" && startOfDay(Date.parse(ev.at)) === day)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const slots: Fit["slots"] = [];
+  let cursor = Math.max(now, day + 9 * 3_600_000);
+  for (const ev of events) {
+    const s = Date.parse(ev.at);
+    const en = s + ev.minutes * 60_000;
+    if (s > cursor) slots.push({ at: cursor, end: Math.min(s, close), put: [] });
+    slots.push({ at: s, end: en, ev, put: [] });
+    cursor = Math.max(cursor, en);
   }
+  if (cursor < close) slots.push({ at: cursor, end: close, put: [] });
 
+  const queue = mustDos();
+  let clearBy: number | null = queue.length === 0 ? now : null;
+  for (const gap of slots) {
+    if (gap.ev || gap.end <= now) continue;
+    let at = Math.max(gap.at, now);
+    while (queue.length > 0 && at + estMin(queue[0]!) * 60_000 <= gap.end) {
+      const t = queue.shift()!;
+      gap.put.push(t);
+      at += estMin(t) * 60_000;
+      if (queue.length === 0) clearBy = at;
+    }
+  }
+  return { slots, clearBy };
+}
+
+const clearByText = (f: Fit = fitToday()): string =>
+  f.clearBy === null ? "tonight" : hhmmOf(Math.ceil(f.clearBy / 300_000) * 300_000);
+
+/** The next working day that has dated work on it, for "free until …". */
+function nextDueDay(): string {
+  const day = startOfDay(nowMs());
+  const ahead = tasks()
+    .filter((t) => !t.done && startOfDay(t.dueMs) > day)
+    .sort((a, b) => a.dueMs - b.dueMs)[0];
+  return ahead ? weekdayFmt.format(ahead.dueMs) : "next week";
+}
+
+/**
+ * The resting pill: the next most valuable thing, one at a time.
+ *
+ * A pill that always said "3 tasks" was a to-do count, and a count is the
+ * least useful thing to glance at — it never says who, or what first. The
+ * pill now rotates through the few answers that are worth a glance from
+ * across the desk: the next move, the person waiting longest, how much of
+ * today is done (a ring that fills as you go), and the next commitment. A
+ * meeting inside 15 minutes stops the rotation — that is the only thing
+ * worth knowing then.
+ */
+let pillSig = 0;
+interface Signal { dot: string; ring?: number; b: string; m: string; label: string }
+function signals(): Signal[] {
+  const now = nowMs();
+  const out: Signal[] = [];
+  const todayNext = nextUp && !nextUp.past ? nextUp : null;
+  const mins = todayNext ? (todayNext.start - now) / 60_000 : null;
+  const who = todayNext
+    ? todayNext.withClient
+      ? clientById(todayNext.withClient.toLowerCase()).name.split(" ")[0]!
+      : todayNext.title
+    : "";
+  if (todayNext && mins !== null && mins <= 15) {
+    return [{ dot: "late", b: who, m: untilText(mins), label: `${who} ${untilText(mins)}` }];
+  }
+  const move = nextMove();
+  if (move) {
+    const t = moveTitle(move);
+    out.push({ dot: "late", b: "Next", m: t.length > 34 ? `${t.slice(0, 33)}…` : t, label: `Next: ${t}` });
+  }
+  const w = waitingOn()[0];
+  if (w) {
+    const first = w.c.name.split(" ")[0]!;
+    out.push({ dot: "late", b: first, m: w.days > 0 ? `waiting ${w.days}d` : "waiting on you", label: `${w.c.name} is waiting on you` });
+  }
+  const { done, total } = todayTotal();
+  const left = mustDos().length;
+  if (total > 0 && left > 0) {
+    out.push({ dot: "", ring: Math.round((done / total) * 100), b: `${done} of ${total} done`, m: `· clear by ${clearByText()}`, label: `${done} of ${total} done today` });
+  } else if (left === 0) {
+    out.push({ dot: "clear", b: "On top of it", m: `free until ${nextDueDay()}`, label: "You are on top of everything today" });
+  }
+  if (todayNext && mins !== null) {
+    out.push({ dot: "", b: who, m: untilText(mins), label: `Next: ${todayNext.title} ${untilText(mins)}` });
+  }
+  return out;
+}
+
+function idleLayer(): string {
+  const list = signals();
+  const s = list[pillSig % Math.max(1, list.length)] ?? { dot: "clear", b: "All steady", m: "", label: "All steady" };
+  const lead =
+    s.ring !== undefined
+      ? `<span class="p-ring" style="--p:${s.ring}" aria-hidden="true"></span>`
+      : `<span class="p-dot ${s.dot}" aria-hidden="true"></span>`;
   return `
-    <button class="row" data-act="open" aria-label="Open ChadBuddy — ${e(line)}">
-      <span class="dot${live ? " live" : ""}" aria-hidden="true" style="background:${dot}"></span>
-      <span class="txt">${e(line)}</span>
-      ${far !== "" ? `<span class="far">${e(far)}</span>` : ""}
+    <button class="row p-pill" data-act="open" aria-label="Open ChadBuddy. ${e(s.label)}">
+      <span class="p-sig" data-sig="${pillSig}">${lead}<b>${e(s.b)}</b>${s.m ? ` <span class="m">${e(s.m)}</span>` : ""}</span>
     </button>`;
+}
+
+/* Rotate the pill every few seconds while it is resting — and only then: a
+   pill that changes under a pointer, or behind an open dashboard, is noise. */
+window.setInterval(() => {
+  if (state.st !== "idle" || document.hidden) return;
+  if (signals().length < 2) return;
+  pillSig++;
+  setIdle(idleLayer());
+}, 4500);
+
+let idleHtml = "";
+function setIdle(html: string): void {
+  if (html === idleHtml) return;
+  idleHtml = html;
+  need("l-idle").innerHTML = html;
 }
 
 /* ── notifications ───────────────────────────────────────────────
@@ -632,39 +821,59 @@ function nextNotif(): void {
  * strip underneath is one band per client in their status colour, so the
  * shape of the whole book still reads in a quarter of a second.
  */
+/**
+ * The peek: three rows, three doors.
+ *
+ * Each row is an answer and the way to act on it at once — the next move
+ * opens the thing itself, "waiting on you" opens exactly those people, and
+ * "today" opens the plan. Four numbers in a row used to sit here, and a
+ * number that cannot be acted on from where it is shown is a statistic.
+ */
 function peekLayer(): string {
-  const { tasksLeft, unreplied, toReturn } = owedNow();
-  const meetingsLeft = bigSlots.filter((s) => !s.past).length;
-  const strip = clients
-    .map((c) => `<i style="background:${markOf(c.tone)}" title="${e(c.name)} · ${e(c.statusWord)}"></i>`)
+  const move = nextMove();
+  const waiting = waitingOn();
+  const { done, total } = todayTotal();
+  const left = mustDos().length;
+  const stack = waiting
+    .slice(0, 4)
+    .map((w) => `<i>${e(w.c.initials)}</i>`)
     .join("");
-
-  // Numbers stay in ink; the status colour rides a small dot beside the label,
-  // so colour never carries meaning alone and the numerals line up cleanly.
-  // Each stat opens the page that can clear it — the number is the door.
-  const stat = (label: string, value: number | string, page: Page, dot?: string): string => `
-    <span class="st" data-act="peek-go" data-page="${page}" role="link" title="Open ${page}">
-      <span class="hd">${dot ? `<i class="dt" style="background:${dot}"></i>` : ""}<span class="lbl">${e(label)}</span></span>
-      <span class="v num">${e(String(value))}</span>
-    </span>`;
+  const now = new Date(nowMs());
+  const clock = hhmmOf(now.getTime());
 
   return `
-    <button class="peek" data-act="open" aria-label="Open ChadBuddy dashboard">
-      <span class="top">
-        <span class="nm">Your book right now</span>
-        <span class="sc-n">${e(dateShort.format(NOW))} · ${totals.clients} clients</span>
-      </span>
-      <span class="stats">
-        ${stat("tasks left", tasksLeft, "calendar", tasksLeft > 0 ? "var(--butter)" : undefined)}
-        <i class="div"></i>
-        ${stat("unreplied", unreplied, "clients", unreplied > 0 ? "var(--foam)" : undefined)}
-        <i class="div"></i>
-        ${stat("calls to return", toReturn, "calls", toReturn > 0 ? "var(--m-crit)" : "var(--m-good)")}
-        <i class="div"></i>
-        ${stat("meetings left", meetingsLeft, "agenda")}
-      </span>
-      <span class="strip" aria-hidden="true">${strip}</span>
-    </button>`;
+    <div class="peek p-peek">
+      <button class="top" data-act="open" aria-label="Open ChadBuddy">
+        <b>${e(dayTitleFmt.format(now))}</b><span class="num">${e(clock)} · Open →</span>
+      </button>
+      ${
+        move
+          ? `<button class="p-prow" ${moveAct(move)}>
+              <span class="pk">Next move</span>
+              <span class="pv">${e(moveTitle(move))}</span>
+              <span class="pgo">${move.kind === "task" ? `${estMin(move.t)} min →` : "Reply →"}</span>
+            </button>`
+          : ""
+      }
+      <button class="p-prow" data-act="go-lens" data-lens="needs">
+        <span class="pk">Waiting on you</span>
+        <span class="pv">${
+          waiting.length
+            ? `<span class="p-stack" aria-hidden="true">${stack}</span>${waiting.length} ${waiting.length === 1 ? "person" : "people"} · ${e(waiting[0]!.c.name.split(" ")[0]!)} longest`
+            : "Nobody — all answered"
+        }</span>
+        <span class="pgo">See →</span>
+      </button>
+      <button class="p-prow" data-act="peek-go" data-page="calendar">
+        <span class="pk">Today</span>
+        <span class="pv">${
+          left > 0
+            ? `${done} of ${total} done · on top of it by ${e(clearByText())}`
+            : `On top of it · free until ${e(nextDueDay())}`
+        }</span>
+        <span class="pgo">Plan →</span>
+      </button>
+    </div>`;
 }
 
 /* ── shared fragments ────────────────────────────────────────────── */
@@ -686,9 +895,11 @@ function navItems(): Array<{ page: Page; label: string; count: number }> {
      differently-defined number (tasks left, overdue, headlines, clients…)
      read as six competing to-do counts, and none could be trusted at a
      glance. The per-tab figures are still on each page. */
+  /* The one badge now sits on Plan and counts today's must-dos: the thing the
+     advisor can actually clear before the day ends. */
   return [
-    { page: "home", label: "Overview", count: isLive ? needsYouLive().length : pendingApprovals().length },
-    { page: "calendar", label: "Calendar", count: 0 },
+    { page: "home", label: "Today", count: 0 },
+    { page: "calendar", label: "Plan", count: mustDos().length },
     { page: "clients", label: "Clients", count: 0 },
     { page: "desk", label: "Market", count: 0 },
     { page: "calls", label: "Meetings", count: 0 },
@@ -782,7 +993,7 @@ function header(): string {
 
   return `
     <div class="hdr">
-      <span class="brand" title="${e(provenance())}">${BRAND_MARK}<span class="wm">chadbuddy</span></span>
+      <span class="brand" title="${e(provenance())}">${BRAND_MARK}<span class="wm">ChadBuddy</span></span>
       <nav class="nav" aria-label="Sections">${nav}</nav>
       <div class="orbs">
         ${connStatus()}
@@ -925,122 +1136,7 @@ function nextAhead(): { when: number; title: string; who: string; kind: "event" 
   return { when: t.dueMs, title: t.title, who, kind: "task", day: startOfDay(t.dueMs) };
 }
 
-/** The look-ahead face: tomorrow's first thing, clickable through to its day. */
-function aheadCard(n: NonNullable<ReturnType<typeof nextAhead>>, doneToday: number): string {
-  const today = startOfDay(nowMs());
-  const dayWord = n.day === today + DAY_MS ? "tomorrow" : weekdayFmt.format(n.day).toLowerCase();
-  return `
-    <div class="upnext">
-      <button class="face" data-act="goto-day" data-day="${n.day}"
-        aria-label="Next up ${e(dayWord)}: ${e(n.title)}. Open that day.">
-        <span class="grain" aria-hidden="true"></span>
-        <span class="glow" aria-hidden="true" style="background:radial-gradient(closest-side, ${tint("var(--m-good)", 18)}, transparent)"></span>
-        <span class="flag">next up · ${e(dayWord)}</span>
-        <span class="cd" style="color:var(--i-good)">${e(untilText((n.when - nowMs()) / 60_000))}</span>
-        <span class="btm">
-          <span style="display:flex;flex-direction:column;gap:3px;min-width:0">
-            <span class="nm">${e(n.who)}</span>
-            <span class="sub">${e(dayWord)} ${n.kind === "event" ? `${e(hhmmOf(n.when))} · ` : "· task due · "}${e(n.title)}</span>
-          </span>
-        </span>
-        ${doneToday > 0 ? `<span class="nowline">today is clear — ${doneToday} commitment${doneToday === 1 ? "" : "s"} done</span>` : ""}
-      </button>
-      ${
-        doneToday > 0
-          ? `<span class="step">
-        <button class="ar" data-act="up-step" data-dir="0" aria-label="Review today">‹</button>
-        <span class="pos">done</span>
-        <button class="ar" disabled aria-label="Nothing later">›</button>
-      </span>`
-          : ""
-      }
-    </div>`;
-}
 
-function upNextTile(): string {
-  const list = bigSlots;
-  const now = happeningNow;
-
-  /* A finished (or empty) day looks forward, unless the advisor is
-     deliberately stepping back through what happened. */
-  const spent = list.length === 0 || list.every((s) => s.past);
-  if (spent && state.up === null) {
-    const ahead = nextAhead();
-    if (ahead) return aheadCard(ahead, list.length);
-    if (list.length > 0) {
-      return `
-    <div class="upnext">
-      <button class="face" data-act="page" data-page="agenda">
-        <span class="grain" aria-hidden="true"></span>
-        <span class="flag">the day</span>
-        <span class="cd" style="color:var(--i-good)">day is done</span>
-        <span class="btm">
-          <span style="display:flex;flex-direction:column;gap:3px;min-width:0">
-            <span class="nm">Nothing ahead this week</span>
-            <span class="sub">${list.length} commitment${list.length === 1 ? "" : "s"} finished today</span>
-          </span>
-        </span>
-      </button>
-      <span class="step">
-        <button class="ar" data-act="up-step" data-dir="0" aria-label="Review today">‹</button>
-        <span class="pos">done</span>
-        <button class="ar" disabled aria-label="Nothing later">›</button>
-      </span>
-    </div>`;
-    }
-    if (list.length === 0) {
-      return `
-      <div class="upnext"><button class="face" data-act="page" data-page="agenda">
-        <span class="grain" aria-hidden="true"></span>
-        <span class="flag">the day</span>
-        <span class="btm"><span style="display:flex;flex-direction:column;gap:3px;min-width:0">
-          <span class="nm">Nothing scheduled</span>
-          <span class="sub">no commitments on the book today or ahead</span>
-        </span></span>
-      </button></div>`;
-    }
-  }
-
-  const at = Math.min(list.length - 1, Math.max(0, state.up ?? nextUpIndex));
-  const s = list[at]!;
-  const who = s.withClient ? clientById(s.withClient.toLowerCase()).name : (s.withName ?? s.where);
-  const tone = slotTone(s);
-
-  // The flag has to say which way you have stepped, or a past meeting reads as
-  // the next one with a strange countdown attached to it.
-  const flag = s.past ? "earlier today" : at === nextUpIndex ? "next up" : "later today";
-
-  const aheadAvail = list.every((x) => x.past) && nextAhead() !== null;
-  const arrow = (dir: number, glyph: string, label: string): string => {
-    const to = at + dir;
-    const off = to < 0 || (to > list.length - 1 && !aheadAvail);
-    return `<button class="ar" data-act="up-step" data-dir="${dir}"${off ? " disabled" : ""}
-      aria-label="${e(label)}">${glyph}</button>`;
-  };
-
-  return `
-    <div class="upnext">
-      <button class="face" data-act="open-slot" data-slot="${e(s.id)}"
-        aria-label="${e(flag)}: ${e(s.title)}, ${e(untilText(s.inMinutes))}. Open its context.">
-        <span class="grain" aria-hidden="true"></span>
-        <span class="glow" aria-hidden="true" style="background:radial-gradient(closest-side, ${tint(markOf(tone), 20)}, transparent)"></span>
-        <span class="flag">${e(flag)}</span>
-        <span class="cd" style="color:${inkOf(tone)}">${e(untilText(s.inMinutes))}</span>
-        <span class="btm">
-          <span style="display:flex;flex-direction:column;gap:3px;min-width:0">
-            <span class="nm">${e(who)}</span>
-            <span class="sub">${e(s.clock)} · ${e(s.title)}</span>
-          </span>
-        </span>
-        ${now ? `<span class="nowline">now · ${e(now.title.toLowerCase())} until ${e(hhmmOf(now.end))}</span>` : ""}
-      </button>
-      <span class="step">
-        ${arrow(-1, "‹", "Earlier commitment")}
-        <span class="pos">${at + 1}/${list.length}</span>
-        ${arrow(1, "›", "Later commitment")}
-      </span>
-    </div>`;
-}
 
 /** One row in the day list. */
 function slotRow(s: AgendaSlot, on: boolean): string {
@@ -1777,105 +1873,7 @@ function taskChip(t: Task, act: "task-ref" | "task-sel" = "task-ref"): string {
     </div>`;
 }
 
-/**
- * The today contract — the reason the table exists.
- *
- * What is due today is finite and countable: finish it and you are genuinely
- * free, not "free until you remember something". Thirty things can be in
- * flight; only these are load.
- */
-function todayContract(): string {
-  const today = startOfDay(nowMs());
-  const meets = [...calendarWeek(), ...calendarDay()]
-    .filter(
-      (ev, i, arr) =>
-        arr.findIndex((x) => x.id === ev.id) === i &&
-        BIG.has(ev.kind) &&
-        ev.booking !== "cancelled" &&
-        startOfDay(Date.parse(ev.at)) === today,
-    );
-  const due = tasksOn(today);
-  const open = due.filter((t) => !t.done).length;
-  const doneN = due.length - open;
-  const overdue = tasks().filter((t) => !t.done && startOfDay(t.dueMs) < today).length;
 
-  const seg = (id: string, label: string): string =>
-    `<button class="cseg${state.contractOpen === id ? " on" : ""}" data-act="contract-open"
-      data-seg="${id}" aria-expanded="${state.contractOpen === id}">${label}</button>`;
-
-  const segs = [
-    seg("meetings", `${meets.length} meeting${meets.length === 1 ? "" : "s"}`),
-    seg("due", `${open} task${open === 1 ? "" : "s"} due`),
-    ...(doneN > 0 ? [seg("done", `${doneN} done`)] : []),
-    ...(overdue > 0 ? [seg("overdue", `${overdue} overdue`)] : []),
-  ];
-
-  return `
-    <div class="contract${open === 0 && overdue === 0 ? " clear" : ""}">
-      <button class="clabel" data-act="cal-day" data-day="${today}" title="Open today's page">today</button>
-      <span class="cbody">${segs.join(`<span class="cdot">·</span>`)}</span>
-      ${open === 0 && overdue === 0 ? `<span class="cnote">all clear</span>` : ""}
-    </div>
-    ${contractDetail(meets)}`;
-}
-
-/**
- * The list behind whichever contract number is open. Tasks come as the same
- * chips as everywhere — the circle completes, the ✕ clears, the body opens
- * the cited message — so the detail is a place to act, not just to read.
- */
-function contractDetail(meets: CalendarEvent[]): string {
-  const which = state.contractOpen;
-  if (which === null) return "";
-  const today = startOfDay(nowMs());
-
-  const taskRows = (list: Task[], tail?: (t: Task) => string): string =>
-    list.length === 0
-      ? ""
-      : list
-          .map(
-            (t) => `
-      <span class="apitem">
-        ${taskChip(t)}
-        ${tail ? tail(t) : ""}
-        ${t.clientKey ? `<button class="btn sm" data-act="open-client" data-client="${t.clientKey}">${e(clientById(t.clientKey.toLowerCase()).name.split(" ")[0]!)}</button>` : ""}
-        <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Remove task" aria-label="Remove task: ${e(t.title)}">✕</button>
-      </span>`,
-          )
-          .join("");
-
-  let inner = "";
-  if (which === "meetings") {
-    inner =
-      meets.length === 0
-        ? `<span class="sempty">No meetings booked today. Own time — worth protecting.</span>`
-        : meets
-            .map(
-              (ev) => `
-      <button class="crow" data-act="cal-day" data-day="${today}">
-        <span class="ctime">${e(hhmmOf(Date.parse(ev.at)))}</span>
-        <span class="cttl">${e(ev.title)}</span>
-        <span class="cmin">${ev.minutes} min${ev.booking === "tentative" ? " · pencilled in" : ""}</span>
-      </button>`,
-            )
-            .join("");
-  } else if (which === "due") {
-    const list = tasksOn(today).filter((t) => !t.done);
-    inner = taskRows(list) || `<span class="sempty">Nothing due today. Genuinely clear.</span>`;
-  } else if (which === "done") {
-    const list = tasksOn(today).filter((t) => t.done);
-    inner = taskRows(list) || `<span class="sempty">Nothing finished yet today.</span>`;
-  } else {
-    const list = tasks().filter((t) => !t.done && startOfDay(t.dueMs) < today);
-    inner =
-      taskRows(list, (t) => {
-        const late = Math.round((today - startOfDay(t.dueMs)) / DAY_MS);
-        return `<span class="clate">${late}d late</span>`;
-      }) || `<span class="sempty">Nothing overdue. Keep it that way.</span>`;
-  }
-
-  return `<div class="cdetail">${inner}</div>`;
-}
 
 function weekTitle(anchor: number): string {
   return `${shortDayFmt.format(anchor)} – ${shortDayFmt.format(anchor + 6 * DAY_MS)}`;
@@ -1987,10 +1985,11 @@ function weekGrid(anchor: number): string {
  * every calendar user already knows (consistency and standards). The day
  * segment is the old day page, unchanged.
  */
-function calSegment(on: "day" | "week" | "month"): string {
-  const seg = (v: "day" | "week" | "month", label: string) =>
-    `<button data-act="cal-seg" data-seg="${v}" aria-current="${on === v}">${label}</button>`;
-  return `<div class="seg2" role="group" aria-label="Calendar view">${seg("day", "Day")}${seg("week", "Week")}${seg("month", "Month")}</div>`;
+function calSegment(on: "today" | "day" | "week" | "month"): string {
+  const cur = on === "day" ? "today" : on;
+  const seg = (v: "today" | "week" | "month", label: string) =>
+    `<button data-act="cal-seg" data-seg="${v}" aria-current="${cur === v}">${label}</button>`;
+  return `<div class="seg2" role="group" aria-label="Plan view">${seg("today", "Today")}${seg("week", "Week")}${seg("month", "Month")}</div>`;
 }
 
 function weekMain(): string {
@@ -2003,7 +2002,6 @@ function weekMain(): string {
       <button class="ico" data-act="wk-step" data-by="1" aria-label="Next week">›</button>
       ${calSegment("week")}
     </div>
-    ${todayContract()}
     ${weekGrid(anchor)}
     ${IMP_LEGEND}`;
 }
@@ -2450,8 +2448,195 @@ function dayPlan(dayMs: number): string {
     </div>`;
 }
 
+/* ── Plan · Today: the day contract ─────────────────────────────────
+   An advisor always has thirty things in flight; the calendar's job is to say
+   which few are today's, in what order, what it costs to leave each one, and
+   when they will be on top of it. Finish these and the day is genuinely done
+   — not "done until you remember something". */
+
+let planWasClear: boolean | null = null;
+
+function planToday(): string {
+  const today = startOfDay(nowMs());
+  const dos = mustDos();
+  const { done, total } = todayTotal();
+  const mins = dos.reduce((n, t) => n + estMin(t), 0);
+  const fit = fitToday();
+  const clear = dos.length === 0;
+  /* The one earned moment: the burst plays on the render where the day
+     becomes clear, never on every repaint of an already-clear day. */
+  const burstNow = clear && planWasClear === false;
+  planWasClear = clear;
+
+  const firstOf = (k?: ClientKey): string => (k ? (findClient(k.toLowerCase())?.name.split(" ")[0] ?? "") : "");
+  const waitingNames = [...new Set(dos.map((t) => firstOf(t.clientKey)).filter((n) => n !== ""))];
+  const loadOn = (day: number): number =>
+    day === today ? mins : tasks().filter((t) => !t.done && startOfDay(t.dueMs) === day).reduce((n, t) => n + estMin(t), 0);
+  const tomorrow = loadOn(today + DAY_MS);
+
+  const burst = burstNow
+    ? `<span class="p-burst" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => {
+        const a = (i / 14) * Math.PI * 2;
+        return `<i style="--x:${Math.round(Math.cos(a) * 90)}px;--y:${Math.round(Math.sin(a) * 70)}px;animation-delay:${i * 12}ms"></i>`;
+      }).join("")}</span>`
+    : "";
+
+  const verdict = `
+    <section class="p-verdict${clear ? " clear" : ""}" aria-live="polite">${burst}
+      <span class="say">${
+        clear
+          ? `You’re on top of everything until ${e(nextDueDay())}.`
+          : `${dos.length} thing${dos.length === 1 ? "" : "s"} and nobody’s left waiting on you today.`
+      }</span>
+      <span class="meta">${
+        clear
+          ? "Nothing slips if you stop now. ChadBuddy will tap you if a client needs you."
+          : `About ${fmtMin(mins)} · done by ${e(clearByText(fit))} in today’s free time · then free until ${e(nextDueDay())}`
+      }</span>
+      <span class="p-track" role="img" aria-label="${done} of ${total} done"><i style="width:${total ? (done / total) * 100 : 100}%"></i></span>
+    </section>`;
+
+  const ifs = `
+    <div class="p-ifs">
+      <div class="p-if ${clear ? "go" : "stop"}"><span class="k">If you stop now</span><span class="v">${
+        clear
+          ? "Nothing carries over."
+          : `Tomorrow starts ${dos.length} behind${waitingNames.length ? ` · ${e(waitingNames.slice(0, 2).join(" and "))} still waiting` : ""}`
+      }</span></div>
+      <div class="p-if go"><span class="k">If you finish ${clear ? "" : `these ${dos.length}`}</span><span class="v">${
+        tomorrow > 0 ? `Tomorrow is ${tomorrow > 90 ? "full" : "light"} · about ${fmtMin(tomorrow)}` : "Tomorrow is free"
+      }</span></div>
+    </div>`;
+
+  const horizon = `<div class="p-horizon">${[0, 1, 2, 3]
+    .map((i) => {
+      const day = today + i * DAY_MS;
+      const m = loadOn(day);
+      const cls = m === 0 ? "free" : m > 90 ? "heavy" : m <= 30 ? "light" : "";
+      return `<button class="p-hday ${cls}" data-act="cal-seg" data-seg="week">
+        <span class="d"><b>${i === 0 ? "Today" : e(weekdayFmt.format(day).slice(0, 3))} ${new Date(day).getDate()}</b><span class="num">${m ? fmtMin(m) : "free"}</span></span>
+        <span class="load"><i style="width:${Math.min(100, (m / 120) * 100)}%"></i></span>
+        <span class="w">${m === 0 ? "Free" : cls === "heavy" ? "Heavy" : cls === "light" ? "Light" : "Okay"}</span>
+      </button>`;
+    })
+    .join("")}</div>`;
+
+  const order = dos
+    .map((t, i) => {
+      const c = t.clientKey ? findClient(t.clientKey.toLowerCase()) : undefined;
+      const lateBy = Math.round((today - startOfDay(t.dueMs)) / DAY_MS);
+      const hardToday = t.hardMs !== undefined && t.hardMs < today + DAY_MS;
+      const wait = t.clientKey ? waitingDays(t.clientKey) : -1;
+      const why = [
+        lateBy > 0 ? `${lateBy} day${lateBy === 1 ? "" : "s"} overdue` : hardToday && t.hardMs ? `due ${hhmmOf(t.hardMs)}` : "due today",
+        `about ${estMin(t)} min`,
+      ].join(" · ");
+      const cost = hardToday
+        ? `It’s due ${t.hardMs ? hhmmOf(t.hardMs) : "today"} and can’t move.`
+        : wait > 0 && c
+          ? `${c.name.split(" ")[0]} has already waited ${wait} day${wait === 1 ? "" : "s"}.`
+          : lateBy > 0
+            ? `It’s already ${lateBy} day${lateBy === 1 ? "" : "s"} late.`
+            : "";
+      return `
+      <div class="p-todo${i === 0 ? " first" : ""}" data-row="${e(t.id)}">
+        <span class="p-rank num" aria-hidden="true">${i + 1}</span>
+        <span class="p-body">
+          ${c ? `<button class="p-who2" data-act="open-client" data-client="${e(c.key)}">${pav(c)}${e(c.name)} · open chat</button>` : ""}
+          <button class="p-t" data-act="task-ref" data-task="${e(t.id)}" title="Open the message behind it">${e(t.title)}</button>
+          <span class="p-why">${e(why)}${t.cite && t.clientKey ? ` · ${citeChips([t.cite], t.clientKey)}` : ""}</span>
+          ${cost ? `<span class="p-cost">Not today? ${e(cost)}</span>` : ""}
+        </span>
+        <span class="p-acts2">
+          <button class="btn acc sm" data-act="task-done" data-task="${e(t.id)}">✓ Done</button>
+          <button class="btn ghost sm" data-act="task-push" data-task="${e(t.id)}"${hardToday ? ` disabled title="Due today — it can’t move"` : ""}>${hardToday ? "Can’t push" : "Tomorrow"}</button>
+          <button class="trm" data-act="task-remove" data-task="${e(t.id)}" title="Remove task" aria-label="Remove task: ${e(t.title)}">✕</button>
+        </span>
+      </div>`;
+    })
+    .join("");
+
+  const iso = new Date(today + 12 * 3_600_000).toISOString().slice(0, 10);
+  const add = `
+    <div class="p-add">
+      <input class="tadd" id="taskbox" type="text" data-keep aria-label="New dated task" placeholder="Add something that must be done…">
+      <input class="tdate" id="taskdate" type="date" value="${iso}" aria-label="Due date">
+      <button class="btn acc sm" data-act="task-add">Add</button>
+    </div>`;
+
+  const later = tasks()
+    .filter((t) => !t.done && startOfDay(t.dueMs) > today && startOfDay(t.dueMs) <= today + 7 * DAY_MS)
+    .sort((a, b) => a.dueMs - b.dueMs);
+  const laterList = later.length
+    ? later
+        .slice(0, 6)
+        .map(
+          (t) => `<div class="p-li"><button class="p-lt" data-act="task-ref" data-task="${e(t.id)}">${e(t.title)}<span class="p-sub">${e(weekdayFmt.format(t.dueMs))} · about ${estMin(t)} min</span></button>
+            <button class="btn ghost sm" data-act="task-pull" data-task="${e(t.id)}">Do today</button></div>`,
+        )
+        .join("") + (later.length > 6 ? `<button class="p-more" data-act="cal-seg" data-seg="week">${later.length - 6} more this week →</button>` : "")
+    : `<p class="p-empty">Nothing else this week.</p>`;
+
+  const now = nowMs();
+  const fitRows = fit.slots
+    .filter((s) => s.end > today + 8 * 3_600_000)
+    .map((s) => {
+      const isNow = s.at <= now && now < s.end;
+      if (s.ev) {
+        const ev = s.ev;
+        const act = slotById(ev.id)
+          ? `data-act="open-slot" data-slot="${e(ev.id)}"`
+          : ev.withClient
+            ? `data-act="open-client" data-client="${e(ev.withClient)}"`
+            : `data-act="cal-day" data-day="${today}"`;
+        return `<button class="p-fslot meet${s.end <= now ? " past" : ""}${isNow ? " now" : ""}" ${act}>
+          <span class="tm num">${e(hhmmOf(s.at))}</span>
+          <span><span class="what">${e(ev.title)}${isNow ? " · now" : ""}</span>${ev.booking === "tentative" ? `<span class="p-sub"> · pencilled in</span>` : ""}</span></button>`;
+      }
+      if (s.end <= now) return "";
+      const chips = s.put.length
+        ? `<span class="chips">${s.put.map((t) => `<button class="p-chip" data-act="task-flash" data-task="${e(t.id)}">${e(t.title.length > 30 ? `${t.title.slice(0, 29)}…` : t.title)}</button>`).join("")}</span>`
+        : "";
+      const free = Math.round((s.end - Math.max(s.at, now)) / 60_000);
+      return `<div class="p-fslot gap${isNow ? " now" : ""}"><span class="tm num">${e(hhmmOf(Math.max(s.at, now)))}</span>
+        <span><span class="what">Free · ${fmtMin(free)}${isNow ? " · now" : ""}</span>${chips}</span></div>`;
+    })
+    .join("");
+
+  const pending = pendingEvents();
+
+  return `
+    <div class="page p-page">
+      <div class="p-planhd"><h1 class="hero-h p-h1">${e(dayTitleFmt.format(today))}</h1>${calSegment("today")}</div>
+      <div class="p-contract">${verdict}${ifs}</div>
+      ${horizon}
+      <div class="p-two">
+        <div class="p-col">
+          <div class="p-hd"><h2 class="p-h2">${clear ? "Done today" : "Do these, in this order"}</h2><span class="p-sub">${done} done</span></div>
+          <div class="p-order" data-drop-day="${today}">${order || `<div class="p-card p-cleared"><b>${total} done today.</b> Well played.</div>`}</div>
+          ${add}
+          <div class="p-hd" style="margin-top:6px"><h2 class="p-h2">Can wait</h2><span class="p-sub">${later.length} this week</span></div>
+          <div class="p-later">${laterList}</div>
+        </div>
+        <div class="p-col">
+          <section class="p-card"><div class="p-hd"><h2 class="p-h2">Where it fits today</h2><span class="p-sub">placed for you</span></div>
+            <div class="p-fit">${fitRows || `<p class="p-empty">Nothing booked today — it’s all yours.</p>`}</div></section>
+          ${
+            pending.length
+              ? `<section class="p-card"><div class="p-hd"><h2 class="p-h2">Needs deciding</h2><span class="p-sub num">${pending.length}</span></div>
+                  ${pending.slice(0, 2).map(railCard).join("")}
+                  ${pending.length > 2 ? `<button class="p-more" data-act="cal-seg" data-seg="week">${pending.length - 2} more in the week →</button>` : ""}</section>`
+              : ""
+          }
+          <button class="p-more" data-act="page" data-page="agenda">What ChadBuddy handled for you today →</button>
+        </div>
+      </div>
+    </div>`;
+}
+
 function calendarPage(): string {
   if (state.calDay !== null) return dayPage(state.calDay);
+  if (state.planToday) return planToday();
 
   return `
     <div class="page fixed">
@@ -2471,116 +2656,7 @@ function calendarPage(): string {
    advisor cannot answer by scrolling: where is my book. */
 
 
-/**
- * The stage strip.
- *
- * Drawn with even weights rather than as a taper, and that is a deliberate
- * departure from the funnel it is modelled on. A funnel narrows because the far
- * end is the residue of the first — five percent of what went in. Here the far
- * end is the most valuable cohort on the book: a client with a maturity date is
- * a renewal with a deadline attached. Tapering would shrink the segment the
- * advisor most needs to see, in proportion to how well the business is doing.
- *
- * Counts, not names. At four clients names would fit; at the several hundred an
- * advisor actually carries they would not, and a component that stops working
- * once the demo data is replaced is not built, it is staged. The names live one
- * click away, which is where they belong.
- */
-function stageFunnel(): string {
-  /* One tile, one sentence: here is the book, and this much of it is ending
-     soon. Everything else was moved out.
 
-     The first version put a 30px figure, a wrapped caption, a rule and three
-     client rows underneath the chart, in a cell that could not hold them.
-     The labels collided with the rows, the halo rings escaped the tile, and
-     the one thing it was for — the shape of the book at a glance — was the
-     hardest part to see. The maturity list is one click away under the
-     `maturing` segment, which is where someone looking for it would go. */
-  const soon =
-    bookTotals.maturingSoon === 0
-      ? "nothing maturing"
-      : `${bookTotals.maturingSoon} maturing · nearest in ${bookTotals.nextMaturityDays}d`;
-
-  return `
-    <div class="book">
-      <div class="tile-h">
-        <span class="t">The book</span>
-        <span class="soon">${e(soon)}</span>
-      </div>
-      <div class="strip" id="funnel-slot"></div>
-    </div>`;
-}
-
-/**
- * What is waiting, and how much of it never needed you.
- *
- * This replaced the rules accordion, which was four lines of static policy text
- * that never changed and never told anyone to do anything.
- *
- * ── the headline is the ratio, not the count ─────────────────────────
- * Every inbox can tell you eight things are waiting. The number that argues for
- * the product is the second one: seventeen arrived and nine were dealt with
- * without you. Leading with "8" alone would make the assistant look like a
- * source of work rather than a filter on it.
- *
- * ── ordered by what it costs to ignore ───────────────────────────────
- * By age, oldest first, because a 104-day promise does not become less urgent
- * for sitting under a fresh draft. The approval rows carry no timestamp — they
- * are authored — so they sort last rather than being given an age they do not
- * have.
- *
- * ── the cell is 250px ────────────────────────────────────────────────
- * Too narrow to carry the evidence inline, so each row shows the count and the
- * single worst instance, and the click opens the client where the citations
- * already live. A summary that tries to be the detail ends up being neither.
- */
-function needsYouTile(): string {
-  const it = inboxTotals();
-  const kinds: TaskKind[] = ["call-back", "follow-up", "answer", "approve"];
-
-  const rows = kinds
-    .map((kind) => {
-      const of = tasksOfKind(kind);
-      if (of.length === 0) return "";
-
-      // Worst first, and the list is already sorted, so this is the head.
-      const worst = of[0]!;
-      const c = clientById(worst.client.toLowerCase());
-      const age = worst.days > 0 ? `${worst.days} days` : "ready";
-
-      return `
-        <button class="nrow" data-act="open-client" data-client="${e(worst.client)}"
-          aria-label="${of.length} to ${e(TASK_LABEL[kind])}. Oldest: ${e(c.name)}, ${e(age)}.">
-          <span class="g" data-kind="${e(kind)}">${e(TASK_GLYPH[kind])}</span>
-          <span class="col">
-            <span class="k">${e(TASK_LABEL[kind])}</span>
-            <span class="m">${e(c.name.split(" ")[0]!)} · ${e(age)}</span>
-          </span>
-          <span class="n">${of.length}</span>
-        </button>`;
-    })
-    .join("");
-
-  return `
-    <div class="needs">
-      <div class="nhead">
-        <span class="lbl">needs you</span>
-        <span class="fig">${it.needsYou}</span>
-      </div>
-      <span class="sub">of ${it.arrived} that arrived today</span>
-
-      <div class="nlist">${rows || `<p class="nempty">Nothing waiting. Everything that came in was answered.</p>`}</div>
-
-      <button class="done" data-act="page" data-page="assist"
-        aria-label="${it.handled} answered automatically. Review them.">
-        <span class="g">✓</span>
-        <span class="col">
-          <span class="k">${it.handled} sent · ${it.held + it.refused} stopped</span>
-          <span class="m">see what the gates decided</span>
-        </span>
-      </button>
-    </div>`;
-}
 
 /**
  * The decision log.
@@ -2646,119 +2722,200 @@ function assistPage(): string {
     </div>`;
 }
 
+
+
 /**
- * Who needs you, from live data only.
+ * A relationship's temperature — the one colour a client wears everywhere.
  *
- * The seed overview's "Needs you" and "Approval queue" are built from the
- * authored demo files (data/calls, data/handled, the approvals list in
- * copy.ts), so in live mode they showed numbers about calls and drafts that
- * never happened. This list is the measured book instead: every client with
- * something owed, or a relationship that has gone silent or is decaying,
- * worst first, each row opening that client.
+ * Warm is in touch, cooling is starting to drift, cold has gone quiet, and
+ * red means this one needs you: decaying, or kept waiting more than a week.
  */
-function needsYouLive(): ClientView[] {
-  return clients
-    .filter((c) => c.open.length > 0 || c.score.silent || c.score.status === "decaying")
-    .sort(
-      (a, b) =>
-        b.open.length - a.open.length ||
-        Number(b.score.silent) - Number(a.score.silent) ||
-        b.score.composite - a.score.composite,
-    );
+type Temp = "late" | "warm" | "cool" | "cold";
+function tempOf(c: ClientView): Temp {
+  if (c.score.status === "decaying" || waitingDays(c.key) > 7) return "late";
+  if (c.score.silent) return "cold";
+  if (c.score.status === "watch") return "cool";
+  return "warm";
 }
+const TEMP_WORD: Record<Temp, string> = { late: "needs you", warm: "warm", cool: "cooling", cold: "gone quiet" };
 
-function needsYouLiveTile(): string {
-  const rows = needsYouLive();
-  const list = rows
-    .slice(0, 6)
-    .map(
-      (c) => `
-        <button class="nrow" data-act="open-client" data-client="${e(c.key)}" title="${e(c.headline)}">
-          <span class="g" style="color:${inkOf(c.tone)}">${e(c.initials)}</span>
-          <span class="col">
-            <span class="k">${e(c.name)}</span>
-            <span class="m">${e(c.statusWord.toLowerCase())}${c.open.length ? ` · ${c.open.length} owed` : ""}</span>
-          </span>
-        </button>`,
-    )
-    .join("");
-  return `
-    <div class="needs">
-      <div class="nhead">
-        <span class="lbl">needs you</span>
-        <span class="fig" data-tick="needs">${rows.length}</span>
-      </div>
-      <div class="nlist">${list || `<p class="nempty"><svg class="ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b>All caught up.</b> Nobody is waiting on you.</p>`}</div>
-      ${rows.length > 6 ? `<button class="done" data-act="page" data-page="clients"><span class="col"><span class="k">All ${rows.length} clients →</span></span></button>` : ""}
-    </div>`;
+const pav = (c: ClientView): string =>
+  `<span class="p-av ${tempOf(c)}" aria-hidden="true">${e(c.initials)}</span>`;
+
+/** What one client holds with you, across the book. */
+function moneyOf(key: ClientKey): number {
+  const book = (liveHoldings() as Holding[] | null) ?? holdings;
+  return book.filter((h) => h.client === key).reduce((n, h) => n + h.value, 0);
 }
+const rmShort = (n: number): string =>
+  n >= 1e6 ? `RM ${(n / 1e6).toFixed(2)}M` : n >= 1000 ? `RM ${Math.round(n / 1000)}k` : n > 0 ? `RM ${n}` : "—";
 
+/**
+ * Today: what do I do first?
+ *
+ * One sentence that answers the day from real counts, the single next move
+ * with the button that does it, the people waiting longest, what ChadBuddy
+ * read out of the chats, and the next commitment. The stage funnel, the
+ * counts and the tiles that restated each other are gone — the book's shape
+ * lives on Clients, where it can be acted on.
+ */
 function overviewPage(): string {
-  /* Live: only what is measured. Demo (?seed): the authored story, which is
-     what the approval queue and the seed inbox were written for. */
   const demo = !isLive;
-  const pending = pendingApprovals();
+  const move = nextMove();
+  const waiting = waitingOn();
+  const dos = mustDos();
+  const mins = dos.reduce((n, t) => n + estMin(t), 0);
+  const fit = fitToday();
+  const people = (n: number): string => `${n} ${n === 1 ? "person is" : "people are"}`;
 
-  const queueRows = approvals
-    .map((a) => {
-      const done = apDone(a);
-      // "A-068" in the meta is a citation key — the exact message that
-      // justifies the row. It becomes a jump chip; the prose keeps the rest.
-      const cite = /([A-D]-\d{3})/.exec(a.meta)?.[1];
-      const metaText = cite ? a.meta.replace(` · ${cite}`, "").replace(cite, "").trim() : a.meta;
-      return `
-      <button class="qrow${done ? " done" : ""}"${a.go ? ` data-act="open-record" data-client="${a.go.client}" data-mode="${a.go.mode}"` : ""}>
-        <span class="g" style="color:${done ? "var(--t4)" : a.glyph === "!" ? "var(--i-crit)" : "var(--butter)"}">${e(a.glyph)}</span>
-        <span style="display:flex;flex-direction:column;gap:1px;min-width:0">
-          <span class="ttl">${e(a.title)}</span>
-          <span class="mt">${e(metaText)}${cite && a.go ? ` <span class="qcite" data-act="cite" data-client="${a.go.client}" data-id="${cite}">${cite} →</span>` : ""}</span>
+  const lede =
+    dos.length === 0 && waiting.length === 0
+      ? "You’re on top of everything. Nobody is waiting on you."
+      : dos.length === 0
+        ? `${people(waiting.length)} waiting on a reply. Nothing else is due today.`
+        : `${waiting.length ? `${people(waiting.length)} waiting on you. ` : ""}${dos.length} thing${dos.length === 1 ? "" : "s"} today keep${dos.length === 1 ? "s" : ""} you on top of it — about ${fmtMin(mins)}, done by ${clearByText(fit)}.`;
+
+  /* The next move, and the one button that does it. */
+  const first = move?.kind === "task" && move.t.clientKey ? findClient(move.t.clientKey.toLowerCase()) : move?.kind === "reply" ? move.w.c : undefined;
+  const firstName = first?.name.split(" ")[0] ?? "";
+  const moveCard = move
+    ? `<section class="p-card p-first">
+        <span class="p-sub">Your next move</span>
+        <span class="p-big">${e(moveTitle(move))}</span>
+        <span class="p-sub">${
+          move.kind === "task"
+            ? `${first ? `${e(first.name)} · ` : ""}${move.t.cite ? `from ${e(move.t.cite)} · ` : ""}about ${estMin(move.t)} min`
+            : e(move.w.why)
+        }</span>
+        <span class="p-acts">
+          ${first ? `<button class="btn acc" ${moveAct(move)}>Open ${e(firstName)}’s chat</button>` : ""}
+          ${move.kind === "task" ? `<button class="btn${first ? "" : " acc"}" data-act="task-done" data-task="${e(move.t.id)}">✓ Mark done</button>` : ""}
+          <button class="btn ghost" data-act="page" data-page="calendar">See the whole day</button>
         </span>
-        <span class="tick" data-act="approve-toggle" data-apid="${e(a.title)}" role="checkbox" aria-checked="${done}"
-          title="${done ? "Undo" : "Mark handled"}"
-          style="background:${done ? "var(--butter)" : "transparent"};box-shadow:inset 0 0 0 1px ${done ? "var(--butter)" : "color-mix(in oklab, var(--foreground) 20%, transparent)"}">${done ? "✓" : ""}</span>
-      </button>`;
-    })
-    .join("");
+      </section>`
+    : `<section class="p-card p-first clear">
+        <span class="p-big">All clear for today.</span>
+        <span class="p-sub">Nobody is waiting on a reply and nothing is due. Next work is due ${e(nextDueDay())}.</span>
+      </section>`;
 
-  /* What left this page, and why: the owed/ready pills and the clients /
-     messages / awaiting stats (unclickable, and repeated by the tiles); the
-     "Awaiting you" split bar (a third copy of the queue's count); "Client
-     replies" and "Reply clock" (mostly zeros and "never", and the per-client
-     figures live on each client). What stays answers "what do I do next". */
+  const waitCard = `
+    <section class="p-card">
+      <div class="p-hd"><h2 class="p-h2">People waiting on you</h2>${
+        waiting.length > 4 ? `<button class="p-more" data-act="go-lens" data-lens="needs">All ${waiting.length}</button>` : ""
+      }</div>
+      ${
+        waiting.length
+          ? `<div>${waiting
+              .slice(0, 4)
+              .map(
+                (w) => `<button class="p-rowbtn" data-act="open-client" data-client="${e(w.c.key)}">${pav(w.c)}
+                  <span class="p-who"><b>${e(w.c.name)}</b><span>${e(w.why)}</span></span>
+                  <span class="p-tag ${w.days > 7 ? "late" : tempOf(w.c)}">${w.days > 0 ? `${w.days}d` : "today"}</span></button>`,
+              )
+              .join("")}</div>`
+          : `<p class="p-empty"><b>Nobody is waiting.</b> Every message has an answer.</p>`
+      }
+    </section>`;
+
+  const suggs = suggestions();
+  const suggCard = `
+    <section class="p-card">
+      <div class="p-hd"><h2 class="p-h2">Picked up from your chats</h2>
+        <button class="p-more" data-act="sugg-run" title="Read the chats again for dated work">Re-read</button></div>
+      ${
+        suggs.length
+          ? suggs
+              .slice(0, 3)
+              .map((s) => {
+                const c = findClient(s.clientKey.toLowerCase());
+                return `<div class="p-sg srow">
+                  <b>${e(s.title)}</b>
+                  <span class="p-meta"><span class="p-tag">${e(shortDayFmt.format(s.dueMs))}</span>${c ? `${e(c.name.split(" ")[0]!)}` : ""}${s.cite ? ` · ${citeChips([s.cite], s.clientKey)}` : ""}</span>
+                  <span class="p-sub">${e(s.why)}</span>
+                  <span class="p-acts"><button class="btn acc sm" data-act="sugg-accept" data-sugg="${e(s.id)}">Add to plan</button>
+                    <button class="btn ghost sm" data-act="sugg-dismiss" data-sugg="${e(s.id)}">Not now</button></span>
+                </div>`;
+              })
+              .join("") + (suggs.length > 3 ? `<button class="p-more" data-act="page" data-page="calendar">${suggs.length - 3} more on the plan</button>` : "")
+          : `<p class="p-empty">Nothing new. ChadBuddy reads your chats and only suggests work a client’s own words call for.</p>`
+      }
+    </section>`;
+
+  /* Times a client offered, answerable here — book and reply in one press. */
+  const props = openProposals();
+  const propCard = props.length
+    ? `<section class="p-card">
+        <div class="p-hd"><h2 class="p-h2">Times clients offered</h2><span class="p-sub num">${props.length}</span></div>
+        ${props
+          .slice(0, 3)
+          .map(
+            (p) => `<div class="p-sg">
+              <b>${e(p.name)} · ${e(proposalWhen(p))}</b>
+              <span class="p-sub">“${e(p.text.length > 110 ? `${p.text.slice(0, 110)}…` : p.text)}”${p.conflict ? ` — clashes with ${e(p.conflict)}` : ""}</span>
+              <span class="p-acts"><button class="btn acc sm" data-act="proposal-book" data-pid="${e(p.id)}">Book &amp; reply</button>
+                <button class="btn ghost sm" data-act="proposal-decline" data-pid="${e(p.id)}">Decline</button></span>
+            </div>`,
+          )
+          .join("")}
+      </section>`
+    : "";
+
+  /* The next commitment: today's, or the first one after today. */
+  const up = nextUp && !nextUp.past ? nextUp : null;
+  const ahead = up ? null : nextAhead();
+  const nextCard = up
+    ? (() => {
+        const who = up.withClient ? clientById(up.withClient.toLowerCase()).name : (up.withName ?? up.where);
+        return `<button class="p-card p-next" data-act="open-slot" data-slot="${e(up.id)}">
+          <span class="p-hd"><span class="p-h2">Next up</span><span class="p-sub">${e(untilText(up.inMinutes))} →</span></span>
+          <span class="p-nextrow"><span class="p-who"><b>${e(up.title)}</b><span>${e(who)}${up.prep.length ? ` · ${up.prep.length} thing${up.prep.length === 1 ? "" : "s"} to have ready` : ""}</span></span>
+          <span class="p-clock num">${e(up.clock)}</span></span>
+        </button>`;
+      })()
+    : ahead
+      ? `<button class="p-card p-next" data-act="goto-day" data-day="${ahead.day}">
+          <span class="p-hd"><span class="p-h2">Next up</span><span class="p-sub">${e(weekdayFmt.format(ahead.when))} →</span></span>
+          <span class="p-nextrow"><span class="p-who"><b>${e(ahead.title)}</b><span>${e(ahead.who)}</span></span>
+          <span class="p-clock num">${ahead.kind === "event" ? e(hhmmOf(ahead.when)) : "due"}</span></span>
+        </button>`
+      : `<section class="p-card p-next"><span class="p-h2">Next up</span><span class="p-sub">Nothing booked this week.</span></section>`;
+
+  /* The demo's authored approval queue — seed mode only, where it is the story. */
+  const queueCard = demo
+    ? (() => {
+        const pending = pendingApprovals();
+        const rows = approvals
+          .map((a) => {
+            const done = apDone(a);
+            const cite = /([A-D]-\d{3})/.exec(a.meta)?.[1];
+            const metaText = cite ? a.meta.replace(` · ${cite}`, "").replace(cite, "").trim() : a.meta;
+            return `
+            <div class="p-qrow${done ? " done" : ""}">
+              <button class="p-tick" data-act="approve-toggle" data-apid="${e(a.title)}" role="checkbox" aria-checked="${done}"
+                aria-label="${done ? "Undo" : "Mark handled"}: ${e(a.title)}">${done ? "✓" : ""}</button>
+              <button class="p-qbody"${a.go ? ` data-act="open-record" data-client="${a.go.client}" data-mode="${a.go.mode}"` : ' data-act="noop"'}>
+                <b>${e(a.title)}</b><span class="p-sub">${e(metaText)}</span>
+              </button>
+              ${cite && a.go ? citeChips([cite], a.go.client) : ""}
+            </div>`;
+          })
+          .join("");
+        return `<section class="p-card">
+          <div class="p-hd"><h2 class="p-h2">Waiting for your OK</h2><span class="p-sub num">${approvals.length - pending.length} of ${approvals.length}</span></div>
+          ${rows}
+          <button class="p-more" data-act="page" data-page="assist">See what ChadBuddy sent on its own →</button>
+        </section>`;
+      })()
+    : "";
+
   return `
-    <div class="page">
-      <div class="ovfill">
-      <div class="greet">
-        <div class="left">
-          <div class="hero-h d">${greeting()}, ${e(ADVISOR)}</div>
-          ${demo ? "" : (() => {
-            /* From the same measured list as the tile below — a promise the
-               numbers keep, never a pep talk. */
-            const n = needsYouLive().length;
-            return `<span class="greet-sub">${n === 0 ? "You're all caught up. Nice work." : `${n} ${n === 1 ? "person" : "people"} could use a word from you today.`}</span>`;
-          })()}
-        </div>
+    <div class="page p-page">
+      <h1 class="hero-h p-h1">${greeting()}, ${e(ADVISOR)}</h1>
+      <p class="p-lede">${e(lede)}</p>
+      <div class="p-two">
+        <div class="p-col">${moveCard}${waitCard}${queueCard}</div>
+        <div class="p-col">${propCard}${suggCard}${nextCard}</div>
       </div>
-
-      <div class="bento slim${demo ? " withq" : ""}">
-        ${upNextTile()}
-
-        ${demo ? needsYouTile() : needsYouLiveTile()}
-
-        ${stageFunnel()}
-
-        ${demo
-          ? `<div class="tile deep aq">
-            <div style="display:flex;align-items:baseline;gap:10px">
-              <span class="t sm" style="font-size:17px;font-weight:500">Approval queue</span>
-              <span class="m" style="margin-left:auto;font-size:12.5px;color:var(--t3)">${approvals.length - pending.length}/${approvals.length}</span>
-            </div>
-            <div class="queue sc">${queueRows}</div>
-          </div>`
-          : ""}
-      </div>
-      </div>
-
     </div>`;
 }
 
@@ -2769,7 +2926,7 @@ function overviewPage(): string {
    accidentally render one row per client when the book grows. */
 
 function deskPage(): string {
-  return `<div class="page fixed">${newsDesk()}</div>`;
+  return newsDesk();
 }
 
 /* ── the News Impact Center ─────────────────────────────────────────
@@ -2948,59 +3105,58 @@ const TIER_META: Record<string, { label: string; cls: string }> = {
 };
 
 /** The slim maturing strip — the one non-news thing the desk keeps. */
-/**
- * The churn radar — the whole book on one strip, worst first. The verdict
- * comes from score.ts baselines, so "silent" here is the smart distinction:
- * still replying at normal speed, but the questions and the reach-outs have
- * collapsed against their own history. A quiet-but-normal client stays
- * green and says so — being slow was never the signal.
- */
-function churnStrip(): string {
-  const rank: Record<string, number> = { silent: 0, decaying: 1, watch: 2, healthy: 3 };
-  /* Risk decides the order — that is the whole point of the radar. Within a
-     band, the people who can actually be answered come first. */
-  const rows = [...clients].sort(
-    (a, b) =>
-      (rank[a.statusWord] ?? 9) - (rank[b.statusWord] ?? 9) ||
-      Number(reachable(b.key)) - Number(reachable(a.key)) ||
-      b.score.composite - a.score.composite,
-  );
-  const live = clients.filter((c) => reachable(c.key)).length;
-  return `
-    <div class="churnstrip">
-      <span class="lbl" title="Each client scored against their own usual rhythm · ${live} reachable chat${live === 1 ? "" : "s"}">at risk</span>
-      ${rows
-        .map(
-          (c) => `
-        <button class="chchip${reachable(c.key) ? "" : " nofly"}" data-act="churn-chip" data-client="${c.key}" title="${e(c.headline)}">
-          <i style="background:${markOf(pulseOf(c).tone)}"></i>
-          <b>${e(c.name.split(" ")[0]!)}</b> ${e(c.statusWord)}
-          <span>${e(c.headline)}</span>
-        </button>`,
-        )
-        .join("")}
-    </div>`;
+
+/** Everyone a story touches, in the order worth writing to them. */
+function impactOrder(card: NewsCard): Array<{
+  h: NewsCard["hits"][number];
+  t: ReturnType<typeof impactTier>;
+  live: boolean;
+  owed: ReturnType<typeof owedAnswer>;
+}> {
+  const rank = { action: 0, watch: 1, fine: 2 } as const;
+  /* Whoever can actually be written to comes first — an urgent client with
+     no chat behind them is a dead end, however large the holding. Then
+     whoever is owed a reply, then the tier, then the money. */
+  return [...card.hits]
+    .map((h) => ({ h, t: impactTier(h.client, card.event.lean), live: reachable(h.client), owed: owedAnswer(h.client) }))
+    .sort(
+      (a, b) =>
+        Number(b.live) - Number(a.live) ||
+        Number(b.owed !== null) - Number(a.owed !== null) ||
+        rank[a.t.tier] - rank[b.t.tier] ||
+        b.h.holding.value - a.h.holding.value,
+    );
 }
 
-function newsFeed(board: NewsCard[]): string {
-  return board
-    .map((c) => {
-      const lm = LEAN_META[c.event.lean] ?? LEAN_META["watch"]!;
-      const on = state.newsSel === c.event.id;
-      const dim = c.hits.length === 0;
-      return `
-      <button class="nevent${on ? " on" : ""}${dim ? " dim" : ""}" data-act="news-sel" data-ev="${e(c.event.id)}">
-        <span class="nlean" style="color:${lm.ink}">${lm.glyph} ${lm.word}</span>
-        <span class="nhl">${e(c.event.headline)}</span>
-        <span class="nmeta">${e(c.event.source.name)} · ${e(c.agoText)}</span>
-        ${
-          dim
-            ? `<span class="nimp none">no exposure on the book</span>`
-            : `<span class="nimp">${c.clientCount} client${c.clientCount === 1 ? "" : "s"} · ${e(c.exposureText)}</span>`
-        }
+const LEAN_TAG: Record<string, string> = { pressure: "late", relief: "clear", watch: "cool" };
+
+function newsFeed(board: NewsCard[], selId: string | undefined): string {
+  const touched = board.filter((c) => c.hits.length > 0);
+  const quiet = board.filter((c) => c.hits.length === 0);
+  const maxE = Math.max(1, ...touched.map((c) => c.exposure));
+  const story = (c: NewsCard): string => {
+    const lm = LEAN_META[c.event.lean] ?? LEAN_META["watch"]!;
+    return `
+      <button class="p-card p-story" data-act="news-sel" data-ev="${e(c.event.id)}" aria-expanded="${selId === c.event.id}">
+        <span class="p-srow"><span class="p-tag ${LEAN_TAG[c.event.lean] ?? "cool"}">${e(lm.word)}</span>${e(c.event.source.name)} · ${e(c.agoText)}</span>
+        <span class="hl">${e(c.event.headline)}</span>
+        <span class="p-expo" aria-hidden="true"><i style="width:${((c.exposure / maxE) * 100).toFixed(1)}%"></i></span>
+        <span class="p-srow"><b>${c.clientCount} client${c.clientCount === 1 ? "" : "s"}</b> · ${e(c.exposureText)}</span>
       </button>`;
-    })
-    .join("");
+  };
+  return `
+    ${touched.map(story).join("") || `<p class="p-empty">No headline touches the book right now.</p>`}
+    ${
+      quiet.length
+        ? `<details class="p-quiet"><summary>${quiet.length} more headline${quiet.length === 1 ? "" : "s"} with no exposure on your book</summary>
+            ${quiet
+              .map(
+                (c) => `<button class="p-qrowx" data-act="news-sel" data-ev="${e(c.event.id)}"><b>${e(c.event.headline)}</b><span class="p-sub">${e(c.event.source.name)} · ${e(c.agoText)}</span></button>`,
+              )
+              .join("")}
+          </details>`
+        : ""
+    }`;
 }
 
 function newsImpact(card: NewsCard): string {
@@ -3012,57 +3168,37 @@ function newsImpact(card: NewsCard): string {
       return card.event.source.name;
     }
   })();
+  const order = impactOrder(card);
+  const rows = order
+    .map(({ h, t, live, owed }, i) => {
+      const c = findClient(h.client.toLowerCase());
+      const av = c ? pav(c) : `<span class="p-av" aria-hidden="true">${e(h.clientName.slice(0, 2).toUpperCase())}</span>`;
+      const go = live ? (t.tier === "action" ? "Book the talk" : t.tier === "watch" ? "Keep them posted" : "Reassure them") : "Open the draft";
+      return `
+        <button class="p-rp ${TIER_META[t.tier]!.cls}${live ? "" : " nofly"}" style="animation-delay:${i * 50}ms" data-act="news-client" data-client="${h.client}">
+          ${av}
+          <span class="p-who"><b>${e(h.clientName)}${
+            canTelegram(h.client) ? "" : canEmail(h.client) ? ` <span class="demotag">email only</span>` : ` <span class="demotag">no chat</span>`
+          }${owed ? ` <span class="owechip">owed an answer</span>` : ""}</b>
+            <span class="note">${e(TIER_META[t.tier]!.label)} · ${e(h.holding.name)} — ${e(t.because)}</span></span>
+          <span class="p-rpside"><span class="num">RM ${h.holding.value.toLocaleString("en-MY")}</span><span class="p-go">${go} →</span></span>
+        </button>`;
+    })
+    .join("");
+  const touched = new Set(card.hits.map((h) => h.client));
+  const untouched = clients.filter((c) => !touched.has(c.key)).map((c) => c.name.split(" ")[0]!);
   return `
     <div class="nimpact">
-      <span class="nlean" style="color:${lm.ink}">${lm.glyph} ${lm.word} · ${e(card.agoText)}</span>
-      <span class="hero-h d" style="font-size:21px">${e(card.event.headline)}</span>
-      <p class="rmreport">${e(card.event.summary)} ${e(card.event.impactNote)}</p>
-      <span class="nmeta">${e(card.event.source.name)} · ${e(host)}</span>
-      <span class="lbl" style="margin-top:6px">who this touches — ${card.clientCount} client${card.clientCount === 1 ? "" : "s"} · ${e(card.exposureText)} on the book</span>
+      <span class="p-row"><span class="p-tag ${LEAN_TAG[card.event.lean] ?? "cool"}">${e(lm.word)}</span><span class="p-sub">${e(card.event.source.name)} · ${e(host)} · ${e(card.agoText)}</span></span>
+      <h2 class="p-h2 big">${e(card.event.headline)}</h2>
+      <p class="p-lede sm">${e(card.event.summary)} ${e(card.event.impactNote)}</p>
+      <div class="p-hd"><h3 class="p-h2">Who this touches</h3><span class="p-sub">${card.clientCount} client${card.clientCount === 1 ? "" : "s"} · ${e(card.exposureText)}</span></div>
       ${
         card.hits.length === 0
-          ? `<span class="sempty">Nobody on the book holds these classes above the RM 25,000 floor.</span>`
-          : [...card.hits]
-              .map((h) => ({
-                h,
-                t: impactTier(h.client, card.event.lean),
-                live: reachable(h.client),
-                owed: owedAnswer(h.client),
-              }))
-              /* Whoever can actually be written to comes first — an urgent
-                 client with no chat behind them is a dead end, however large
-                 the holding. Then whoever is owed a reply, then the tier,
-                 then the money. */
-              .sort((a, b) => {
-                const rank = { action: 0, watch: 1, fine: 2 } as const;
-                return (
-                  Number(b.live) - Number(a.live) ||
-                  Number(b.owed !== null) - Number(a.owed !== null) ||
-                  rank[a.t.tier] - rank[b.t.tier] ||
-                  b.h.holding.value - a.h.holding.value
-                );
-              })
-              .map(
-                ({ h, t, live, owed }) => `
-        <button class="ncli ${TIER_META[t.tier]!.cls}${live ? "" : " nofly"}" data-act="news-client" data-client="${h.client}">
-          <span class="nname">${e(h.clientName)}${
-            canTelegram(h.client) ? "" : canEmail(h.client) ? ` <span class="demotag">email only</span>` : ` <span class="demotag">demo data · no chat</span>`
-          }</span>
-          <span class="tbadge">${e(TIER_META[t.tier]!.label)}${owed ? ` <span class="owechip">owed an answer</span>` : ""}</span>
-          <span class="nprod">${e(h.holding.name)} · ${e(h.holding.classes.join(" / "))} — ${e(t.because)}</span>
-          <span class="nval">RM ${h.holding.value.toLocaleString("en-MY")}</span>
-          <span class="ngo">${live ? (t.tier === "action" ? "book the talk →" : t.tier === "watch" ? "keep them posted →" : "reassure them →") : "open the draft →"}</span>
-        </button>`,
-              )
-              .join("")
+          ? `<p class="p-empty">Nobody on the book holds these classes above the RM 25,000 floor.</p>`
+          : `<span class="p-sub">Tap someone to open a note written for them — it waits for your OK.</span><div class="p-ripple">${rows}</div>`
       }
-      ${(() => {
-        const touched = new Set(card.hits.map((h) => h.client));
-        const untouched = clients.filter((c) => !touched.has(c.key)).map((c) => c.name.split(" ")[0]!);
-        return untouched.length > 0
-          ? `<span class="nmeta" style="margin-top:2px">not touched by this: ${e(untouched.join(", "))} — no exposure to these classes</span>`
-          : "";
-      })()}
+      ${untouched.length > 0 && card.hits.length > 0 ? `<span class="p-sub">Not touched: ${e(untouched.join(", "))}</span>` : ""}
     </div>`;
 }
 
@@ -3156,10 +3292,23 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
   return `
     <div class="noutreach">
       <div class="rmhead">
-        <button class="btn" data-act="news-back">‹ impact</button>
-        <span class="hero-h d" style="font-size:21px">${e(c.name)}</span>
+        <button class="btn ghost" data-act="news-back">‹ Everyone</button>
+        <span class="p-roomname">${e(c.name)}</span>
         <span class="rmclock">${e(top.holding.name)}</span>
-        <button class="btn" data-act="open-client" data-client="${c.key}" style="margin-left:auto">Full profile →</button>
+        <span class="p-sp"></span>
+        ${(() => {
+          /* Work through everyone the story touches, one at a time, without
+             going back to the list between each — and always knowing how
+             far through you are. */
+          const order = impactOrder(card).map((x) => x.h.client).filter((k, i, a) => a.indexOf(k) === i);
+          const at = order.indexOf(c.key);
+          const next = order[at + 1];
+          const nextName = next ? (findClient(next.toLowerCase())?.name.split(" ")[0] ?? "next") : "";
+          return `<span class="p-sub num">${at + 1} of ${order.length}</span>${
+            next ? `<button class="btn" data-act="news-client" data-client="${e(next)}">Next: ${e(nextName)} →</button>` : ""
+          }`;
+        })()}
+        <button class="btn ghost" data-act="open-client" data-client="${c.key}">Full profile</button>
       </div>
       <div class="rmfacts">
         <span class="rf"><span class="rk">holding</span><span class="rv">${e(top.holding.name)}</span></span>
@@ -3199,31 +3348,30 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
 function newsDesk(): string {
   const board = newsBoard();
   const d = deskView();
-  const sel = state.newsSel !== null ? board.find((x) => x.event.id === state.newsSel) : undefined;
+  const touched = board.filter((c) => c.hits.length > 0);
+  /* Never an empty right-hand side: with nothing picked, the story touching
+     the most money is already open. */
+  const sel = (state.newsSel !== null ? board.find((x) => x.event.id === state.newsSel) : undefined) ?? touched[0];
+  const people = new Set(touched.flatMap((c) => c.hits.map((h) => h.client)));
+  const held = new Map<string, number>();
+  for (const c of touched) for (const h of c.hits) held.set(h.holding.id, h.holding.value);
+  const money = [...held.values()].reduce((n, v) => n + v, 0);
   return `
-    <div class="desk ndesk">
-      <div class="deskhead">
-        <span class="hero-h d" style="font-size:21px">Market desk</span>
-        <span class="dstat">${clients.filter((c) => c.score.silent).length} silent ·
-          ${clients.filter((c) => !c.score.silent && c.score.status === "decaying").length} decaying ·
-          ${d.marketClientTotal} touched by the market · checked ${e(d.checkedText)}</span>
+    <div class="page fixed p-page p-market">
+      <div class="p-pulse">
+        <span class="n num">${people.size}</span>
+        <span><span class="say">${people.size === 1 ? "client is" : "clients are"} touched by today’s news</span><br>
+          <span class="sub">${e(rmShort(money))} of their money · tap a story to see who, and what to tell them · checked ${e(d.checkedText)}</span></span>
       </div>
-      ${churnStrip()}
-      <div class="ndgrid">
-        <div class="ndfeed sc">
-          <span class="lbl">headlines</span>
-          ${newsFeed(board) || `<span class="sempty">No news in the crop yet — the sweep runs hourly.</span>`}
-        </div>
-        <div class="ndright sc">
-          ${
-            sel === undefined
-              ? `<div class="ndempty"><span class="hero-h d" style="font-size:17px">Pick a headline</span>
-                 <span class="mt">See which clients it affects.</span></div>`
-              : state.newsClient !== null
-                ? newsOutreach(sel, state.newsClient)
-                : newsImpact(sel)
-          }
-        </div>
+      <div class="p-stories">
+        <div class="p-feed sc" id="pfeed">${newsFeed(board, sel?.event.id)}</div>
+        <section class="p-card p-impact sc" id="pimpact">${
+          sel === undefined
+            ? `<p class="p-empty">No news in the crop yet — the sweep runs hourly.</p>`
+            : state.newsClient !== null
+              ? newsOutreach(sel, state.newsClient)
+              : newsImpact(sel)
+        }</section>
       </div>
     </div>`;
 }
@@ -3237,108 +3385,154 @@ function newsDesk(): string {
  * client's own baseline, so a client who was always slow does not get called
  * silent for being slow again. The day count here is only the caption.
  */
-/**
- * The pulse and the status chip beside it answer two different questions, and
- * keeping them apart is the point.
- *
- * The pulse is traffic: is anyone still typing? The chip is the scored verdict:
- * is the relationship holding? A silently churning client is normally *both* —
- * still messaging every week and no longer asking anything — so a pulse that
- * read "silent" would contradict the thread sitting right next to it. Traffic
- * is the only thing the pulse reports; the colour it reports it in comes from
- * the score, which is how the two stay legible as one reading.
- */
-function pulseOf(c: ClientView): { live: boolean; word: string; rest: string; tone: Tone } {
-  const days = Math.max(0, Math.round((NOW - c.lastContact) / 86_400_000));
-  const live = days <= 14;
-  return {
-    live,
-    word: live ? "active" : "dormant",
-    rest: `last ${dateShort.format(c.lastContact)}`,
-    tone: c.score.silent
-      ? "butter"
-      : c.score.status === "decaying"
-        ? "critical"
-        : c.score.status === "watch"
-          ? "warn"
-          : "good",
-  };
-}
 
-function pulse(c: ClientView): string {
-  const p = pulseOf(c);
-  return `
-    <span class="pulse" style="color:${inkOf(p.tone)}">
-      <i class="${p.live ? "live" : ""}" style="background:${markOf(p.tone)}"></i>
-      ${e(p.word)}
-      <span class="rest">· ${e(p.rest)}</span>
-    </span>`;
-}
 
-function clientTile(c: ClientView): string {
-  const lat = c.score.signals.find((s) => s.name === "latency")!;
-  const owed = c.open.length;
-
-  return `
-    <button class="pcard" data-act="${state.stage !== null ? "open-room" : "open-client"}" data-client="${c.key}" aria-label="Open ${e(c.name)}">
-      <span class="glow" aria-hidden="true" style="background:radial-gradient(closest-side, ${tint(markOf(c.tone), 12)}, transparent)"></span>
-
-      <span class="top">
-        <span class="ava s34" style="background:${tint(markOf(c.tone), 16)};box-shadow:inset 0 0 0 1px ${tint(markOf(c.tone), 35)};color:${inkOf(c.tone)}">${e(c.initials)}</span>
-        <span class="who">
-          <span class="nm">${e(c.name)}</span>
-          <span class="sub">${e(c.handle)}</span>
-        </span>
-        <span class="chip" data-tone="${c.chipTone}">${e(c.statusWord)}</span>
-      </span>
-
-      ${/* One status, said once: the chip names it and the headline gives the
-           why. The pulse line ("DORMANT · last 16 Aug") and a "never" reply
-           time were the same fact twice more. */ ""}
-      <span class="line">${e(c.headline)}</span>
-
-      <span class="nums">
-        <span class="n"><span class="v">${c.messageCount}</span><span class="lbl">messages</span></span>
-        ${lat.recent === "never" ? "" : `<span class="n"><span class="v">${e(lat.recent)}</span><span class="lbl">median reply</span></span>`}
-        <span class="n"><span class="v" style="color:${owed ? inkOf(c.ledgerTone) : "var(--t1)"}">${owed}</span><span class="lbl">open items</span></span>
-      </span>
-
-      <span class="go">${e(chatAppOf(c.key))} <b>Open →</b></span>
-    </button>`;
-}
 
 /**
- * The clients page, filtered by stage when one was clicked.
+ * Clients: who needs me?
  *
- * The chips are duplicated from the dashboard strip on purpose. Arriving
- * here from the funnel needs a way to widen the filter without going back,
- * and arriving from the nav needs a way to narrow it without going to the
- * dashboard first — the same control answers both.
+ * The orbit. You sit in the middle; every client is a dot, and the longer it
+ * has been since you spoke the further out they drift — the rings are a
+ * week, a month, three months and six. A bigger dot holds more with you, and
+ * the colour is the relationship's temperature. A grid of cards stopped
+ * working somewhere past a dozen clients; this still reads at several hundred,
+ * because the question is answered by position, not by reading.
+ *
+ * Lenses and the stage row narrow it (everyone else dims, nobody disappears),
+ * search finds one person, and the list beside it carries the top three of
+ * each group so the page is usable without the picture too.
  */
 function clientsGrid(): string {
-  const shown = state.stage ? clients.filter((c) => stageOf(c.key) === state.stage) : clients;
+  const now = nowMs();
+  const q = state.cq.trim().toLowerCase();
+  const daysOf = (c: ClientView): number => Math.max(0, Math.round((now - c.lastContact) / DAY_MS));
+  const money = new Map(clients.map((c) => [c.key, moneyOf(c.key)] as const));
+  const maxMoney = Math.max(1, ...money.values());
+  const ranked = [...money.values()].filter((v) => v > 0).sort((a, b) => b - a);
+  const topCut = ranked[Math.max(0, Math.ceil(ranked.length * 0.2) - 1)] ?? Infinity;
+  const book = (liveHoldings() as Holding[] | null) ?? holdings;
+  const matures = (k: ClientKey): boolean =>
+    stageOf(k) === "maturing" ||
+    book.some((h) => {
+      if (h.client !== k) return false;
+      const d = matDays(h);
+      return d !== undefined && d >= 0 && d <= 90;
+    });
+  const needs = (c: ClientView): boolean => tempOf(c) === "late" || waitingDays(c.key) >= 0;
+  const lensOk = (c: ClientView): boolean =>
+    state.lens === "all" ||
+    (state.lens === "needs" && needs(c)) ||
+    (state.lens === "quiet" && !needs(c) && (tempOf(c) === "cold" || tempOf(c) === "cool")) ||
+    (state.lens === "top" && (money.get(c.key) ?? 0) >= topCut) ||
+    (state.lens === "maturing" && matures(c.key));
+  const show = (c: ClientView): boolean =>
+    lensOk(c) && (!state.stage || stageOf(c.key) === state.stage) && (!q || c.name.toLowerCase().includes(q));
 
-  const chips = buckets
-    .map((b) => {
-      const on = state.stage === b.stage;
-      return `
-        <button class="schip${on ? " on" : ""}" data-act="stage" data-stage="${e(b.stage)}"
-          title="${e(STAGE_NOTE[b.stage])}">${e(b.stage)} <b>${b.count}</b></button>`;
+  /* Distance on a log scale, so a client from yesterday and one from last
+     week are not drawn on top of each other while six months still fits. */
+  const R = (d: number): number => 9 + Math.min(1, Math.log(d + 1) / Math.log(220)) * 40;
+  const dots = clients
+    .map((c, i) => {
+      const ang = (i * 137.508 * Math.PI) / 180;
+      const r = R(daysOf(c));
+      const x = 50 + Math.cos(ang) * r;
+      const y = 50 + Math.sin(ang) * r;
+      const sz = 9 + Math.sqrt((money.get(c.key) ?? 0) / maxMoney) * 15;
+      const tip = `${c.name} · ${daysOf(c)}d · ${rmShort(money.get(c.key) ?? 0)}`;
+      return `<button class="p-dotc ${tempOf(c)}${show(c) ? "" : " dim"}${state.pick === c.key ? " hit" : ""}"
+        style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;width:${sz.toFixed(1)}px;height:${sz.toFixed(1)}px"
+        data-act="pick" data-client="${e(c.key)}" tabindex="-1" aria-label="${e(tip)}" data-tip="${e(tip)}"></button>`;
+    })
+    .join("");
+  const rings = (
+    [
+      [7, "1 week"],
+      [30, "1 month"],
+      [90, "3 months"],
+      [180, "6 months"],
+    ] as const
+  )
+    .map(
+      ([d, l]) =>
+        `<span class="rg" style="width:${R(d) * 2}%;height:${R(d) * 2}%"></span><span class="rl" style="top:calc(${50 - R(d)}% - 8px)">${l}</span>`,
+    )
+    .join("");
+
+  const shown = clients.filter(show);
+  const groups = (
+    [
+      ["late", "Needs you", (c: ClientView) => needs(c)],
+      ["quiet", "Going quiet", (c: ClientView) => !needs(c) && (tempOf(c) === "cold" || tempOf(c) === "cool")],
+      ["warm", "In touch", (c: ClientView) => !needs(c) && tempOf(c) === "warm"],
+    ] as const
+  )
+    .map(([g, label, test]) => {
+      const list = shown
+        .filter(test)
+        .sort((a, b) => waitingDays(b.key) - waitingDays(a.key) || (money.get(b.key) ?? 0) - (money.get(a.key) ?? 0));
+      if (list.length === 0) return "";
+      const open = state.expand[g] === true;
+      return `<div class="p-group"><div class="p-ghead"><h2 class="p-h2">${label}</h2><span class="p-sub num">${list.length}</span></div>
+        <div class="${open ? "p-glist sc" : ""}">${(open ? list : list.slice(0, 3))
+          .map(
+            (c) => `<button class="p-rowbtn" data-act="pick" data-client="${e(c.key)}" aria-pressed="${state.pick === c.key}">${pav(c)}
+              <span class="p-who"><b>${e(c.name)}</b><span>${e(c.headline)}</span></span><span class="p-sub num">${rmShort(money.get(c.key) ?? 0)}</span></button>`,
+          )
+          .join("")}</div>
+        ${list.length > 3 ? `<button class="p-more" data-act="cgroup-all" data-g="${g}">${open ? "Show fewer" : `Show all ${list.length}`}</button>` : ""}
+      </div>`;
     })
     .join("");
 
+  const p = state.pick ? findClient(state.pick.toLowerCase()) : undefined;
+  const pst = p ? stageOf(p.key) : null;
+  const pw = p ? waitingDays(p.key) : -1;
+  const pick = p
+    ? `<section class="p-card p-pickcard">
+        <div class="p-pickhd">${pav(p)}<span class="p-who"><b>${e(p.name)}</b><span>${e(chatAppOf(p.key))} · ${rmShort(money.get(p.key) ?? 0)}${pst ? ` · ${e(pst)}` : ""}</span></span></div>
+        <span class="p-tags"><span class="p-tag ${tempOf(p)}">${daysOf(p)} days since you spoke</span>${pw >= 0 ? `<span class="p-tag late">waiting on you</span>` : ""}<span class="p-tag">${e(TEMP_WORD[tempOf(p)])}</span></span>
+        <span class="p-sub">${e(p.headline)}</span>
+        <span class="p-acts"><button class="btn acc" data-act="open-client" data-client="${e(p.key)}">Open conversation</button>${
+          pst ? `<button class="btn" data-act="open-stage-room" data-client="${e(p.key)}" data-stage="${e(pst)}">Write the ${e(pst)} message</button>` : ""
+        }</span>
+      </section>`
+    : "";
+
+  const lenses = (
+    [
+      ["all", "Everyone"],
+      ["needs", "Needs you"],
+      ["quiet", "Going quiet"],
+      ["top", "Top value"],
+      ["maturing", "Maturing soon"],
+    ] as const
+  )
+    .map(([k, l]) => `<button class="p-lens" data-act="lens" data-lens="${k}" aria-pressed="${state.lens === k}">${l}</button>`)
+    .join("");
+  const stages = buckets
+    .map(
+      (b) =>
+        `<button class="p-lens" data-act="stage" data-stage="${e(b.stage)}" aria-pressed="${state.stage === b.stage}" title="${e(STAGE_NOTE[b.stage])}">${e(b.stage)} <span class="num">${b.count}</span></button>`,
+    )
+    .join("");
+
   return `
-    <div class="page">
-      <div class="qhead">
-        <span class="hero-h d">${state.stage ? e(state.stage) : "Clients"}</span>
-        ${state.stage
-          ? `<span class="mt">${e(STAGE_NOTE[state.stage])}. ${shown.length} of ${clients.length}.</span>`
-          : ""}
+    <div class="page p-page">
+      <h1 class="hero-h p-h1">Your ${clients.length} client${clients.length === 1 ? "" : "s"}</h1>
+      <p class="p-lede">You’re in the middle. The longer someone goes quiet, the further out they drift. Bigger dots hold more with you.</p>
+      <div class="p-orbitwrap">
+        <div>
+          <div class="p-orbit" role="img" aria-label="Clients by time since you last spoke">${rings}${dots}<span class="me" aria-hidden="true">You</span></div>
+          <div class="p-legend" aria-hidden="true"><span><i class="warm"></i>In touch</span><span><i class="cool"></i>Cooling</span><span><i class="cold"></i>Gone quiet</span><span><i class="late"></i>Needs you</span></div>
+        </div>
+        <div class="p-pick">
+          <label class="p-find"><span aria-hidden="true">⌕</span><input id="cq" data-act="csearch" type="text" value="${e(state.cq)}" placeholder="Find a client" aria-label="Find a client"></label>
+          <div class="p-lenses" role="group" aria-label="Show">${lenses}</div>
+          <div class="p-lenses" role="group" aria-label="Stage"><span class="p-sub">Stage</span>${stages}</div>
+          ${pick}
+          ${groups || `<p class="p-empty">No one matches. Try another lens.</p>`}
+        </div>
       </div>
-      <div class="schips">${chips}${state.stage ? `<button class="schip clear" data-act="stage-clear">clear</button>` : ""}</div>
-      ${shown.length
-        ? `<div class="cgrid">${shown.map(clientTile).join("")}</div>`
-        : `<p class="empty">Nobody is at this stage.</p>`}
     </div>`;
 }
 
@@ -3500,7 +3694,7 @@ function askBox(c: ClientView): string {
   return `
     <div class="ask">
       <div class="hd">
-        <span class="t">Ask the agent</span>
+        <span class="t">Ask ChadBuddy</span>
         <span class="tag">reads this thread only</span>
       </div>
       <div class="log sc" id="asklog">
@@ -3951,41 +4145,28 @@ function composer(c: ClientView): string {
 function clientDetail(c: ClientView): string {
   const shown = c.messages.filter(searchKeeps);
   const filters: Array<[Filter, string]> = [["all", "All"], ["client", "From them"], ["flagged", "Flagged"]];
+  const wait = waitingDays(c.key);
 
+  /* Two columns, the way a conversation is held: what was said on the left
+     with the reply under it, and everything you need to answer well on the
+     right — the moment it turned, ChadBuddy's suggestion, what they told you,
+     what you owe, and the facts. Nothing to the left of the thread competes
+     with it any more. */
   return `
-    <div class="page fixed">
-      <div class="dhead">
-        <button class="back" data-act="clients-back" title="Back to all clients">← All</button>
-        <span class="ava s34" style="background:${tint(markOf(c.tone), 16)};box-shadow:inset 0 0 0 1px ${tint(markOf(c.tone), 35)};color:${inkOf(c.tone)}">${e(c.initials)}</span>
-        <span class="nm">${e(c.name)}</span>
+    <div class="page fixed p-roompage">
+      <div class="p-roomhd">
+        <button class="btn ghost" data-act="clients-back" title="Back to all clients">‹ Clients</button>
+        ${pav(c)}
+        <span class="p-who"><b>${e(c.name)}</b><span>${e(c.headline)}</span></span>
         <span class="chip" data-tone="${c.chipTone}">${e(c.statusWord)}</span>
-        ${pulse(c)}
+        ${wait >= 0 ? `<span class="p-tag late">waiting on you${wait > 0 ? ` · ${wait}d` : ""}</span>` : ""}
+        <span class="p-sp"></span>
         ${callButton(c)}
       </div>
 
       ${consentPrompt(c)}
 
-      <div class="dcols">
-        <!-- who they are -->
-        <div class="dcol info sc">
-          <div class="tile" style="gap:11px">
-            <span class="t" style="font-size:14px;font-weight:500">Basic information</span>
-            <div class="sect">
-              ${c.facts
-                .map((f) => `<div class="fact"><span class="g">${e(f.glyph)}</span><span class="k">${e(f.k)}</span><span class="d"></span><span class="v">${e(f.v)}</span></div>`)
-                .join("")}
-              ${emailRow(c)}
-            </div>
-          </div>
-
-          ${keyInfoTile(c)}
-
-          ${keyPointsTile(c)}
-
-          ${c.open.length ? openLedgerTile(c) : ""}
-        </div>
-
-        <!-- what was actually said -->
+      <div class="p-room">
         <div class="thread sm">
           <div class="bar">
             <span class="qwrap">
@@ -4007,19 +4188,30 @@ function clientDetail(c: ClientView): string {
           ${composer(c)}
         </div>
 
-        <!-- what to do about it -->
-        <div class="dcol agent">
-          <div class="turn" style="background:${tint(markOf(c.turn.tone), 9)};box-shadow:inset 0 0 0 1px ${tint(markOf(c.turn.tone), 30)}">
-            <span class="hd" style="color:${inkOf(c.turn.tone)}">${e(c.turn.head)}</span>
-            <div class="q">
-              <i style="background:${inkOf(c.turn.tone)}"></i>
-              <p>${e(c.turn.quote)}</p>
-            </div>
+        <aside class="p-aside sc" id="aside" aria-label="About ${e(c.name)}">
+          <div class="turn">
+            <span class="hd">${e(c.turn.head)}</span>
+            <div class="q"><i aria-hidden="true"></i><p>${e(c.turn.quote)}</p></div>
             <span class="nt">${e(c.turn.note)}</span>
             ${c.turn.cite !== "—" ? `<span>${citeChips([c.turn.cite], c.key)}</span>` : ""}
           </div>
           ${askBox(c)}
-        </div>
+          ${keyInfoTile(c)}
+          ${keyPointsTile(c)}
+          ${c.open.length ? openLedgerTile(c) : ""}
+          <div class="tile" style="gap:11px">
+            <span class="t" style="font-size:14px;font-weight:600">About them</span>
+            <div class="sect">
+              ${c.facts
+                .map((f) => `<div class="fact"><span class="g">${e(f.glyph)}</span><span class="k">${e(f.k)}</span><span class="d"></span><span class="v">${e(f.v)}</span></div>`)
+                .join("")}
+              <div class="fact"><span class="g">◷</span><span class="k">Last spoke</span><span class="d"></span><span class="v">${e(dateShort.format(c.lastContact))}</span></div>
+              <div class="fact"><span class="g">RM</span><span class="k">Holds with you</span><span class="d"></span><span class="v">${e(rmShort(moneyOf(c.key)))}</span></div>
+              ${stageOf(c.key) ? `<div class="fact"><span class="g">◆</span><span class="k">Stage</span><span class="d"></span><span class="v">${e(stageOf(c.key)!)}</span></div>` : ""}
+              ${emailRow(c)}
+            </div>
+          </div>
+        </aside>
       </div>
     </div>`;
 }
@@ -4558,7 +4750,9 @@ function render(): void {
   // countdown and the peek card live counts, and both are cheap strings with
   // no focus or inputs inside. Alert and call layers stay per-notification,
   // written by showNotif.
-  need("l-idle").innerHTML = idleLayer();
+  /* The pill is only rewritten when what it says has changed, so its arrival
+     motion plays for a new signal and not for every data refresh. */
+  setIdle(idleLayer());
   need("l-peek").innerHTML = peekLayer();
   if (state.st === "open") {
     /* Whatever the advisor is typing in survives the swap: the focused
@@ -4581,7 +4775,7 @@ function render(): void {
       if (activeId || !active || !island.contains(active)) return null;
       const a = active.closest<HTMLElement>("[data-act]");
       if (!a) return null;
-      const parts = ["act", "page", "client", "task", "id", "seg", "sugg", "stage", "day", "by", "rank", "app", "from"]
+      const parts = ["act", "page", "client", "task", "id", "seg", "sugg", "stage", "day", "by", "rank", "app", "from", "lens", "g", "ev"]
         .map((k) => (a.dataset[k] ? `[data-${k}="${CSS.escape(a.dataset[k]!)}"]` : ""))
         .join("");
       return parts === "" ? null : parts;
@@ -4592,19 +4786,12 @@ function render(): void {
        the first page that scrolls — because a full innerHTML swap resets
        scrollTop to 0, and expanding a row three screens down must not
        teleport anyone back to the greeting. */
-    for (const id of ["dashbody", "msgs", "asklog", "daylist", "dayctx", "dayledger", "keynotes", "dlist"]) {
+    for (const id of ["dashbody", "msgs", "asklog", "daylist", "dayctx", "dayledger", "keynotes", "dlist", "aside", "pfeed", "pimpact"]) {
       const el = document.getElementById(id);
       if (el) keep.set(id, el.scrollTop);
     }
 
     need("l-open").innerHTML = `<div class="dash">${header()}<main id="dashbody" class="body sc">${body()}</main>${footer()}</div>`;
-
-    /* The funnel is React and this render just replaced the subtree it was in.
-       Re-parenting the same node rather than recreating it is what keeps the
-       root alive — otherwise the entrance animation would replay on every
-       keystroke in the search box. */
-    const slot = document.getElementById("funnel-slot");
-    if (slot && !slot.firstChild) slot.append(funnelElement(openStage));
 
     afterRender(state.page, need("l-open"));
     /* Structure a screen reader can jump through: the page's title is its
@@ -5155,9 +5342,14 @@ island.addEventListener("click", (ev) => {
     case "cal-seg": {
       const seg = hit.dataset.seg;
       state.calOverlay = false;
-      if (seg === "day") {
+      state.calDay = null;
+      if (seg === "today") {
+        state.page = "calendar";
+        state.planToday = true;
+      } else if (seg === "day") {
         state.page = "agenda";
       } else {
+        state.planToday = false;
         const v = seg === "month" ? "month" : "week";
         state.page = "calendar";
         state.calView = v;
@@ -5635,7 +5827,10 @@ island.addEventListener("click", (ev) => {
       const page = (hit.dataset.page ?? "home") as Page;
       state.page = page;
       if (page === "clients") state.cview = "grid";
-      if (page === "calendar") state.calDay = null;
+      if (page === "calendar") {
+        state.calDay = null;
+        state.planToday = true;
+      }
       setState("open");
       return;
     }
@@ -5964,10 +6159,92 @@ island.addEventListener("click", (ev) => {
       return;
     }
 
+    /* Done: the row folds away, the count moves, and Undo rides the toast —
+       recovery is one press, so there is no "are you sure". */
     case "task-done": {
       const id = hit.dataset.task;
       const t = id ? tasks().find((x) => x.id === id) : undefined;
-      if (id && t) void taskDone(id, !t.done).then(() => render());
+      if (!id || !t) return;
+      const was = t.done;
+      const row = was ? null : hit.closest<HTMLElement>(".p-todo");
+      void foldAway(row)
+        .then(() => taskDone(id, !was))
+        .then(() => {
+          render();
+          if (was || state.st !== "open") return;
+          const left = mustDos().length;
+          toast(
+            { kind: "reminder", client: t.clientKey ?? null, title: left ? `Done · ${left} to go` : "That’s everyone looked after today", body: t.title.slice(0, 60), meta: "", tag: "TASK", tone: "butter", dwell: 8000 },
+            { label: "Undo", run: () => void taskDone(id, false).then(render) },
+          );
+        });
+      return;
+    }
+
+    /* Moving a must-do to tomorrow, or pulling tomorrow's into today. Each
+       keeps its old date for the Undo, because "I meant the other one" is the
+       common mistake here. */
+    case "task-push":
+    case "task-pull": {
+      const id = hit.dataset.task;
+      const t = id ? tasks().find((x) => x.id === id) : undefined;
+      if (!id || !t) return;
+      const was = t.dueMs;
+      const today = startOfDay(nowMs());
+      const to = act === "task-push" ? today + DAY_MS + 12 * 3_600_000 : today + 12 * 3_600_000;
+      void taskMove(id, to).then(() => {
+        render();
+        toast(
+          { kind: "reminder", client: t.clientKey ?? null, title: act === "task-push" ? "Moved to tomorrow" : "Added to today", body: t.title.slice(0, 60), meta: "", tag: "TASK", tone: "butter", dwell: 8000 },
+          { label: "Undo", run: () => void taskMove(id, was).then(render) },
+        );
+      });
+      return;
+    }
+
+    /* A task chip in "where it fits" points at its row in the list. */
+    case "task-flash": {
+      const row = need("l-open").querySelector<HTMLElement>(`[data-row="${CSS.escape(hit.dataset.task ?? "")}"]`);
+      if (!row) return;
+      row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      row.classList.add("lit");
+      window.setTimeout(() => row.classList.remove("lit"), 1400);
+      return;
+    }
+
+    /* Straight to the people a lens names — "waiting on you" from the peek. */
+    case "go-lens": {
+      state.lens = (hit.dataset.lens as State["lens"] | undefined) ?? "all";
+      state.stage = null;
+      state.room = null;
+      state.pick = null;
+      state.page = "clients";
+      state.cview = "grid";
+      setState("open");
+      return;
+    }
+    case "lens":
+      state.lens = (hit.dataset.lens as State["lens"] | undefined) ?? "all";
+      render();
+      return;
+    case "pick":
+      if (key) state.pick = state.pick === key ? null : key;
+      render();
+      return;
+    case "cgroup-all": {
+      const g = hit.dataset.g ?? "";
+      state.expand[g] = !state.expand[g];
+      render();
+      return;
+    }
+    case "open-stage-room": {
+      const st = hit.dataset.stage as Stage | undefined;
+      if (key && st) {
+        state.stage = st;
+        state.room = { key, stage: st };
+        state.roomText = null;
+        render();
+      }
       return;
     }
 
@@ -6297,6 +6574,10 @@ island.addEventListener("input", (ev) => {
   if (act === "search") {
     state.q = el.value;
     refocus = ".qbox";
+    render();
+  } else if (act === "csearch") {
+    state.cq = el.value;
+    refocus = "#cq";
     render();
   } else if (el.dataset.act === "meet-room") {
     setCaptureRoom((el as HTMLInputElement).checked);

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F</title>
+<style>
+@font-face{ font-family: "Recursive"; src: url("fonts/Recursive.woff2") format("woff2"); font-weight: 300 1000; font-style: oblique 0deg 15deg; font-display: swap; }
+html{ background: #E6E3EE; }
+body{
+  margin: 0; min-height: 100vh; background: #E6E3EE; color: #2B2A36;
+  font-family: "Recursive", "Segoe UI", sans-serif;
+  font-variation-settings: "MONO" 0, "CASL" 0; font-weight: 420;
+  font-size: clamp(14px, 1.15vw, 17px); line-height: 1.45;
+}
+p{ margin: 0; }
+/* A relationship read as turns. The client always speaks from the right edge,
+   in the casual voice of the family; ChadBuddy and the advisor speak from the
+   left, in its linear voice; references and counts drop into its monospaced
+   voice. The vertical space between turns is the time that passed. Four inks:
+   the client, ChadBuddy, the references, and what is owed. */
+.thread{ display: flex; flex-direction: column; padding: clamp(28px, 6vh, 72px) clamp(18px, 6vw, 110px) clamp(40px, 9vh, 110px); }
+.them{ align-self: flex-end; text-align: right; max-width: min(28ch, 78%); color: #1F3D2C;
+  font-variation-settings: "MONO" 0, "CASL" 1; font-weight: 560;
+  font-size: clamp(24px, 3.4vw, 50px); line-height: 1.1; letter-spacing: -.012em; }
+.them.long{ font-size: clamp(20px, 2.5vw, 36px); max-width: min(34ch, 82%); }
+.us{ align-self: flex-start; max-width: 42ch; }
+.name{ font-variation-settings: "MONO" 0, "CASL" 0; font-weight: 700; letter-spacing: .01em; }
+.mono{ font-variation-settings: "MONO" 1, "CASL" 0; font-weight: 400; color: #55625A; font-size: .86em; letter-spacing: 0; }
+.owed{ color: #B0402B; font-variation-settings: "MONO" 1, "CASL" 0; font-weight: 600; }
+.brand{ font-weight: 800; font-size: clamp(20px, 2vw, 28px); letter-spacing: -.01em; }
+/* elapsed time, as space */
+.gap-day{ height: clamp(16px, 2.6vh, 28px); }
+.gap-week{ height: clamp(36px, 6vh, 70px); }
+.gap-148{ height: clamp(120px, 26vh, 300px); }
+</style>
+</head>
+<body>
+  <main class="thread">
+    <p class="us"><span class="brand">ChadBuddy</span><br>Which relationships are decaying, why, and what is owed. <span class="mono">Every claim traceable to a message.</span></p>
+    <div class="gap-week"></div>
+
+    <p class="us"><span class="name">Faizal Rahman</span></p>
+    <div class="gap-day"></div>
+    <p class="them">“This week hard. Next week better.” <span class="mono">B-041</span></p>
+    <div class="gap-week"></div>
+
+    <p class="us"><span class="name">Michelle Tan</span></p>
+    <div class="gap-day"></div>
+    <p class="them long">“A written summary is fine for now, thanks. No need for a call this quarter.” <span class="mono">C-051</span></p>
+    <div class="gap-week"></div>
+
+    <p class="us"><span class="name">Adrian Lim</span> <span class="owed">3 owed</span><br><span class="mono">From 105 characters to 20.</span></p>
+    <div class="gap-148"></div>
+    <p class="us"><span class="mono">silent 148 days</span></p>
+    <div class="gap-day"></div>
+    <p class="us"><span class="owed">RM 436,600</span><br>Nothing sends without you.</p>
+  </main>
+</body>
+</html>

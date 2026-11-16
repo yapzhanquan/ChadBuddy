@@ -1,0 +1,284 @@
+<title>ChadBuddy Directions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a thin neutral bar of ten equal letters over a full-bleed frame that
+   shows one direction at a time; a response panel slides in only on request.
+   The chrome stays system-set and quiet on purpose, so nothing here competes
+   with the ten typographic directions it frames. */
+:root{
+  --bg: #F4F4F2; --bar: #FFFFFF; --fg: #1B1B1A; --muted: #5E5E5A; --line: #DADAD6;
+  --accent: #1B1B1A; --accent-fg: #FFFFFF; --soft: #EDEDEA; --ok: #2F6B45; --bad: #A33A22;
+  --ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg: #121212; --bar: #1B1B1B; --fg: #ECECE8; --muted: #A3A39D; --line: #343432;
+  --accent: #ECECE8; --accent-fg: #121212; --soft: #242423; --ok: #7FC29B; --bad: #F08A6E; color-scheme: dark; } }
+:root[data-theme="dark"]{
+  --bg: #121212; --bar: #1B1B1B; --fg: #ECECE8; --muted: #A3A39D; --line: #343432;
+  --accent: #ECECE8; --accent-fg: #121212; --soft: #242423; --ok: #7FC29B; --bad: #F08A6E; color-scheme: dark; }
+
+html, body{ height: 100%; }
+body{ margin: 0; background: var(--bg); color: var(--fg); font-family: var(--ui); font-size: 14px; display: flex; flex-direction: column; }
+button{ font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible{ outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
+
+.bar{ display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--bar);
+  border-bottom: 1px solid var(--line);
+  padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.letters{ display: flex; gap: 0; flex-wrap: wrap; }
+.letters button{ min-width: 36px; height: 36px; border-radius: 8px; font-weight: 500; letter-spacing: .02em;
+  color: var(--muted); font-variant-numeric: tabular-nums; }
+.letters button[aria-current="true"]{ color: var(--accent-fg); background: var(--accent); }
+@media (hover: hover){ .letters button:not([aria-current="true"]):hover{ background: var(--soft); color: var(--fg); } }
+.bar .spacer{ flex: 1; }
+.bar a, .bar .respond{ color: var(--fg); font-size: 13px; padding: 8px 10px; border-radius: 8px; text-decoration: none; }
+.bar a{ color: var(--muted); }
+.bar a:hover{ color: var(--fg); }
+.bar .respond{ background: var(--soft); font-weight: 500; }
+.bar .respond[aria-expanded="true"]{ background: var(--accent); color: var(--accent-fg); }
+
+.stage{ flex: 1; min-height: 0; display: flex; }
+.frame{ flex: 1; min-width: 0; border: 0; width: 100%; height: 100%; background: #fff; }
+
+.panel{ width: min(400px, 100%); flex: none; overflow-y: auto; background: var(--bar); border-left: 1px solid var(--line);
+  padding: 20px max(18px, env(safe-area-inset-right, 0px)) 28px 20px; display: flex; flex-direction: column; gap: 18px; }
+.panel h2{ margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.panel p{ margin: 0; line-height: 1.5; color: var(--muted); }
+.q{ display: flex; flex-direction: column; gap: 8px; }
+.q > span{ font-weight: 600; color: var(--fg); }
+.pick{ display: flex; flex-wrap: wrap; gap: 4px; }
+.pick button{ min-width: 34px; height: 34px; border-radius: 8px; background: var(--soft); font-weight: 500; }
+.pick button[aria-pressed="true"]{ background: var(--accent); color: var(--accent-fg); }
+textarea{ font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px; min-height: 92px; resize: vertical; line-height: 1.5; }
+textarea:focus{ outline: 2px solid var(--fg); outline-offset: 1px; }
+.intent{ display: flex; flex-direction: column; gap: 6px; }
+.intent label{ display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; cursor: pointer; }
+.intent input{ margin-top: 2px; accent-color: var(--fg); }
+.primary{ align-self: flex-start; background: var(--accent); color: var(--accent-fg); font-weight: 600; padding: 10px 16px; border-radius: 10px; }
+.primary:disabled{ opacity: .45; cursor: default; }
+.secondary{ background: var(--soft); padding: 8px 12px; border-radius: 8px; font-weight: 500; }
+.status{ font-size: 13px; min-height: 1.2em; }
+.status.ok{ color: var(--ok); } .status.bad{ color: var(--bad); }
+.notes{ display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line); padding-top: 18px; }
+.capsule{ background: var(--bg); border-radius: 12px; padding: 14px 16px; line-height: 1.55; font-size: 13.5px; }
+.capsule h3{ margin: 0 0 6px; font-size: 15px; }
+.capsule p{ color: var(--fg); margin: 0 0 8px; }
+.capsule .lockrow{ display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.locked{ background: var(--accent); color: var(--accent-fg); border-radius: 12px; padding: 14px 16px; line-height: 1.5; }
+.locked p{ color: inherit; }
+@media (max-width: 760px){
+  .stage{ flex-direction: column; }
+  .panel{ width: 100%; border-left: 0; border-top: 1px solid var(--line); max-height: 62%; }
+}
+@media (prefers-reduced-motion: no-preference){ .letters button, .pick button{ transition: background .15s ease, color .15s ease; } }
+</style>
+
+<header class="bar">
+  <nav class="letters" aria-label="Directions" id="letters"></nav>
+  <span class="spacer"></span>
+  <a id="solo" href="A.html" target="_blank" rel="noopener">Open on its own</a>
+  <button class="respond" id="respond" aria-expanded="false" aria-controls="panel">Respond</button>
+</header>
+
+<main class="stage">
+  <iframe class="frame" id="frame" src="A.html" title="Direction A"></iframe>
+
+  <aside class="panel" id="panel" hidden aria-label="Your response">
+    <div id="locked-view" hidden></div>
+
+    <div id="ask">
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <h2>Your first reaction</h2>
+        <p>Look at all ten before answering. Choosing is optional: if none deserves to continue, say so and you get ten new ones.</p>
+
+        <div class="q">
+          <span id="stays-label">Which ones stay in your mind when you look away?</span>
+          <div class="pick" id="stays" role="group" aria-labelledby="stays-label"></div>
+        </div>
+
+        <label class="q" for="notes">
+          <span>What feels alive, and what feels false? Name the part.</span>
+          <textarea id="notes" placeholder="e.g. E's giant number feels true; B's margins feel slow."></textarea>
+        </label>
+
+        <div class="q">
+          <span id="intent-label">What next?</span>
+          <div class="intent" role="radiogroup" aria-labelledby="intent-label">
+            <label><input type="radio" name="intent" id="intent-develop" value="develop"> Develop one of them</label>
+            <label><input type="radio" name="intent" id="intent-shortlist" value="shortlist"> Keep a few on a shortlist and compare</label>
+            <label><input type="radio" name="intent" id="intent-reject" value="reject"> None of these. Make ten new ones</label>
+          </div>
+        </div>
+
+        <button class="primary" id="save">Save my reaction</button>
+        <p class="status" id="status" role="status"></p>
+      </div>
+    </div>
+
+    <section class="notes" id="notes-section" hidden>
+      <h2>The notes behind them</h2>
+      <p>Each direction's written premise, fonts and rules. Read the ones you picked; lock one only when you are sure, since locking ends the other nine.</p>
+      <div class="pick" id="consider" role="group" aria-label="Read the notes for"></div>
+      <div id="capsules"></div>
+    </section>
+  </aside>
+</main>
+
+<script>
+(() => {
+  const L = "ABCDEFGHIJ".split("");
+  const $ = (id) => document.getElementById(id);
+  const frame = $("frame"), solo = $("solo"), panel = $("panel"), respond = $("respond");
+  const state = { stays: [], notes: "", intent: "", consider: [], locked: null, savedAt: null };
+  let db = null, docRef = null, saving = false;
+
+  /* ── browsing ── */
+  const letters = $("letters");
+  L.forEach((k) => {
+    const b = document.createElement("button");
+    b.textContent = k; b.dataset.k = k; b.setAttribute("aria-label", "Direction " + k);
+    b.addEventListener("click", () => show(k));
+    letters.append(b);
+  });
+  function current(){ const h = location.hash.slice(1).toUpperCase(); return L.includes(h) ? h : "A"; }
+  function show(k, push = true){
+    if (frame.dataset.k !== k){ frame.src = k + ".html"; frame.dataset.k = k; frame.title = "Direction " + k; }
+    solo.href = k + ".html";
+    letters.querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.k === k)));
+    if (push && location.hash !== "#" + k) location.hash = k;
+  }
+  window.addEventListener("hashchange", () => show(current(), false));
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest && e.target.closest("textarea, input")) return;
+    const i = L.indexOf(current());
+    if (e.key === "ArrowRight"){ show(L[(i + 1) % L.length]); e.preventDefault(); }
+    if (e.key === "ArrowLeft"){ show(L[(i + L.length - 1) % L.length]); e.preventDefault(); }
+  });
+  show(current(), false);
+
+  respond.addEventListener("click", () => {
+    const open = panel.hidden;
+    panel.hidden = !open; respond.setAttribute("aria-expanded", String(open));
+  });
+
+  /* ── the reaction ── */
+  function picker(el, key, onChange){
+    el.innerHTML = "";
+    L.forEach((k) => {
+      const b = document.createElement("button");
+      b.textContent = k; b.setAttribute("aria-pressed", String(state[key].includes(k)));
+      b.setAttribute("aria-label", "Direction " + k);
+      b.addEventListener("click", () => {
+        state[key] = state[key].includes(k) ? state[key].filter((x) => x !== k) : [...state[key], k].sort();
+        b.setAttribute("aria-pressed", String(state[key].includes(k)));
+        onChange && onChange();
+      });
+      el.append(b);
+    });
+  }
+  picker($("stays"), "stays");
+  const notes = $("notes");
+  notes.addEventListener("input", () => { state.notes = notes.value; });
+  document.querySelectorAll('input[name="intent"]').forEach((r) => r.addEventListener("change", () => { state.intent = r.value; }));
+
+  const status = (msg, tone) => { const s = $("status"); s.textContent = msg; s.className = "status" + (tone ? " " + tone : ""); };
+
+  async function save(extra){
+    if (saving) return false;
+    if (!docRef){ status("Saving isn't available here. Tell Claude your reaction in the chat instead.", "bad"); return false; }
+    saving = true;
+    try{
+      const body = { stays: state.stays, notes: state.notes, intent: state.intent, consider: state.consider,
+        locked: state.locked, savedAt: new Date().toISOString(), ...extra };
+      await docRef.set(body);
+      Object.assign(state, body);
+      return true;
+    } catch (err){
+      status("Couldn't save just now. Your answers are still here; try again, or tell Claude in the chat.", "bad");
+      return false;
+    } finally { saving = false; }
+  }
+
+  $("save").addEventListener("click", async () => {
+    if (!state.intent){ status("Pick what should happen next first.", "bad"); return; }
+    if (state.intent !== "reject" && state.stays.length === 0){ status("Pick at least one direction, or choose ten new ones.", "bad"); return; }
+    if (!state.consider.length) state.consider = [...state.stays];
+    if (await save()){ status("Saved. Claude can read this now.", "ok"); revealNotes(); }
+  });
+
+  /* ── the notes, only after a first reaction ── */
+  function md(text){
+    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    return text.split(/\n\s*\n/).map((block) => {
+      const t = esc(block.trim());
+      if (t.startsWith("# ")) return "<h3>" + t.slice(2) + "</h3>";
+      return "<p>" + t.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>") + "</p>";
+    }).join("");
+  }
+  const cache = {};
+  async function capsule(k){
+    if (!cache[k]){
+      try{ const r = await fetch("capsules/" + k + ".md"); cache[k] = r.ok ? await r.text() : "# Direction " + k + "\n\nThe notes could not be loaded."; }
+      catch { cache[k] = "# Direction " + k + "\n\nThe notes could not be loaded."; }
+    }
+    return cache[k];
+  }
+  async function renderCapsules(){
+    const box = $("capsules"); box.innerHTML = "";
+    for (const k of state.consider){
+      const card = document.createElement("article");
+      card.className = "capsule"; card.innerHTML = md(await capsule(k));
+      const row = document.createElement("div"); row.className = "lockrow";
+      const view = document.createElement("button"); view.className = "secondary"; view.textContent = "Show " + k;
+      view.addEventListener("click", () => show(k));
+      const lock = document.createElement("button"); lock.className = "secondary"; lock.textContent = "Lock " + k;
+      lock.addEventListener("click", () => confirmLock(k, row));
+      row.append(view, lock); card.append(row); box.append(card);
+    }
+  }
+  function revealNotes(){
+    $("notes-section").hidden = false;
+    picker($("consider"), "consider", () => { renderCapsules(); if (docRef) save(); });
+    renderCapsules();
+  }
+  function confirmLock(k, row){
+    row.innerHTML = "";
+    const msg = document.createElement("p"); msg.style.margin = "0"; msg.style.color = "var(--fg)";
+    msg.textContent = "Locking " + k + " ends the other nine and starts building with it. Lock " + k + "?";
+    const yes = document.createElement("button"); yes.className = "primary"; yes.textContent = "Lock " + k;
+    const no = document.createElement("button"); no.className = "secondary"; no.textContent = "Not yet";
+    yes.addEventListener("click", async () => { if (await save({ locked: k, lockedAt: new Date().toISOString() })) renderLocked(); });
+    no.addEventListener("click", () => renderCapsules());
+    row.append(msg, yes, no);
+  }
+  function renderLocked(){
+    const v = $("locked-view"); v.hidden = false;
+    v.innerHTML = '<div class="locked"><h2>Direction ' + state.locked + ' is locked.</h2><p>Claude will build ChadBuddy\'s system from it next. The other nine are set aside.</p></div>';
+    $("ask").hidden = true; $("notes-section").hidden = true; show(state.locked);
+  }
+
+  function restore(d){
+    if (!d) return;
+    Object.assign(state, { stays: d.stays || [], notes: d.notes || "", intent: d.intent || "", consider: d.consider || [], locked: d.locked || null, savedAt: d.savedAt || null });
+    notes.value = state.notes;
+    picker($("stays"), "stays");
+    const r = document.querySelector('input[name="intent"][value="' + state.intent + '"]'); if (r) r.checked = true;
+    if (state.locked) renderLocked(); else if (state.savedAt) revealNotes();
+  }
+
+  /* ── storage: one record Claude reads back ── */
+  (async () => {
+    try{ db = await window.claude?.use?.("db"); } catch { db = null; }
+    if (!db) return;
+    docRef = db.doc("round1/response");
+    let first = true;
+    const timer = setTimeout(() => { if (first) status("Your saved answers can't be reached yet.", "bad"); }, 10000);
+    docRef.onSnapshot((snap) => {
+      if (!snap.metadata.fromCache) clearTimeout(timer);
+      if (first && snap.exists){ restore(snap.data()); }
+      if (!snap.metadata.fromCache) first = false;
+    }, () => { clearTimeout(timer); });
+  })();
+})();
+</script>
