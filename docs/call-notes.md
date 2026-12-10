@@ -23,7 +23,7 @@ facts read out of typed messages.
 This feature records a Telegram call, transcribes **each speaker separately**,
 files what was said into the client's thread, and lets the existing analysis
 pipeline turn it into cited Key information — within about a minute of hanging
-up, on every device logged into ChadBuddy.
+up, on every device logged into Warmline.
 
 | | Decision |
 |---|---|

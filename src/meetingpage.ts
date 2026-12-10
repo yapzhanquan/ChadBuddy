@@ -20,7 +20,7 @@
  * The brief. A general meeting tool can tell you who is attending and what you
  * said last time. This one knows what the client holds, what it is worth, what
  * they told you on a call three weeks ago and which of those facts a market
- * story has just made urgent — because the rest of ChadBuddy already computed
+ * story has just made urgent — because the rest of Warmline already computed
  * all of it. That is the reason this lives here instead of beside the product
  * it borrows its shape from.
  */
@@ -110,7 +110,7 @@ function upcoming(): AgendaSlot[] {
  *
  * Everything already known about this person, arranged as the three questions
  * actually asked on the way into a room: who are they, what did we last say,
- * and what is live right now. Each line is something another part of ChadBuddy
+ * and what is live right now. Each line is something another part of Warmline
  * measured or gated — nothing here is written for the brief.
  */
 function brief(key: ClientKey): string {
@@ -228,7 +228,7 @@ function idleView(): string {
         ${askingConsent ? consentCard(askingConsent, askingTitle) : `
         <div class="tile mempty">
           <span class="hero-h d">Ready when you are</span>
-          <p class="mt">ChadBuddy listens through your computer — no bot joins the call, and nobody
+          <p class="mt">Warmline listens through your computer — no bot joins the call, and nobody
              on the other end sees a third participant. It records your microphone and, if you share
              it, the meeting's audio, so both sides can be told apart.</p>
           <p class="mt dim">By default it records your microphone only, which in a room picks up

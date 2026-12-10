@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ChadBuddy — relationship decay for financial advisors</title>
-<meta name="description" content="ChadBuddy reads the Telegram history an advisor already has and shows which client relationships are decaying, why, and what is owed — every claim traceable to a message.">
+<title>Warmline — relationship decay for financial advisors</title>
+<meta name="description" content="Warmline reads the Telegram history an advisor already has and shows which client relationships are decaying, why, and what is owed — every claim traceable to a message.">
 <script>
 /* Before first paint: inside the Tauri shell the OS paints the backdrop, so the
    page drops its simulated desktop and lets the real one show through. */
@@ -753,7 +753,7 @@ html[data-shell="tauri"] #desk{ display: none; }
 .daycols{ display: grid; grid-template-columns: 330px 1fr; gap: 12px; flex: 1; min-height: 0; }
 
 /* Today's three columns: the agenda, the opened thing, and the autopilot
-   ledger — what ChadBuddy handled on its own, receipts attached. */
+   ledger — what Warmline handled on its own, receipts attached. */
 /* ── the meeting workspace ───────────────────────────────────────────
    Two columns, not three. During a meeting the only thing that should hold
    attention is the notes box, and a third column of live-updating anything
@@ -1545,7 +1545,7 @@ html[data-shell="tauri"] #desk{ display: none; }
   height: calc(100dvh - 152px); min-height: 540px; flex: none; }
 
 /* ── the desk ──────────────────────────────────────────────────────────────
-   ChadBuddy's own section, scrolled to below the dashboard grid. Rows are the
+   Warmline's own section, scrolled to below the dashboard grid. Rows are the
    unit: a queue of collapsed one-liners, one open at a time. Urgency wears
    gold, market pressure wears the alarm red sparingly, anything AI-drafted is
    labelled in iris — same vocabulary as everywhere else in the app. */
@@ -2340,7 +2340,7 @@ html[data-shell="tauri"] #desk{ display: none; }
                          controls get a larger hit area than they draw
      animation-systems + bencium motion specs — one timing scale, exits
                          faster than entrances
-   ChadBuddy's pace is a finance tool's: quick and precise. Bounce is kept
+   Warmline's pace is a finance tool's: quick and precise. Bounce is kept
    to the one place a physical object would carry it — a small island state
    arriving — and never on a menu, a toast or a tab. */
 :root{

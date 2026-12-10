@@ -73,7 +73,7 @@ http.route({
       return page("Not connected", String(e instanceof Error ? e.message : e), false);
     }
 
-    return page("Calendar connected", "You can close this tab and go back to ChadBuddy.", true);
+    return page("Calendar connected", "You can close this tab and go back to Warmline.", true);
   }),
 });
 
@@ -303,7 +303,7 @@ http.route({
  * on principle; they should not have it uploaded.
  *
  * Identified by Telegram peer id, because that is all the page knows about who
- * it is talking to — the citation key is a ChadBuddy invention the renderer has
+ * it is talking to — the citation key is a Warmline invention the renderer has
  * no access to.
  */
 http.route({

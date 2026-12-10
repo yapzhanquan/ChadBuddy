@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ChadBuddy",
+  "productName": "Warmline",
   "version": "0.1.0",
   "identifier": "dev.chadbuddy.hud",
   "build": {
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "ChadBuddy",
+        "title": "Warmline",
         "dragDropEnabled": false,
         "maximized": true,
         "transparent": true,

@@ -3,7 +3,7 @@
  *
  * Pure functions, no I/O, so every rule here is tested against fixtures with
  * no network. Ported from the reference integration in the aesthetic clinic
- * project, with three deliberate differences that come from what ChadBuddy is
+ * project, with three deliberate differences that come from what Warmline is
  * (a reader of the advisor's own account, not a bot):
  *
  *   · The signature is never optional. A missing app secret disables

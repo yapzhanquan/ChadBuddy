@@ -1,4 +1,4 @@
-//! ChadBuddy shell.
+//! Warmline shell.
 //!
 //! One transparent, undecorated, always-on-top window covering the work area.
 //! Everything visible is HTML — nothing is drawn from Rust.
@@ -100,7 +100,7 @@ fn set_content_protected(protected: bool, app: AppHandle) -> Result<bool, String
 /// receives the keystroke — it goes to the editor behind instead.
 ///
 /// So focus is taken on open and never on idle, alert or peek.
-/// Telegram, inside a ChadBuddy window.
+/// Telegram, inside a Warmline window.
 ///
 /// A real MTProto voice stack in this app would be a native project; Telegram
 /// Web already carries calls over WebRTC, so the honest in-app answer is a
@@ -127,7 +127,7 @@ fn tg_diag(msg: String) {
 /// Is this an origin we are willing to hand a microphone to?
 ///
 /// Two, and only two. `web.telegram.org` is the call window. The localhost and
-/// `tauri.localhost` origins are ChadBuddy's own page — `http://localhost:4321`
+/// `tauri.localhost` origins are Warmline's own page — `http://localhost:4321`
 /// under `bun run dev`, and the `tauri://`/`https://tauri.localhost` scheme a
 /// bundled build serves `frontendDist` from. Everything else falls through to
 /// WebView2's default deny.
@@ -145,7 +145,7 @@ fn trusted_media_origin(origin: &str) -> bool {
 /// WebView2 raises `PermissionRequested` for `getUserMedia` and treats an
 /// UNANSWERED request as a denial — no prompt, no error, no audio. That is not
 /// a theory: it is why the Telegram window needed this in the first place, and
-/// it is why ChadBuddy's own page could not record a meeting until now. The
+/// it is why Warmline's own page could not record a meeting until now. The
 /// hook was installed on the call window alone, so the main window asked for a
 /// microphone and silently got nothing back.
 ///
@@ -424,7 +424,7 @@ fn protocol_installed(scheme: String) -> bool {
         ))
 }
 
-/// Open WhatsApp Web on a chat, with the draft typed in, in ChadBuddy's own
+/// Open WhatsApp Web on a chat, with the draft typed in, in Warmline's own
 /// window — the same one every time.
 ///
 /// The fallback for when the WhatsApp app is not installed. Before this, the
@@ -528,7 +528,7 @@ pub fn run() {
                     "tgweb",
                     tauri::WebviewUrl::External(tg_url),
                 )
-                .title("Telegram · ChadBuddy")
+                .title("Telegram · Warmline")
                 .inner_size(440.0, 720.0)
                 .visible(false)
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -627,7 +627,7 @@ pub fn run() {
                         /* The microphone, answered for both windows.
                            See hook_media_permission: an unanswered WebView2
                            permission request is a silent denial, and the main
-                           window — ChadBuddy's own page, where meetings are
+                           window — Warmline's own page, where meetings are
                            recorded — had no hook at all until now. */
                         #[cfg(windows)]
                         {
@@ -657,7 +657,7 @@ pub fn run() {
                     "waweb",
                     tauri::WebviewUrl::External(wa_url),
                 )
-                .title("WhatsApp · ChadBuddy")
+                .title("WhatsApp · Warmline")
                 .inner_size(980.0, 760.0)
                 .visible(false)
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -751,5 +751,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("failed to start ChadBuddy");
+        .expect("failed to start Warmline");
 }

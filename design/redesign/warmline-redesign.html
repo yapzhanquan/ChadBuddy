@@ -1,4 +1,4 @@
-<title>ChadBuddy Redesign</title>
+<title>Warmline Redesign</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Layout: the island floats over the advisor's own work and morphs (spring)
@@ -387,10 +387,10 @@ button.chip{ cursor: pointer; } @media (hover: hover){ button.chip:hover{ filter
 <div class="desk" aria-hidden="true"><div class="doc">
   <h1>Q4 portfolio review notes</h1>
   <p>Rebalancing proposals for the renewal cohort. Bond allocation to stay inside the 30% band; review the PRS top-up schedule before the RM3k relief cutoff.</p>
-  <p>The advisor's own work. ChadBuddy sits above it at the top of the screen.</p>
+  <p>The advisor's own work. Warmline sits above it at the top of the screen.</p>
 </div></div>
 
-<section class="island" id="island" data-state="idle" aria-label="ChadBuddy">
+<section class="island" id="island" data-state="idle" aria-label="Warmline">
   <div class="layer l-idle" id="lidle"></div>
   <div class="layer l-peek" id="lpeek"></div>
   <div class="layer l-alert"><div class="alert"><span class="av" aria-hidden="true">ZQ</span>
@@ -540,9 +540,9 @@ button.chip{ cursor: pointer; } @media (hover: hover){ button.chip:hover{ filter
   }
   function renderPill(){
     const list = signals(), s = list[S.sig % list.length];
-    $("#lidle").innerHTML = `<button class="pill" data-act="open" aria-label="Open ChadBuddy. ${esc(s.label)}"><span class="sig">${s.ring !== undefined ? `<span class="ring" style="--p:${s.ring}" aria-hidden="true"></span>` : `<span class="sdot ${s.dot}" aria-hidden="true"></span>`}<b>${esc(s.b)}</b> <span class="mute">${esc(s.m)}</span></span></button>`;
+    $("#lidle").innerHTML = `<button class="pill" data-act="open" aria-label="Open Warmline. ${esc(s.label)}"><span class="sig">${s.ring !== undefined ? `<span class="ring" style="--p:${s.ring}" aria-hidden="true"></span>` : `<span class="sdot ${s.dot}" aria-hidden="true"></span>`}<b>${esc(s.b)}</b> <span class="mute">${esc(s.m)}</span></span></button>`;
     const nm = nextMove(), w = waiting(), left = mustLeft(), total = tasks.filter((t) => t.when === "today").length;
-    $("#lpeek").innerHTML = `<div class="peek"><button class="top" data-act="open" aria-label="Open ChadBuddy"><b>Monday 9 November</b><span class="num">11:05 · Open →</span></button>
+    $("#lpeek").innerHTML = `<div class="peek"><button class="top" data-act="open" aria-label="Open Warmline"><b>Monday 9 November</b><span class="num">11:05 · Open →</span></button>
       ${nm ? `<button class="prow" data-act="next-move"><span class="pk">Next move</span><span class="pv">${esc(nm.t)}</span><span class="pgo">${nm.min} min →</span></button>` : ""}
       <button class="prow" data-act="go-lens" data-lens="needs"><span class="pk">Waiting on you</span><span class="pv"><span class="stack" aria-hidden="true">${w.slice(0, 4).map((c) => `<i>${esc(ini(c.name))}</i>`).join("")}</span>${w.length} people · ${esc(first(w[0]))} longest</span><span class="pgo">See →</span></button>
       <button class="prow" data-act="go-plan"><span class="pk">Today</span><span class="pv">${left.length ? `${total - left.length} of ${total} done · on top of it by ${clearBy()}` : `All done · free until ${nextDue()}`}</span><span class="pgo">Plan →</span></button></div>`;
@@ -566,7 +566,7 @@ button.chip{ cursor: pointer; } @media (hover: hover){ button.chip:hover{ filter
     const left = mustLeft().length;
     const tabs = TABS.map(([k, l], i) => `<button data-act="tab" data-page="${k}" aria-current="${S.page === k ? "page" : "false"}" title="${l} (${i + 1})">${l}${k === "plan" && left ? `<span class="n num">${left}</span>` : ""}</button>`).join("");
     const r = document.documentElement, dark = r.dataset.theme === "dark" || (!r.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
-    return `<header class="bar"><span class="brand"><span class="mk" aria-hidden="true"><i></i><i></i></span>ChadBuddy</span>
+    return `<header class="bar"><span class="brand"><span class="mk" aria-hidden="true"><i></i><i></i></span>Warmline</span>
       <nav class="tabs" aria-label="Sections"><span class="glide" aria-hidden="true"></span>${tabs}</nav>
       <span class="tools"><button class="conn" data-act="conn" aria-expanded="${S.conn}" title="WhatsApp and Telegram connected — new messages arrive here"><i aria-hidden="true"></i>Connected</button>
       <button class="ib" data-act="hide" aria-pressed="${S.hidden}" aria-label="${S.hidden ? "Hidden from screen share — show" : "Hide from screen share"}" title="${S.hidden ? "Hidden from screen share" : "Hide while you share your screen"}">${S.hidden ? I.eyeoff : I.eye}</button>
@@ -576,7 +576,7 @@ button.chip{ cursor: pointer; } @media (hover: hover){ button.chip:hover{ filter
   function connPanel(){
     const row = (app, sub) => `<div class="cr"><i aria-hidden="true"></i><span><b>${app} · connected</b><small>${sub}</small></span><button class="btn ghost" data-act="conn-check" data-app="${app}">Check</button></div>`;
     return `<div class="connp" role="dialog" aria-label="Connections">${row("Telegram", "Last message heard 2 min ago")}${row("WhatsApp", "Business number · you can reply within 24 h of their last message")}
-      <span class="sub">ChadBuddy reads your chats to keep you on top of them. Nothing is sent without you pressing Send.</span></div>`;
+      <span class="sub">Warmline reads your chats to keep you on top of them. Nothing is sent without you pressing Send.</span></div>`;
   }
   const av = (c) => `<span class="av ${temp(c)}" aria-hidden="true">${esc(ini(c.name))}</span>`;
   const cite = (id, c) => `<button class="cite" data-act="cite" data-id="${c}" data-cite="${id}" aria-label="Show message ${id}">${id}</button>`;
@@ -596,7 +596,7 @@ button.chip{ cursor: pointer; } @media (hover: hover){ button.chip:hover{ filter
         <section class="card"><div class="hd"><h2 class="h2">Picked up from your chats</h2><span class="sub num">${suggestions.length}</span></div>
           ${suggestions.length ? suggestions.map((s) => `<div class="sg"><b>${esc(s.t)}</b><span class="meta"><span class="tag ${s.tag}">${esc(s.due)}</span>from ${cite(s.cite, s.c)}</span>
             <span style="display:flex;gap:6px"><button class="btn ink" data-act="sugg" data-id="${s.id}" data-yes="1">Add to plan</button><button class="btn ghost" data-act="sugg" data-id="${s.id}">Not now</button></span></div>`).join("")
-          : `<span class="sub">Nothing new. ChadBuddy reads your chats every 15 minutes.</span>`}</section>
+          : `<span class="sub">Nothing new. Warmline reads your chats every 15 minutes.</span>`}</section>
         <button class="card nextcard" data-act="mtg" data-id="m0"><span class="hd"><span class="h2">Next up</span><span class="sub">prep ready →</span></span><span style="display:flex;justify-content:space-between;align-items:center;gap:12px">
           <span class="who"><b>1:1 with Sarah Ng</b><span>Branch manager · retention and Adrian</span></span><span style="font:650 24px/1 var(--display)" class="num">16:00</span></span></button>
       </div></div>`;
@@ -612,7 +612,7 @@ button.chip{ cursor: pointer; } @media (hover: hover){ button.chip:hover{ filter
     const burst = clear ? `<span class="burst" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * Math.PI * 2; return `<i style="right:60px;top:40px;--x:${Math.cos(a) * 90}px;--y:${Math.sin(a) * 70}px;animation-delay:${i * 12}ms"></i>`; }).join("")}</span>` : "";
     const verdict = `<section class="verdict ${clear ? "clear" : ""}" aria-live="polite">${burst}
       <span class="say">${clear ? `You're on top of everything until ${nextDue()}.` : `${left.length} thing${left.length > 1 ? "s" : ""} and nobody's left waiting on you today.`}</span>
-      <span class="meta">${clear ? "Nothing slips if you stop now. ChadBuddy will tap you if a client needs you." : `About ${fmtMin(mins)} · done by ${clearBy()} in today's free time · then free until ${nextDue()}`}</span>
+      <span class="meta">${clear ? "Nothing slips if you stop now. Warmline will tap you if a client needs you." : `About ${fmtMin(mins)} · done by ${clearBy()} in today's free time · then free until ${nextDue()}`}</span>
       <span class="track" aria-label="${done} of ${total} done"><i style="width:${(done / total) * 100}%"></i></span></section>`;
     const ifs = `<div class="ifs"><div class="if ${clear ? "go" : "stop"}"><span class="k">If you stop now</span><span class="v">${clear ? "Nothing carries over." : `Tuesday starts ${left.length} behind · ${left.filter((t) => t.c).map((t) => first(byId[t.c])).join(" and ") || "no one"} still waiting`}</span></div>
       <div class="if go"><span class="k">If you finish ${clear ? "" : "these " + left.length}</span><span class="v">${loadOf("tue") ? `Tuesday is light · ${fmtMin(loadOf("tue"))}` : "Tuesday is free"}</span></div></div>`;
@@ -686,8 +686,8 @@ button.chip{ cursor: pointer; } @media (hover: hover){ button.chip:hover{ filter
             <button class="btn" data-act="handoff" data-app="${c.app}">${I.out}Open in ${c.app}</button><button class="btn ghost" data-act="handoff" data-app="${other}">${other}</button>
             <button class="btn ink" id="send" data-act="send" data-id="${id}" ${closed ? `disabled title="Past WhatsApp's 24-hour window"` : ""}>${I.send}Send</button></div></div></section>
       <aside class="col">
-        <section class="card"><h2 class="h2">ChadBuddy suggests</h2><div class="suggest"><p>${esc(c.draft)}</p><span style="display:flex;gap:6px"><button class="btn ink" data-act="use-draft" data-id="${id}">Use this draft</button><button class="btn ghost" data-act="regen" data-id="${id}">Another way</button></span></div></section>
-        <section class="card"><h2 class="h2">Key information</h2>${c.notes.length ? `<ul class="notesl">${c.notes.map(([t, ci]) => `<li><span>${esc(t)}</span>${cite(ci, id)}</li>`).join("")}</ul>` : `<span class="sub">Nothing noted yet — ChadBuddy reads every 15 minutes.</span>`}</section>
+        <section class="card"><h2 class="h2">Warmline suggests</h2><div class="suggest"><p>${esc(c.draft)}</p><span style="display:flex;gap:6px"><button class="btn ink" data-act="use-draft" data-id="${id}">Use this draft</button><button class="btn ghost" data-act="regen" data-id="${id}">Another way</button></span></div></section>
+        <section class="card"><h2 class="h2">Key information</h2>${c.notes.length ? `<ul class="notesl">${c.notes.map(([t, ci]) => `<li><span>${esc(t)}</span>${cite(ci, id)}</li>`).join("")}</ul>` : `<span class="sub">Nothing noted yet — Warmline reads every 15 minutes.</span>`}</section>
         <section class="card"><dl class="facts"><dt>Last spoke</dt><dd class="num">${c.days} days ago</dd><dt>Holds with you</dt><dd class="num">${c.aum ? rm(c.aum) : "—"}</dd><dt>You owe</dt><dd class="num">${c.owed}</dd><dt>Stage</dt><dd style="text-transform:capitalize">${esc(c.stage)}</dd><dt>On</dt><dd>${c.app}</dd></dl></section>
       </aside></div>`;
   }
@@ -727,7 +727,7 @@ button.chip{ cursor: pointer; } @media (hover: hover){ button.chip:hover{ filter
     if (m.upcoming && !S.rec){
       body = `<span class="title">${esc(m.title)}</span><span class="people">${esc(m.when)} · ${esc(m.who)}</span>
         <h3 class="h2" style="margin-top:4px">Have ready</h3><div class="prep">${m.prep.map(([l, tid]) => { const t = tasks.find((x) => x.id === tid); return `<div class="pi ${t?.done ? "done" : ""}"><span style="flex:1">${esc(l)}</span>${t && !t.done ? `<button class="btn ghost" data-act="done" data-id="${tid}">Done</button>` : `<span class="tag clear">Ready</span>`}</div>`; }).join("")}</div>
-        <p class="answer" style="margin:0">During the meeting, type rough headings. ChadBuddy listens with consent, fills the notes in after, and files every point.</p>
+        <p class="answer" style="margin:0">During the meeting, type rough headings. Warmline listens with consent, fills the notes in after, and files every point.</p>
         <span><button class="btn ink" data-act="rec-start">Ask consent and start</button></span>`;
     } else if (S.rec && S.rec.phase === "live"){
       body = `<div class="recbar"><span class="dot" aria-hidden="true"></span><span class="num" id="rectime">00:00</span> Recording · ${esc(m.title)}<span style="margin-left:auto"><button class="btn ink" data-act="rec-stop">Stop and fill in notes</button></span></div>
@@ -835,7 +835,7 @@ button.chip{ cursor: pointer; } @media (hover: hover){ button.chip:hover{ filter
       case "demo-alert": case "demo-call": { const to = act === "demo-alert" ? "alert" : "call"; clearTimeout(demoT); setState("idle"); demoT = setTimeout(() => { setState(to);
         if (to === "alert") demoT = setTimeout(() => { if (island.dataset.state === "alert") setState("idle"); }, 7000); }, 220); return; }
       case "call-no": setState("idle"); tasks.push({ id: "cb" + Date.now(), c: "B", t: "Call Faizal back", why: "Missed his call just now", min: 5, when: "today" }); renderPill(); toast("Call-back added to today", () => { tasks.pop(); renderPill(); }); return;
-      case "call-yes": toast("Connected — ChadBuddy will file the call notes to Faizal"); openTo("clients", "B"); return;
+      case "call-yes": toast("Connected — Warmline will file the call notes to Faizal"); openTo("clients", "B"); return;
     }
   });
   document.addEventListener("input", (e) => {

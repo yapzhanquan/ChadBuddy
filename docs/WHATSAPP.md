@@ -22,7 +22,7 @@ Answers recorded the same day:
   Telegram clients.
 - **Phase 1 start:** approved 2026-11-05.
 - **Q2, Meta app:** lend the existing app ("Auto reply Rag 1 (WA)") to
-  ChadBuddy during Phases 3–4 and switch it back afterwards. While it is lent,
+  Warmline during Phases 3–4 and switch it back afterwards. While it is lent,
   the aesthetic clinic project receives nothing. The switch itself still needs
   an explicit OK at the moment it happens, and so does the switch back.
 
@@ -420,7 +420,7 @@ brief came from BSP docs; this is what survives.
    The sync is started by calling `POST /{phone-number-id}/smb_app_data` twice
    (`sync_type: "smb_app_state_sync"`, then `sync_type: "history"`). **Each
    call can be made once.** Repeating it means offboarding and redoing
-   Embedded Signup. So ChadBuddy must persist every history chunk the first
+   Embedded Signup. So Warmline must persist every history chunk the first
    time. There is no "fetch it again later".
 3. **Embedded Signup v2 and v3 were deprecated on 2026-10-15.** That date has
    passed. Meta's Coexistence example still shows `sessionInfoVersion: "3"`.
@@ -437,7 +437,7 @@ brief came from BSP docs; this is what survives.
    WhatsApp Business app are not subject to the customer service window and
    do not create, extend, or affect Cloud API conversation windows."
 7. **API sends are not echoed.** `smb_message_echoes` covers messages the
-   advisor sends *from the app*. A message ChadBuddy sends through the API
+   advisor sends *from the app*. A message Warmline sends through the API
    produces no echo, so the adapter must ingest its own successful sends
    itself (§6).
 8. **There is a per-number callback override.** `POST /{phone-number-id}` with
@@ -449,7 +449,7 @@ brief came from BSP docs; this is what survives.
 ### Coexistence limits that shape the product
 
 - **No group chats.** They are neither synced nor mirrored. Every WhatsApp
-  chat ChadBuddy sees is a 1:1, so `isGroup` is always `false`.
+  chat Warmline sees is a 1:1, so `isGroup` is always `false`.
 - Throughput is fixed at 20 msg/s per coexistence number. Separately, each
   recipient can get 1 message every 6 seconds (131056). Neither matters for a
   human-approved outbox.
@@ -617,7 +617,7 @@ with three deliberate differences:
    business wrote, not the client's words. Under the verbatim gate that is a
    quote surface no client typed. The same rule as "never a placeholder"
    (Q7).
-3. **No conversation logic and no mark-read.** ChadBuddy reads the advisor's
+3. **No conversation logic and no mark-read.** Warmline reads the advisor's
    account. Blue ticks from a background process would tell clients the
    advisor has read something they haven't.
 
@@ -738,10 +738,10 @@ offered. Sending outside the window becomes one extra tap, not a failure.
 a phone number or a username, not a chat id. A WhatsApp client's `wa_id` *is*
 their phone number, which is enough for `tg://resolve?phone=`. A Telegram client
 whose phone is visible gives a `wa.me` link. If the person isn't on the other
-app, that app says so, and the draft is safe in ChadBuddy.
+app, that app says so, and the draft is safe in Warmline.
 
 The catch: a message sent to someone through the *other* app lands in a chat
-ChadBuddy tracks as a different client, and a human DM there auto-promotes into
+Warmline tracks as a different client, and a human DM there auto-promotes into
 a **second client for the same person**. Cross-platform identity linking (§4)
 is what eventually merges them. Until then the UI should say which client's
 thread the reply will appear in.
@@ -885,9 +885,9 @@ with the seed only (no real conversations). Real WhatsApp messages from Phase
 3 onwards must go to docker regardless. **Needs your call.**
 
 **Q2 · The callback URL.** Meta supports a **per-phone-number override**, so
-ChadBuddy could take over one number without moving the app's callback. If the
+Warmline could take over one number without moving the app's callback. If the
 other project uses the same test number, any override still takes its
-messages, so a separate Meta app for ChadBuddy is still the clean answer. Also:
+messages, so a separate Meta app for Warmline is still the clean answer. Also:
 a `cloudflared` **quick** tunnel gets a new random URL on every start, so every
 bridge restart means a new callback URL. Each change needs your OK, and
 anything Meta retries to the old URL is lost. A **named** tunnel on a domain

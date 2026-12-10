@@ -88,7 +88,7 @@ export function aiText(id: string, req: BriefReq): { status: AiState; text: stri
       if (res.refused !== null || res.text.trim() === "") {
         // The guard did its job — a refused draft is the system working, and
         // the template stands. Logged so the rate is observable.
-        console.warn(`[chadbuddy] brief ${id} refused: ${res.refused}`);
+        console.warn(`[warmline] brief ${id} refused: ${res.refused}`);
         cache.set(id, { status: "failed", text: "" });
       } else {
         cache.set(id, { status: "ready", text: res.text });
@@ -97,7 +97,7 @@ export function aiText(id: string, req: BriefReq): { status: AiState; text: stri
       onChange();
     })
     .catch((err) => {
-      console.error(`[chadbuddy] brief ${id} failed`, err);
+      console.error(`[warmline] brief ${id} failed`, err);
       cache.set(id, { status: "failed", text: "" });
       onChange();
     });

@@ -1,4 +1,4 @@
-# ChadBuddy backend — Telegram ingest on Convex
+# Warmline backend — Telegram ingest on Convex
 
 The dashboard reads 222 hand-written seed messages measured against a frozen clock. This is the other half: a real Telegram account, persisted into a self-hosted Convex, shaped so the existing pipeline can consume it without changing.
 

@@ -1,5 +1,5 @@
 /**
- * The desk: what ChadBuddy wants the advisor to act on today.
+ * The desk: what Warmline wants the advisor to act on today.
  *
  * Three queues, derived fresh on every render from holdings + market events:
  *

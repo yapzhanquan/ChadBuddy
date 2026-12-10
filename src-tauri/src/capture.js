@@ -19,7 +19,7 @@
  *
  * Recording arms on every load of this origin and asks the server, at the
  * moment a call starts, whether THIS call may be recorded. It used to arm only
- * when ChadBuddy navigated the window with a marker, which meant a call
+ * when Warmline navigated the window with a marker, which meant a call
  * answered inside the Telegram window — most incoming calls — recorded nothing
  * and said nothing about it.
  *
@@ -64,8 +64,8 @@
   var CLIENT_KEY = q.get("cbkey") || "";
 
   /* The peer this page is looking at, from the hash. This is the identity the
-     renderer actually has — the citation key is a ChadBuddy invention the page
-     knows nothing about, and only arrives when ChadBuddy did the navigating. */
+     renderer actually has — the citation key is a Warmline invention the page
+     knows nothing about, and only arrives when Warmline did the navigating. */
   function peerFromUrl() {
     var h = (location.hash || "").replace(/^#/, "");
     /* Tolerant on purpose. The A client writes more than a bare id into the
@@ -109,7 +109,7 @@
     } catch (e) {}
   }
 
-  /* Armed on EVERY load of this origin, not only when ChadBuddy navigated with
+  /* Armed on EVERY load of this origin, not only when Warmline navigated with
      a marker. That marker was the bug: a call answered inside the Telegram
      window, or one that arrived while the window was already open, loaded no
      marker and therefore recorded nothing — silently, which is the worst way
@@ -278,7 +278,7 @@
    * Deliberately asked at call-start rather than at page load: the page can be
    * open on a chat for an hour before a call happens, and consent can be
    * revoked in that hour. The answer also carries the citation key, which is
-   * the only way this renderer can learn it when ChadBuddy was not the thing
+   * the only way this renderer can learn it when Warmline was not the thing
    * that opened the window.
    */
   function askConsent() {
@@ -287,7 +287,7 @@
     allowed = "pending";
     /* An empty peer is not a failure any more. An incoming call can arrive
        while this window sits on the chat list, and the hash then names nobody
-       — but ChadBuddy's bridge already knows exactly who is ringing, because
+       — but Warmline's bridge already knows exactly who is ringing, because
        Telegram told it. The server resolves that; the page does not have to. */
     var peer = peerFromUrl();
     fetch(

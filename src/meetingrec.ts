@@ -1,5 +1,5 @@
 /**
- * Recording a meeting, from ChadBuddy's own page.
+ * Recording a meeting, from Warmline's own page.
  *
  * The sibling of src-tauri/src/capture.js, and a different problem. That file
  * is injected into somebody else's page and hooks their WebRTC; this one runs

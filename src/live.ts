@@ -503,7 +503,7 @@ export function initLive(
     client = new ConvexClient(url);
     convex = client;
   } catch (err) {
-    console.error("[chadbuddy] live mode requested but Convex client failed to start", err);
+    console.error("[warmline] live mode requested but Convex client failed to start", err);
     return false;
   }
 
@@ -782,6 +782,6 @@ function pushStages(): void {
     apply();
   });
 
-  console.info(`[chadbuddy] live mode on — subscribed to ${url}`);
+  console.info(`[warmline] live mode on — subscribed to ${url}`);
   return true;
 }

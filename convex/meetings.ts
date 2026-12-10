@@ -6,7 +6,7 @@
  * The sibling of convex/calltalk.ts, and deliberately a separate file. A call
  * is a Telegram call captured inside the tgweb window by hooking WebRTC; a
  * meeting is whatever happens in front of the advisor's laptop — a room, a
- * Zoom, a Teams bridge — captured by ChadBuddy's own page with getUserMedia
+ * Zoom, a Teams bridge — captured by Warmline's own page with getUserMedia
  * and getDisplayMedia. They share transcription and filing and nothing else,
  * and pretending otherwise would put two capture models in one file.
  *

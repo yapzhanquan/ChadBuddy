@@ -1,5 +1,5 @@
 /**
- * ChadBuddy proposing dated work from the chats.
+ * Warmline proposing dated work from the chats.
  *
  * The advisor should not have to transcribe their own conversations into a
  * todo list. This pass reads each client's recent messages and proposes

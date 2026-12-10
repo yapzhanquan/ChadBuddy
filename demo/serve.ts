@@ -64,5 +64,5 @@ Bun.serve({
   },
 });
 
-console.log(`ChadBuddy backend demo → http://localhost:${PORT}`);
+console.log(`Warmline backend demo → http://localhost:${PORT}`);
 console.log(`   subscribing to ${CONVEX_URL}`);

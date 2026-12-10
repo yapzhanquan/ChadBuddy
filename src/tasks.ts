@@ -3,7 +3,7 @@
  *
  * Same seam philosophy as src/daysource.ts: the page reads `tasks()`
  * synchronously and never learns whether Convex or localStorage answered.
- * Live mode subscribes to the deployment — so a task ChadBuddy creates
+ * Live mode subscribes to the deployment — so a task Warmline creates
  * server-side appears without a refresh, and two windows agree. Seed mode
  * keeps everything in localStorage so the browser demo stays reproducible
  * and needs no backend.

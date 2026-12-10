@@ -228,7 +228,7 @@ Three gates sit around the model:
   same facts, in the same arcs. It is what shows instantly while the model
   writes, what shows when the guard refuses, and the whole answer when there is
   no model. The label above the draft always says which one is on screen:
-  *drafted by chadbuddy · woven from the news and their own words* versus
+  *drafted by warmline · woven from the news and their own words* versus
   *template — the model is off; the impact line is the classifier's*.
 
 Cache drafts by a content-derived id (client, a hash of the headline, holding,

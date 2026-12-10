@@ -1,10 +1,10 @@
-# ChadBuddy
+# Warmline
 
 Retention for independent financial advisors. Advisors don't lose clients to bad
 advice, they lose them to dropped threads — a broken promise, an unanswered
 question, a relationship that goes quiet while staying polite.
 
-ChadBuddy reads the WhatsApp history the advisor already has, finds the
+Warmline reads the WhatsApp history the advisor already has, finds the
 relationships that are decaying, explains why against actual messages, and says
 what to do about it.
 

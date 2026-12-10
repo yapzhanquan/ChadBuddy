@@ -66,7 +66,7 @@ Bun.serve({
   },
 });
 
-console.log(`ChadBuddy dev → http://localhost:${PORT}   (add ?open to land on the dashboard)`);
+console.log(`Warmline dev → http://localhost:${PORT}   (add ?open to land on the dashboard)`);
 // Which backend the bundle points at, because "live mode shows nothing" is
 // almost always this line disagreeing with what the reader assumed.
 const baked = browserConvexUrl();

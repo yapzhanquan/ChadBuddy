@@ -241,7 +241,7 @@ async function pump(spec: Spec, stream: ReadableStream<Uint8Array> | null): Prom
 }
 
 const backend = browserConvexUrl();
-console.log(`${DIM}chadbuddy dev — ${specs.map((s) => s.tag).join(", ")}${RESET}`);
+console.log(`${DIM}warmline dev — ${specs.map((s) => s.tag).join(", ")}${RESET}`);
 console.log(`${DIM}backend: ${backend === "" ? "none configured (seed only)" : backend}${RESET}`);
 if (!web) console.log(`${DIM}the web server starts with tauri, via beforeDevCommand${RESET}`);
 console.log("");

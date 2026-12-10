@@ -1,5 +1,5 @@
 /**
- * The seam between "where messages come from" and "what ChadBuddy stores".
+ * The seam between "where messages come from" and "what Warmline stores".
  *
  * The app measures relationships, not protocols. Nothing downstream of this
  * file — not the Convex schema, not the Hermes pass, not the dashboard — has
@@ -230,6 +230,6 @@ export interface Source {
   close(): Promise<void>;
 }
 
-/** ChadBuddy compares a 30-day recent window against a 90-day baseline. */
+/** Warmline compares a 30-day recent window against a 90-day baseline. */
 export const WANTED_DAYS = 120;
 export const DAY = 86_400_000;

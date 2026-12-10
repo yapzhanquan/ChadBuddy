@@ -671,7 +671,7 @@ export default defineSchema({
    * Distinct from `callSessions` because the two are not the same event. A
    * call is a Telegram call captured inside the tgweb window; a meeting is
    * whatever happens in front of the advisor's laptop — a room, a Zoom, a
-   * Teams bridge — captured by ChadBuddy's own page. They share the
+   * Teams bridge — captured by Warmline's own page. They share the
    * transcription and filing pipeline and nothing else.
    *
    * `clientKey` is required by the time anything is filed, because a fact has

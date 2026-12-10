@@ -1,5 +1,5 @@
 /**
- * ChadBuddy — the island and everything it opens into.
+ * Warmline — the island and everything it opens into.
  *
  * One element moves through five states (idle · alert · call · peek · open) and
  * the open state carries four pages. Markup is built as strings and swapped per
@@ -548,7 +548,7 @@ function idleLayer(): string {
       ? `<span class="p-ring" style="--p:${s.ring}" aria-hidden="true"></span>`
       : `<span class="p-dot ${s.dot}" aria-hidden="true"></span>`;
   return `
-    <button class="row p-pill" data-act="open" aria-label="Open ChadBuddy. ${e(s.label)}">
+    <button class="row p-pill" data-act="open" aria-label="Open Warmline. ${e(s.label)}">
       <span class="p-sig" data-sig="${pillSig}">${lead}<b>${e(s.b)}</b>${s.m ? ` <span class="m">${e(s.m)}</span>` : ""}</span>
     </button>`;
 }
@@ -843,7 +843,7 @@ function peekLayer(): string {
 
   return `
     <div class="peek p-peek">
-      <button class="top" data-act="open" aria-label="Open ChadBuddy">
+      <button class="top" data-act="open" aria-label="Open Warmline">
         <b>${e(dayTitleFmt.format(now))}</b><span class="num">${e(clock)} · Open →</span>
       </button>
       ${
@@ -929,7 +929,7 @@ const BRAND_MARK = `
 /**
  * Is each app actually connected — visibility of system status.
  *
- * Before this the only way to know whether WhatsApp was reaching ChadBuddy
+ * Before this the only way to know whether WhatsApp was reaching Warmline
  * was to read the terminal. One quiet dot per app: green when the bridge is
  * up and reporting, amber while it is logging in, grey when it is not
  * running. "Not running" is decided by the heartbeat's age, because a bridge
@@ -945,7 +945,7 @@ function connState(c: { state: string; updatedAt: number }): "ok" | "wait" | "of
 function connStatus(): string {
   const rows = isLive ? liveConnections() : null;
   if (!rows || rows.length === 0) return "";
-  const words = { ok: "connected — new messages arrive here", wait: "logging in", off: "not running — new messages won't arrive until ChadBuddy is open" };
+  const words = { ok: "connected — new messages arrive here", wait: "logging in", off: "not running — new messages won't arrive until Warmline is open" };
   return `<span class="conn" role="status">${rows
     .map((c) => {
       const st = connState(c);
@@ -993,12 +993,12 @@ function header(): string {
 
   return `
     <div class="hdr">
-      <span class="brand" title="${e(provenance())}">${BRAND_MARK}<span class="wm">ChadBuddy</span></span>
+      <span class="brand" title="${e(provenance())}">${BRAND_MARK}<span class="wm">Warmline</span></span>
       <nav class="nav" aria-label="Sections">${nav}</nav>
       <div class="orbs">
         ${connStatus()}
         ${emo}
-        ${isTauri ? `<button class="orb" data-act="quit" title="Quit ChadBuddy" aria-label="Quit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8"/><path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0"/></svg></button>` : ""}
+        ${isTauri ? `<button class="orb" data-act="quit" title="Quit Warmline" aria-label="Quit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8"/><path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0"/></svg></button>` : ""}
         ${isTauri
           ? `<button class="orb${state.hidden ? " on" : ""}" data-act="protect"
                      aria-pressed="${state.hidden}"
@@ -1357,7 +1357,7 @@ const alDay = new Intl.DateTimeFormat("en-GB", {
 });
 
 /**
- * Every action ChadBuddy took on its own, newest first, each row wearing
+ * Every action Warmline took on its own, newest first, each row wearing
  * its receipt — the cite chip jumps to the exact message it acted on, and
  * anything waiting on the advisor keeps its approve buttons right here.
  */
@@ -1391,8 +1391,8 @@ function autoLedger(): string {
       </div>
     </div>`;
   return `
-    <span class="lbl" title="What ChadBuddy did or suggested, each with the message it came from">handled for you</span>
-    ${rows.length ? rows.map(line).join("") : `<span class="sempty">Nothing yet — rows appear here the moment ChadBuddy acts on a chat, call, or email.</span>`}`;
+    <span class="lbl" title="What Warmline did or suggested, each with the message it came from">handled for you</span>
+    ${rows.length ? rows.map(line).join("") : `<span class="sempty">Nothing yet — rows appear here the moment Warmline acts on a chat, call, or email.</span>`}`;
 }
 
 /**
@@ -1422,7 +1422,7 @@ function taskContext(id: string): string {
       <span class="tt2">${e(t.title)}</span>
       <span class="trow2">due ${e(shortDayFmt.format(t.dueMs))}${
         t.hardMs !== undefined ? ` · hard deadline ${e(shortDayFmt.format(t.hardMs))}${late ? " — PLANNED AFTER IT" : ""}` : ""
-      }${t.kind ? ` · ${e(t.kind)}` : ""} · ${t.source === "chadbuddy" ? "suggested by chadbuddy" : "yours"}</span>
+      }${t.kind ? ` · ${e(t.kind)}` : ""} · ${t.source === "chadbuddy" ? "suggested by warmline" : "yours"}</span>
       ${prepEv ? `<span class="trow2">prepares: ${e(prepEv.title)} · ${e(railWhenFmt.format(Date.parse(prepEv.at)))}</span>` : ""}
       ${quote ? `<span class="tq">“${e(quote.length > 220 ? quote.slice(0, 220) + "…" : quote)}”</span>` : ""}
       ${t.cite && t.clientKey ? `<div class="citerow">${citeChips([t.cite], t.clientKey)}</div>` : ""}
@@ -1770,7 +1770,7 @@ function dayBlocks(dayMs: number, events: CalendarEvent[]): string {
    Week and month never share the row. Whichever the advisor made main takes
    the page; the other slides over it on demand and gets out. Clicking any
    day — a week column head or a month cell — becomes the single-day page.
-   To the right, the confirm rail: every meeting ChadBuddy created from a
+   To the right, the confirm rail: every meeting Warmline created from a
    thread, and every meeting that arrived from Google sync unrated, queues
    there until a person has decided what it is. Nothing reaches the heatmap
    unrated without having been asked about once. */
@@ -2080,7 +2080,7 @@ function pendingEvents(): CalendarEvent[] {
 const RAIL_CAP = 4;
 
 /**
- * One card per decision. Two sources, one queue: a block ChadBuddy read out
+ * One card per decision. Two sources, one queue: a block Warmline read out
  * of a thread (tentative, cited), and a meeting that arrived from Google sync
  * without a rating — booked on the phone, added by hand, either way nobody
  * has said how much it matters yet.
@@ -2131,7 +2131,7 @@ function railCard(ev: CalendarEvent): string {
  */
 function railPrep(ev: CalendarEvent, carried: string[]): string {
   let lines = carried;
-  let label = "chadbuddy suggests";
+  let label = "warmline suggests";
   const req = {
     kind: "prep",
     facts: `Meeting: ${ev.title}, ${new Date(Date.parse(ev.at)).toString().slice(0, 21)}, ${ev.minutes} minutes.`,
@@ -2141,9 +2141,9 @@ function railPrep(ev: CalendarEvent, carried: string[]): string {
   const aiRes = aiText(`prep:${ev.id}`, req);
   if (aiRes.status === "ready" && aiRes.text) {
     lines = aiRes.text.split("\n").map((x) => x.replace(/^[-•▢\s]+/, "").trim()).filter(Boolean).slice(0, 3);
-    label = "chadbuddy suggests · from their messages";
+    label = "warmline suggests · from their messages";
   } else if (aiRes.status === "pending" && lines.length === 0) {
-    return `<div class="aiprep"><span class="lbl" style="color:var(--iris)">ChadBuddy is reading the thread…</span></div>`;
+    return `<div class="aiprep"><span class="lbl" style="color:var(--iris)">Warmline is reading the thread…</span></div>`;
   }
   if (lines.length === 0) return "";
   return `<div class="aiprep"><span class="lbl" style="color:var(--iris)">${e(label)}</span>
@@ -2152,7 +2152,7 @@ function railPrep(ev: CalendarEvent, carried: string[]): string {
 
 /* ── the calendar sidebar ─────────────────────────────────────────
    Three cards in the order a glance wants them: what the month is showing
-   (the filters), what ChadBuddy makes of the load (advice that recomputes
+   (the filters), what Warmline makes of the load (advice that recomputes
    from the real calendar and task book every render), and what waits for a
    verdict — the model's suggested tasks, the next deadlines, and then the
    meetings nobody has rated yet. */
@@ -2180,7 +2180,7 @@ function calFilterCard(): string {
 }
 
 /**
- * ChadBuddy on the load. Every clause of the fallback sentence is a computed
+ * Warmline on the load. Every clause of the fallback sentence is a computed
  * fact; when live, the model rephrases those same facts — the digit-guard in
  * convex/agent.ts refuses any figure the facts block does not contain, so
  * the polish can never smuggle in a number.
@@ -2241,9 +2241,9 @@ function calAdviceCard(): string {
   const text = ai.status === "ready" && ai.text ? ai.text : template;
   const label =
     ai.status === "ready"
-      ? "ChadBuddy · from your calendar & plan"
+      ? "Warmline · from your calendar & plan"
       : ai.status === "pending"
-        ? "ChadBuddy is reading your calendar…"
+        ? "Warmline is reading your calendar…"
         : "from your calendar & plan";
 
   return `
@@ -2318,7 +2318,7 @@ function needsReviewCard(): string {
         ${suggs.length ? `<span class="fig">${suggs.length}</span>` : ""}
         <button class="btn sm" data-act="sugg-run" style="margin-left:auto" title="Read the chats for new dated work">⟳ re-read</button>
       </div>
-      ${sRows || `<span class="sempty">Nothing suggested right now — ChadBuddy reads the chats every half hour and only proposes work the client's own words call for.</span>`}
+      ${sRows || `<span class="sempty">Nothing suggested right now — Warmline reads the chats every half hour and only proposes work the client's own words call for.</span>`}
       ${suggs.length > 4 ? `<span class="dmore">+${suggs.length - 4} more suggested</span>` : ""}
       <span class="lbl" style="margin-top:8px">next due</span>
       ${nRows || `<span class="sempty">No open dated work. Genuinely clear.</span>`}
@@ -2372,7 +2372,7 @@ function daySlotCards(dayMs: number, events: CalendarEvent[]): string {
           ${impSeg(x.id, x.importance)}
           ${
             ai.length
-              ? `<div class="aiprep"><span class="lbl" style="color:var(--iris)">ChadBuddy suggests</span>
+              ? `<div class="aiprep"><span class="lbl" style="color:var(--iris)">Warmline suggests</span>
                   ${ai.map((p) => `<span class="prep">▢ ${e(p)}</span>`).join("")}</div>`
               : ""
           }
@@ -2490,7 +2490,7 @@ function planToday(): string {
       }</span>
       <span class="meta">${
         clear
-          ? "Nothing slips if you stop now. ChadBuddy will tap you if a client needs you."
+          ? "Nothing slips if you stop now. Warmline will tap you if a client needs you."
           : `About ${fmtMin(mins)} · done by ${e(clearByText(fit))} in today’s free time · then free until ${e(nextDueDay())}`
       }</span>
       <span class="p-track" role="img" aria-label="${done} of ${total} done"><i style="width:${total ? (done / total) * 100 : 100}%"></i></span>
@@ -2628,7 +2628,7 @@ function planToday(): string {
                   ${pending.length > 2 ? `<button class="p-more" data-act="cal-seg" data-seg="week">${pending.length - 2} more in the week →</button>` : ""}</section>`
               : ""
           }
-          <button class="p-more" data-act="page" data-page="agenda">What ChadBuddy handled for you today →</button>
+          <button class="p-more" data-act="page" data-page="agenda">What Warmline handled for you today →</button>
         </div>
       </div>
     </div>`;
@@ -2754,7 +2754,7 @@ const rmShort = (n: number): string =>
  * Today: what do I do first?
  *
  * One sentence that answers the day from real counts, the single next move
- * with the button that does it, the people waiting longest, what ChadBuddy
+ * with the button that does it, the people waiting longest, what Warmline
  * read out of the chats, and the next commitment. The stage funnel, the
  * counts and the tiles that restated each other are gone — the book's shape
  * lives on Clients, where it can be acted on.
@@ -2837,7 +2837,7 @@ function overviewPage(): string {
                 </div>`;
               })
               .join("") + (suggs.length > 3 ? `<button class="p-more" data-act="page" data-page="calendar">${suggs.length - 3} more on the plan</button>` : "")
-          : `<p class="p-empty">Nothing new. ChadBuddy reads your chats and only suggests work a client’s own words call for.</p>`
+          : `<p class="p-empty">Nothing new. Warmline reads your chats and only suggests work a client’s own words call for.</p>`
       }
     </section>`;
 
@@ -2903,7 +2903,7 @@ function overviewPage(): string {
         return `<section class="p-card">
           <div class="p-hd"><h2 class="p-h2">Waiting for your OK</h2><span class="p-sub num">${approvals.length - pending.length} of ${approvals.length}</span></div>
           ${rows}
-          <button class="p-more" data-act="page" data-page="assist">See what ChadBuddy sent on its own →</button>
+          <button class="p-more" data-act="page" data-page="assist">See what Warmline sent on its own →</button>
         </section>`;
       })()
     : "";
@@ -2920,7 +2920,7 @@ function overviewPage(): string {
 }
 
 /* ── the desk ────────────────────────────────────────────────────────
-   ChadBuddy's own section, scrolled to below the dashboard grid. Three
+   Warmline's own section, scrolled to below the dashboard grid. Three
    ranked queues — maturing, market, stale — derived in src/desk.ts. This
    file only draws them; the shapes arrive capped, so nothing here can
    accidentally render one row per client when the book grows. */
@@ -3043,7 +3043,7 @@ function reachable(key: ClientKey): boolean {
  * closed rather than failing at the server.
  */
 /**
- * Can ChadBuddy still send in this chat — error prevention.
+ * Can Warmline still send in this chat — error prevention.
  *
  * Some apps only accept a reply for a while after the client's last message
  * (WhatsApp's Cloud API: 24 hours, then error 131047). The adapter publishes
@@ -3063,7 +3063,7 @@ function replyWindow(key: ClientKey): { open: boolean; hoursLeft: number; app: s
   return { open: last > 0 && left > 0, hoursLeft: Math.max(0, Math.floor(left / 3_600_000)), app: m.chatApp };
 }
 function windowClosedWhy(w: { app: string }): string {
-  return `${w.app} only lets ChadBuddy reply within 24 hours of their last message. Use Open in ${w.app} — sending from the app has no time limit.`;
+  return `${w.app} only lets Warmline reply within 24 hours of their last message. Use Open in ${w.app} — sending from the app has no time limit.`;
 }
 
 function sendButton(key: ClientKey): string {
@@ -3268,9 +3268,9 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
   const draft = ai.status === "ready" && ai.text ? ai.text : template;
   const draftLabel =
     ai.status === "ready"
-      ? "drafted by ChadBuddy · woven from the news and their own words"
+      ? "drafted by Warmline · woven from the news and their own words"
       : ai.status === "pending"
-        ? "chadbuddy is weaving the news into their story… meanwhile, the honest template"
+        ? "warmline is weaving the news into their story… meanwhile, the honest template"
         : "template — the model is off; the impact line is the classifier's";
 
   const draftWords = new Set(keyWords(draft));
@@ -3694,7 +3694,7 @@ function askBox(c: ClientView): string {
   return `
     <div class="ask">
       <div class="hd">
-        <span class="t">Ask ChadBuddy</span>
+        <span class="t">Ask Warmline</span>
         <span class="tag">reads this thread only</span>
       </div>
       <div class="log sc" id="asklog">
@@ -3765,10 +3765,10 @@ function keyInfoTile(c: ClientView): string {
       .map(
         (n) => `
         <div class="kp" data-kind="fact">
-          <span class="g" title="Noted by ChadBuddy">✎</span>
+          <span class="g" title="Noted by Warmline">✎</span>
           <span class="col">
             <span class="tx">${e(n.text)}</span>
-            <span class="mt">noted by ChadBuddy · ${citeChips([n.cite], c.key)}</span>
+            <span class="mt">noted by Warmline · ${citeChips([n.cite], c.key)}</span>
           </span>
         </div>`,
       )
@@ -3923,7 +3923,7 @@ function dialClient(key: ClientKey, record: boolean, dial = true): void {
        crate change. It costs one line to name that rather than have someone
        re-debug the frontend. */
     const msg = err instanceof Error ? err.message : String(err);
-    console.error(`[chadbuddy] open_telegram failed: ${msg}`);
+    console.error(`[warmline] open_telegram failed: ${msg}`);
 
     // The window never opened, so nothing is recording — say so before
     // falling back, or the pill claims a capture that does not exist.
@@ -3988,7 +3988,7 @@ function consentChip(c: ClientView): string {
  * Call them, without leaving to find them.
  *
  * Honest about what it is: Telegram voice runs on MTProto's own call stack,
- * which a webview cannot host — so this opens Telegram Web in ChadBuddy's own
+ * which a webview cannot host — so this opens Telegram Web in Warmline's own
  * window, on this exact person's chat. The button only exists when there is a
  * real Telegram peer behind the card: seeded clients have nobody to ring.
  *
@@ -4149,7 +4149,7 @@ function clientDetail(c: ClientView): string {
 
   /* Two columns, the way a conversation is held: what was said on the left
      with the reply under it, and everything you need to answer well on the
-     right — the moment it turned, ChadBuddy's suggestion, what they told you,
+     right — the moment it turned, Warmline's suggestion, what they told you,
      what you owe, and the facts. Nothing to the left of the thread competes
      with it any more. */
   return `
@@ -4596,9 +4596,9 @@ function stageRoom(key: ClientKey, stage: Stage): string {
   const draft = ai.status === "ready" && ai.text ? ai.text : kit.template;
   const draftLabel =
     ai.status === "ready"
-      ? "drafted by ChadBuddy · model, figures table-checked — review, then send"
+      ? "drafted by Warmline · model, figures table-checked — review, then send"
       : ai.status === "pending"
-        ? "chadbuddy is writing from their thread… meanwhile, the honest template"
+        ? "warmline is writing from their thread… meanwhile, the honest template"
         : "template — the model is off, every figure is from the book";
 
   // The left box: live notes first, profile facts as the floor. A note is
@@ -4805,7 +4805,7 @@ function render(): void {
       h.setAttribute("aria-level", "2");
     });
     const tab = navItems().find((n) => n.page === state.page || (n.page === "calendar" && state.page === "agenda"));
-    document.title = `${tab?.label ?? "ChadBuddy"} · ChadBuddy`;
+    document.title = `${tab?.label ?? "Warmline"} · Warmline`;
 
     for (const [id, y] of keep) {
       const el = document.getElementById(id);
@@ -4949,14 +4949,14 @@ function setState(st: IslandState): void {
   try {
     render();
   } catch (err) {
-    console.error("[chadbuddy] render failed — falling back to idle", err);
+    console.error("[warmline] render failed — falling back to idle", err);
     if (st !== "idle") {
       state.st = "idle";
       island.dataset.state = "idle";
       try {
         render();
       } catch (fatal) {
-        console.error("[chadbuddy] idle render failed too", fatal);
+        console.error("[warmline] idle render failed too", fatal);
       }
     }
     reportHotRect(island);
@@ -5189,7 +5189,7 @@ island.addEventListener("click", (ev) => {
       void setContentProtected(want).then((applied) => {
         state.hidden = applied;
         if (want && !applied) {
-          console.warn("[chadbuddy] the shell declined to hide the window from capture");
+          console.warn("[warmline] the shell declined to hide the window from capture");
         }
         render();
       });
@@ -5230,7 +5230,7 @@ island.addEventListener("click", (ev) => {
         .catch((err: unknown) => {
           btn.disabled = false;
           btn.textContent = "Book & reply";
-          console.error("[chadbuddy] proposal failed", err);
+          console.error("[warmline] proposal failed", err);
         });
       return;
     }
@@ -5240,7 +5240,7 @@ island.addEventListener("click", (ev) => {
       (hit as HTMLButtonElement).disabled = true;
       void declineProposal(pid).catch((err: unknown) => {
         (hit as HTMLButtonElement).disabled = false;
-        console.error("[chadbuddy] decline failed", err);
+        console.error("[warmline] decline failed", err);
       });
       return;
     }
@@ -5286,7 +5286,7 @@ island.addEventListener("click", (ev) => {
           .settle(id, act === "confirm-slot" ? "confirmed" : "cancelled")
           .then(refreshCalendar)
           .then(render)
-          .catch((err) => console.error("[chadbuddy] could not settle", id, err));
+          .catch((err) => console.error("[warmline] could not settle", id, err));
       }
       return;
     }
@@ -5397,7 +5397,7 @@ island.addEventListener("click", (ev) => {
             if (next === "key") prepTaskFor(id);
             render();
           })
-          .catch((err) => console.error("[chadbuddy] could not rate", id, err));
+          .catch((err) => console.error("[warmline] could not rate", id, err));
       }
       return;
     }
@@ -5414,7 +5414,7 @@ island.addEventListener("click", (ev) => {
             if (imp === "key") prepTaskFor(id);
             render();
           })
-          .catch((err) => console.error("[chadbuddy] could not rate", id, err));
+          .catch((err) => console.error("[warmline] could not rate", id, err));
       }
       return;
     }
@@ -5449,11 +5449,11 @@ island.addEventListener("click", (ev) => {
         await refreshCalendar();
         render();
       };
-      void run().catch((err) => console.error("[chadbuddy] rail action failed", id, err));
+      void run().catch((err) => console.error("[warmline] rail action failed", id, err));
       return;
     }
 
-    /* The call: Telegram Web in ChadBuddy's own window, on this client's
+    /* The call: Telegram Web in Warmline's own window, on this client's
        chat — no desktop app needed, first use links the device by QR. The
        OS deep link survives only as the fallback for when the window cannot
        be created. */
@@ -5466,7 +5466,7 @@ island.addEventListener("click", (ev) => {
          Navigating the Telegram window does end whatever was recording, but
          refusing the call was the worse failure — see callButton. */
       if (state.capture !== null && state.capture.key !== key) {
-        console.warn("[chadbuddy] starting a new call — any recording still running is abandoned");
+        console.warn("[warmline] starting a new call — any recording still running is abandoned");
       }
       dialClient(key, hasConsent(key));
       state.consentAsk = null;
@@ -5500,7 +5500,7 @@ island.addEventListener("click", (ev) => {
           render();
         })
         .catch((err: unknown) => {
-          console.error("[chadbuddy] consent not recorded", err);
+          console.error("[warmline] consent not recorded", err);
           btn.disabled = false;
           btn.textContent = "They agreed — start recording";
           showNotif({
@@ -5536,7 +5536,7 @@ island.addEventListener("click", (ev) => {
         .then(() => render())
         .catch((err: unknown) => {
           btn.disabled = false;
-          console.error("[chadbuddy] consent not revoked", err);
+          console.error("[warmline] consent not revoked", err);
         });
       return;
     }
@@ -5669,7 +5669,7 @@ island.addEventListener("click", (ev) => {
         .catch((err: unknown) => {
           btn.disabled = false;
           btn.textContent = "Approve & send to client";
-          console.error("[chadbuddy] write-up send failed", err);
+          console.error("[warmline] write-up send failed", err);
           showNotif({
             kind: "reminder",
             client: m.clientKey as ClientKey,
@@ -5705,7 +5705,7 @@ island.addEventListener("click", (ev) => {
       text = text.trim();
       if (text === "") return;
       void recordHandoff(who, text, app, rank).catch((err) =>
-        console.error("[chadbuddy] hand-off not recorded", err instanceof Error ? err.message : err),
+        console.error("[warmline] hand-off not recorded", err instanceof Error ? err.message : err),
       );
       void openLink(link, text);
       return;
@@ -5718,7 +5718,7 @@ island.addEventListener("click", (ev) => {
         void setClientEmail(who, box.value)
           .then(() => render())
           .catch((err) => {
-            console.error("[chadbuddy] email save failed", err);
+            console.error("[warmline] email save failed", err);
             showNotif({ kind: "reminder", client: null, title: "Email not saved", body: "Check the address, then press Save again.", meta: "", tag: "EMAIL", tone: "critical", dwell: 6000 });
           });
       }
@@ -5754,7 +5754,7 @@ island.addEventListener("click", (ev) => {
       const app = chatAppOf(who as ClientKey);
       const failed = (err: unknown): void => {
         const why = err instanceof Error ? err.message : String(err);
-        console.error("[chadbuddy] send failed", why);
+        console.error("[warmline] send failed", why);
         shakeOn('[data-act="reply-send"]');
         done(
           "Not sent — your draft is kept",
@@ -5886,7 +5886,7 @@ island.addEventListener("click", (ev) => {
                       if (!ok) toast({ ...n, title: "Can't undo", body: "That task was already done." });
                       render();
                     })
-                    .catch((err: unknown) => console.error("[chadbuddy] undo failed", err));
+                    .catch((err: unknown) => console.error("[warmline] undo failed", err));
                 },
               });
             } else if (accepted) {
@@ -5897,7 +5897,7 @@ island.addEventListener("click", (ev) => {
         })
         .catch((err: unknown) => {
           (hit as HTMLButtonElement).disabled = false;
-          console.error("[chadbuddy] suggestion resolve failed", err);
+          console.error("[warmline] suggestion resolve failed", err);
         });
       return;
     }
@@ -5928,7 +5928,7 @@ island.addEventListener("click", (ev) => {
         .catch((err: unknown) => {
           btn.disabled = false;
           btn.textContent = "⟳ re-read";
-          console.error("[chadbuddy] suggestion pass failed", err);
+          console.error("[warmline] suggestion pass failed", err);
         });
       return;
     }
@@ -6066,7 +6066,7 @@ island.addEventListener("click", (ev) => {
             showSendExternally(who, "tg");
           })
           .catch((err) => {
-            console.error("[chadbuddy] room send failed", err);
+            console.error("[warmline] room send failed", err);
             finish("Not sent — your draft is kept", `Try again in a moment, or use Open in ${chatAppOf(who as ClientKey)}.`, "critical");
           });
       } else {
@@ -6077,7 +6077,7 @@ island.addEventListener("click", (ev) => {
             showSendExternally(who, "em");
           })
           .catch((err) => {
-            console.error("[chadbuddy] room email failed", err);
+            console.error("[warmline] room email failed", err);
             finish("Email not sent — your draft is kept", "Check the address in Basic information, then send again.", "critical");
           });
       }
@@ -6357,7 +6357,7 @@ island.addEventListener("click", (ev) => {
         if (over) {
           for (const c of conflictsFrom(over, laterToday(calendarDay(), nowMs()), nowMs())) {
             void queueSend(c.client, delayText(c)).catch((err) =>
-              console.warn(`[chadbuddy] delay note to ${c.client} not sent: ${err instanceof Error ? err.message : err}`),
+              console.warn(`[warmline] delay note to ${c.client} not sent: ${err instanceof Error ? err.message : err}`),
             );
           }
         }
@@ -6562,7 +6562,7 @@ island.addEventListener("change", (ev) => {
       showNotif({ kind: "reminder", client: null, title: "Attached", body: att.fileName.slice(0, 50), meta: "rides the next send", tag: "FILE", tone: "butter", dwell: 4000 });
     })
     .catch((err: unknown) => {
-      console.error("[chadbuddy] attach failed", err);
+      console.error("[warmline] attach failed", err);
       showNotif({ kind: "reminder", client: null, title: "File not attached", body: "Try again, or choose another file.", meta: "", tag: "FAILED", tone: "critical", dwell: 6000 });
     });
 });

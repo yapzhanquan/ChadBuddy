@@ -56,7 +56,7 @@ function computeRows(): BookRow[] {
     // A stage nobody said anything to justify is not a stage.
     if (e.cites.length > 0) return true;
     dropped++;
-    console.warn(`[chadbuddy] ${e.client} dropped from the book — no citation resolved`);
+    console.warn(`[warmline] ${e.client} dropped from the book — no citation resolved`);
     return false;
   });
 

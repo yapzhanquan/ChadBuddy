@@ -1,5 +1,5 @@
 /**
- * The autopilot ledger — every action ChadBuddy took on its own, one
+ * The autopilot ledger — every action Warmline took on its own, one
  * timestamped row each, every row carrying its receipt.
  *
  * This is assembly, not intelligence: rows are read straight from the same

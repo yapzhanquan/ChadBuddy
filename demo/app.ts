@@ -145,7 +145,7 @@ function render(): void {
 
   document.getElementById("app")!.innerHTML = `
     <header class="top">
-      <div class="brand"><span class="dot"></span> ChadBuddy <span class="sub">backend</span></div>
+      <div class="brand"><span class="dot"></span> Warmline <span class="sub">backend</span></div>
       <div class="stats">
         <span><b>${state.threads.length}</b> clients</span>
         <span><b>${totalMsgs}</b> messages</span>

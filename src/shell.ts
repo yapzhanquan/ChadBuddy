@@ -40,17 +40,17 @@ const rawInvoke: Invoke | undefined =
 export const isTauri = rawInvoke !== undefined;
 
 if (tauri !== undefined && rawInvoke === undefined) {
-  console.error("[chadbuddy] running in Tauri but window.__TAURI__ exposes no invoke — click-through is disabled");
+  console.error("[warmline] running in Tauri but window.__TAURI__ exposes no invoke — click-through is disabled");
 }
 
 function invoke(cmd: string, args?: Record<string, unknown>): void {
   if (!rawInvoke) return;
   try {
     rawInvoke(cmd, args).catch((err: unknown) => {
-      console.error(`[chadbuddy] invoke ${cmd} failed`, err);
+      console.error(`[warmline] invoke ${cmd} failed`, err);
     });
   } catch (err) {
-    console.error(`[chadbuddy] invoke ${cmd} threw`, err);
+    console.error(`[warmline] invoke ${cmd} threw`, err);
   }
 }
 
@@ -127,7 +127,7 @@ export function reportHotRect(island: HTMLElement): void {
       invoke("set_hot_rect", { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight });
       return;
     }
-    console.error("[chadbuddy] open with an empty dashboard — measuring instead of claiming the screen");
+    console.error("[warmline] open with an empty dashboard — measuring instead of claiming the screen");
   }
   const expanded = st === "peek" || st === "alert" || st === "call";
   const pad = open ? 0 : expanded ? PAD_EXPANDED : PAD;
@@ -202,7 +202,7 @@ export function watchHotRect(island: HTMLElement): void {
  * less trusted party in that conversation.
  */
 /**
- * Telegram Web in a ChadBuddy-owned window, opened on one client's chat.
+ * Telegram Web in a Warmline-owned window, opened on one client's chat.
  * Returns the invoke promise so the caller can fall back to the OS deep link
  * when window creation fails.
  *
@@ -268,7 +268,7 @@ export async function openLink(
         await rawInvoke("open_web_chat", { url: fill(link.web) });
         return;
       } catch (err) {
-        console.warn("[chadbuddy] in-app web chat unavailable, using the browser", err);
+        console.warn("[warmline] in-app web chat unavailable, using the browser", err);
       }
     }
     if (link.https) openExternal(fill(link.https));
@@ -326,7 +326,7 @@ export async function setContentProtected(on: boolean): Promise<boolean> {
   try {
     return (await rawInvoke("set_content_protected", { protected: on })) === true;
   } catch (err) {
-    console.error("[chadbuddy] set_content_protected failed", err);
+    console.error("[warmline] set_content_protected failed", err);
     return false;
   }
 }

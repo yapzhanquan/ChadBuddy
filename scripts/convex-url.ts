@@ -98,7 +98,7 @@ export function convexDefine(): Record<string, string> {
      page needs both and has no way to derive one from the other.
 
      The ingest token is baked in too, and that is a deliberate, bounded
-     choice: this bundle is served by server.ts on localhost to ChadBuddy's own
+     choice: this bundle is served by server.ts on localhost to Warmline's own
      window, the same trust boundary the Convex loopback binding already
      assumes, and src-tauri bakes the identical token into the capture script
      for the same reason. It is a shared secret against a public URL, not a
