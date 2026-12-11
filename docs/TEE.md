@@ -56,6 +56,50 @@ gate's code inlined, so the hardware measurement covers the gate too. It also
 passes Phala's compose checks: one file, images pinned by digest, no secrets
 in it, amd64, under 200KB.
 
+## Blockchain: approved code and public receipts (optional)
+
+The TEE and the blockchain prove two different things:
+
+- **The TEE proves what code is running.** The chip signs the enclave's code
+  fingerprint (its compose hash).
+- **The blockchain proves you approved that code, and when.**
+  [`tee/EnclaveRegistry.sol`](../tee/EnclaveRegistry.sol), deployed on
+  Ethereum Sepolia, holds the list of approved fingerprints and a receipt for
+  every check.
+
+With the chain on, Warmline trusts an enclave only if both of these hold:
+
+1. its hardware proof passes every check above, and
+2. its code fingerprint is approved in the registry.
+
+After each passing check, Warmline writes a receipt to the registry: the code
+fingerprint, a hash of the hardware evidence, and whether the enclave was
+simulated. Nobody, you included, can quietly swap the code or edit the
+history afterwards. **Only hashes go on-chain, never client data.**
+
+It is **off** unless this machine has `.env.chain.local` (gitignored). A fresh
+`git pull` never touches a chain. Setting it up uses a **testnet-only**
+wallet; the code refuses any network except Sepolia, so no real money can
+move. Each receipt costs a tiny amount of free test ETH.
+
+```
+bun run tee/chain-build.ts                  # compile the contract (solc 0.8.24; uses Hardhat's cached copy)
+bun run tee:chain use-key <key file>        # your Sepolia throwaway wallet (key never printed)
+bun run tee:chain deploy                    # deploy the registry, saved to .env.chain.local
+bun run tee:chain approve                   # approve the current enclave code
+bun run tee:chain status                    # wallet, balance, registry, approved?
+bun run tee:chain off | on                  # stop or resume using it (nothing deleted)
+```
+
+In the proof panel, the chain adds two lines ("Code version approved on the
+Ethereum Sepolia blockchain", "This check recorded on-chain, permanently") and
+a **View receipt on Etherscan** button.
+
+If the chain can't be read, or the code isn't approved, the enclave is
+refused: the same fail-closed rule as the hardware checks. If only the
+receipt fails to write (for example, the wallet is out of test ETH), the
+enclave is still trusted, and the panel says the receipt wasn't written.
+
 ## Rehearse: simulated enclave (free, offline)
 
 **One click.** Run `bun run dev`, open the island, and click the

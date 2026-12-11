@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { checkEvidence, scriptsOf, sha256Hex, type Policy, type Verdict, type VerifierResult } from "./policy.ts";
 import { teeEnv } from "./env.ts";
+import { chainEnv, chainGuard, type ChainInfo } from "./chain.ts";
 
 /** dstack-verifier 0.6.1, the digest Phala's own verify-attestation skill pins. */
 export const VERIFIER_IMAGE =
@@ -73,7 +74,8 @@ export type VerifyOptions = {
   onCompose?: (appCompose: string) => void;
 };
 
-export type Outcome = Verdict & { appCompose?: string; simulated?: boolean };
+/** evidenceHash: sha256 of the hardware evidence, the only part that goes on-chain. */
+export type Outcome = Verdict & { appCompose?: string; simulated?: boolean; evidenceHash?: string; chain?: ChainInfo };
 
 /** What tee/sim-dstack.ts calls itself. Never accepted outside simulated mode. */
 export const SIM_APP_ID = "5100000000000000000000000000000000000001";
@@ -136,7 +138,7 @@ export async function verifyEnclave(o: VerifyOptions): Promise<Outcome> {
   }
 
   const verdict = checkEvidence({ nonce, result, appCompose, appId: o.appId, url: o.url, composeFile: o.composeFile }, o.policy);
-  return { ...verdict, appCompose };
+  return verdict.ok ? { ...verdict, appCompose, evidenceHash: sha256Hex(attestation) } : { ...verdict, appCompose };
 }
 
 export async function loadPolicy(): Promise<Policy> {
@@ -147,8 +149,19 @@ export async function loadComposeFile(): Promise<string> {
   return Bun.file(new URL("./docker-compose.tee.yml", import.meta.url)).text();
 }
 
-/** Verify using this machine's .env.tee.local. Used by the CLI and link.ts. */
-export async function verifyConfigured(): Promise<Outcome> {
+/**
+ * Verify using this machine's .env.tee.local. Used by the CLI and link.ts.
+ * When .env.chain.local turns the blockchain on, a passing enclave must also
+ * be approved on-chain (tee/chain.ts). { chain: false } skips that, for
+ * `tee:chain approve`, which needs the hash before it is approved.
+ */
+export async function verifyConfigured(opts: { chain?: boolean } = {}): Promise<Outcome> {
+  const outcome = await verifyHardware();
+  if (opts.chain === false || !outcome.ok) return outcome;
+  return chainGuard(outcome, chainEnv());
+}
+
+async function verifyHardware(): Promise<Outcome> {
   const env = teeEnv();
   if (!env.url || !env.appId) {
     return { ok: false, failures: ["WARMLINE_TEE_URL and WARMLINE_TEE_APP_ID must be set in .env.tee.local"] };

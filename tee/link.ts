@@ -18,10 +18,11 @@ import type { Server, ServerWebSocket } from "bun";
 import { forwardHttp, isUpgrade, upgrade, websocket, type Pipe } from "./proxy.ts";
 import { TOKEN_HEADER } from "./gate.ts";
 import type { Outcome } from "./verify.ts";
+import type { ChainInfo } from "./chain.ts";
 
 export type LinkState =
   | { state: "verifying" }
-  | { state: "verified"; appId: string; at: string; simulated: boolean; composeHash: string; checks: string[] }
+  | { state: "verified"; appId: string; at: string; simulated: boolean; composeHash: string; checks: string[]; chain?: ChainInfo }
   | { state: "blocked"; failures: string[]; at: string };
 
 export type LinkConfig = {
@@ -95,7 +96,7 @@ export function startLink(cfg: LinkConfig): Link {
       if (current.state !== "verified") {
         log(`enclave ${outcome.simulated ? "SIMULATED (no TDX hardware)" : "verified"} (app ${outcome.appId}), the link is open`);
       }
-      current = { state: "verified", appId: outcome.appId, at, simulated: outcome.simulated === true, composeHash: outcome.composeHash, checks: outcome.checks };
+      current = { state: "verified", appId: outcome.appId, at, simulated: outcome.simulated === true, composeHash: outcome.composeHash, checks: outcome.checks, chain: outcome.chain };
     } else {
       const was = current.state;
       current = { state: "blocked", failures: outcome.failures, at };

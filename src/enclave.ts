@@ -20,11 +20,12 @@ const CONTROL = "http://127.0.0.1:4398/enclave";
 
 type LinkState =
   | { state: "verifying" }
-  | { state: "verified"; appId: string; at: string; simulated: boolean; composeHash: string; checks?: string[] }
+  | { state: "verified"; appId: string; at: string; simulated: boolean; composeHash: string; checks?: string[]; chain?: ChainInfo }
   | { state: "blocked"; failures: string[]; at: string };
+type ChainInfo = { network: string; registry: string; explorer: string; tx?: string; note?: string };
 type Step = { label: string; state: "todo" | "doing" | "done" | "failed" };
 type Job = { kind: "on" | "off"; steps: Step[]; error: string | null; done: boolean };
-type Control = { mode: "local" | "simulated" | "real"; job: Job | null };
+type Control = { mode: "local" | "simulated" | "real"; job: Job | null; chain?: { on: boolean; network: string } };
 
 export type EnclaveView = { st: "ok" | "wait" | "off" | "idle"; label: string; title: string };
 
@@ -143,15 +144,19 @@ export function enclavePanel(): string {
         <li data-ok="yes">Sealed by the processor: not even the server's owner can read it</li>
         <li data-ok="yes">Warmline checks the enclave's proof before it sends anything, and every 15 minutes after</li>
         <li data-ok="yes">Your data moves in, and moves back if you turn it off</li>
+        ${control?.chain?.on ? `<li data-ok="yes">Only code you approved on the ${esc(control.chain.network)} blockchain is trusted, and every check leaves a public receipt</li>` : ""}
       </ul>
       <p class="encnote">On this computer the enclave is simulated (free, no special hardware). On Intel TDX servers it's the real thing: <code>bun run tee:real up</code>.</p>`;
     actions = `<button class="btn" data-act="enclave-on">Move my data into the enclave</button>`;
   } else if (link?.state === "verified") {
+    const chain = link.chain;
     body = `<ul>${(link.checks ?? []).map((c) => `<li data-ok="${/simulated/i.test(c) ? "sim" : "yes"}">${esc(c)}</li>`).join("")}</ul>
+      ${chain?.note ? `<p class="encnote">On-chain ${esc(chain.note)}</p>` : ""}
       <p class="encnote">${link.simulated
         ? "Rehearsal: the production design on this laptop. On Intel TDX hardware the first line becomes a verified Intel signature."
         : "Your clients' data is only sent after all of these pass. Re-checked every 15 minutes."}</p>`;
     actions = `<button class="btn ghost" data-act="enclave-check"${checking ? " disabled" : ""}>${checking ? "Checking…" : "Check again"}</button>
+      ${chain?.explorer ? `<button class="btn ghost" data-act="enclave-chain" data-url="${esc(chain.explorer)}">${chain.tx ? "View receipt on Etherscan" : "View on Etherscan"}</button>` : ""}
       <button class="btn ghost" data-act="enclave-off">Turn off</button>`;
   } else if (link?.state === "blocked") {
     body = `<p class="encstop">Nothing is being sent. The enclave failed:</p><ul>${link.failures.map((f) => `<li data-ok="no">${esc(f)}</li>`).join("")}</ul>`;

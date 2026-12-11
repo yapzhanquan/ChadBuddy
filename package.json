@@ -26,6 +26,7 @@
     "tee:sim": "bun run tee/sim.ts",
     "tee:real": "bun run tee/real.ts",
     "tee:smoke": "bun run tee/smoke.ts",
+    "tee:chain": "bun run tee/chain-cli.ts",
     "tg:check": "bun run bridge/telegram/check.ts",
     "tg:spike": "bun run bridge/telegram/spike.ts",
     "wa:check": "bun run bridge/whatsapp/check.ts",
@@ -57,6 +58,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "tailwind-merge": "^3.6.0",
-    "telegram": "^2.26.22"
+    "telegram": "^2.26.22",
+    "viem": "2.58.13"
   }
 }

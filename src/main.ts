@@ -5222,6 +5222,14 @@ island.addEventListener("click", (ev) => {
     case "enclave-off":
       void startEnclaveJob("off");
       return;
+    case "enclave-chain": {
+      // Only the explorer URL tee/chain.ts built; the shell allowlists it too.
+      const url = hit.dataset.url ?? "";
+      if (!url.startsWith("https://sepolia.etherscan.io/")) return;
+      if (isTauri) openExternal(url);
+      else window.open(url, "_blank", "noopener");
+      return;
+    }
     case "quit":
       quit();
       return;

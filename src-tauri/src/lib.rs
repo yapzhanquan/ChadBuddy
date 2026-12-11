@@ -381,7 +381,10 @@ fn open_external(url: String) -> Result<(), String> {
         || url.starts_with("https://mail.google.com/")
         || url.starts_with("https://web.telegram.org/")
         || url.starts_with("https://t.me/")
-        || url.starts_with("https://wa.me/");
+        || url.starts_with("https://wa.me/")
+        // The enclave panel's on-chain receipt (tee/chain.ts): testnet explorer only.
+        || url.starts_with("https://sepolia.etherscan.io/tx/0x")
+        || url.starts_with("https://sepolia.etherscan.io/address/0x");
     if !allowed {
         return Err(format!("refusing to open non-allowlisted url: {url}"));
     }

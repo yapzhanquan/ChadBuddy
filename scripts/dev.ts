@@ -30,6 +30,7 @@ import { browserConvexUrl, convexUrl } from "./convex-url.ts";
 import { whatsappEnv } from "../bridge/whatsapp/config.ts";
 import { LINK_PORT, LINK_SITE_PORT, teeEnv } from "../tee/env.ts";
 import { newJob, turnOff, turnOn, type Job } from "../tee/onboard.ts";
+import { chainSummary } from "../tee/chain.ts";
 
 type Spec = {
   tag: string;
@@ -382,7 +383,7 @@ const control = Bun.serve({
         });
       }
     }
-    return Response.json({ mode, job }, { headers: { ...cors, "cache-control": "no-store" } });
+    return Response.json({ mode, job, chain: chainSummary() }, { headers: { ...cors, "cache-control": "no-store" } });
   },
 });
 
