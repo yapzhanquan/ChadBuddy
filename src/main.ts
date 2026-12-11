@@ -26,6 +26,7 @@ import { STAGE_NOTE } from "../data/book.ts";
 import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
+import { enclaveView, watchEnclave } from "./enclave.ts";
 import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, isLive, liveConnections, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, setClientPhone, uploadFile } from "./live.ts";
 import type { ContactLink } from "./live.ts";
 import { consentFor, hasConsent } from "./callconsent.ts";
@@ -944,16 +945,20 @@ function connState(c: { state: string; updatedAt: number }): "ok" | "wait" | "of
   return "off";
 }
 function connStatus(): string {
-  const rows = isLive ? liveConnections() : null;
-  if (!rows || rows.length === 0) return "";
+  const rows = (isLive ? liveConnections() : null) ?? [];
   const words = { ok: "connected — new messages arrive here", wait: "logging in", off: "not running — new messages won't arrive until Warmline is open" };
-  return `<span class="conn" role="status">${rows
-    .map((c) => {
-      const st = connState(c);
-      return `<span class="cn" data-st="${st}" title="${e(c.app)}: ${e(words[st])}"><i aria-hidden="true"></i>${e(c.app)}</span>`;
-    })
-    .join("")}</span>`;
+  const vault = enclaveView();
+  const pills = rows.map((c) => {
+    const st = connState(c);
+    return `<span class="cn" data-st="${st}" title="${e(c.app)}: ${e(words[st])}"><i aria-hidden="true"></i>${e(c.app)}</span>`;
+  });
+  if (vault) pills.unshift(`<span class="cn enc" data-st="${vault.st}" title="${e(vault.title)}" tabindex="0"><i aria-hidden="true"></i>${e(vault.label)}</span>`);
+  if (pills.length === 0) return "";
+  return `<span class="conn" role="status">${pills.join("")}</span>`;
 }
+watchEnclave(() => {
+  if (state.st === "open") render();
+});
 /** Re-draw when a connection goes stale between data updates. */
 let connSig = "";
 window.setInterval(() => {

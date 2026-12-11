@@ -28,6 +28,7 @@ import { anyApi } from "convex/server";
 import type { FunctionReference } from "convex/server";
 import { browserConvexUrl, convexUrl } from "./convex-url.ts";
 import { whatsappEnv } from "../bridge/whatsapp/config.ts";
+import { LINK_PORT, LINK_SITE_PORT, teeEnv } from "../tee/env.ts";
 
 type Spec = {
   tag: string;
@@ -85,6 +86,50 @@ try {
   }
 } catch {
   /* offline, detached, or no upstream: none are dev-blocking */
+}
+
+/* ── private enclave (docs/TEE.md) ──────────────────────────────────────
+   Only when .env.tee.local exists, which no fresh clone has, so a plain
+   `git pull` keeps running on local Docker Convex exactly as before. When it
+   does exist, tee/link.ts verifies the enclave first and everything (page,
+   bridge, convex dev, seeding) is pointed at the link on 127.0.0.1:3220. If
+   verification fails, nothing is sent: the link answers 503 until it passes.
+   `--local` ignores the enclave for one run. */
+let enclave: { proc: ReturnType<typeof Bun.spawn>; spec: Spec } | null = null;
+const tee = teeEnv();
+if (tee.configured && !flags.has("--local")) {
+  const spec: Spec = { tag: "enclave", colour: "\x1b[92m", cmd: ["bun", "run", "tee/link.ts"] };
+  const proc = Bun.spawn({ cmd: spec.cmd, stdout: "pipe", stderr: "pipe", env: process.env });
+  enclave = { proc, spec };
+  say(`private enclave ${tee.simulated ? "(SIMULATED) " : ""}configured, verifying before anything is sent…`);
+
+  let state = "";
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline && state !== "verified" && state !== "blocked") {
+    await Bun.sleep(1000);
+    try {
+      const res = await fetch(`http://127.0.0.1:${LINK_PORT}/__warmline_tee`);
+      state = ((await res.json()) as { state: string }).state;
+    } catch {
+      /* link still starting */
+    }
+  }
+
+  const link = `http://127.0.0.1:${LINK_PORT}`;
+  process.env["CONVEX_SELF_HOSTED_URL"] = link;
+  process.env["CONVEX_URL"] = link;
+  process.env["CONVEX_SITE_URL"] = `http://127.0.0.1:${LINK_SITE_PORT}`;
+  process.env["CONVEX_SELF_HOSTED_ADMIN_KEY"] = tee.adminKey;
+  delete process.env["CONVEX_DEPLOYMENT"];
+
+  if (state === "verified") {
+    say(`enclave ${tee.simulated ? "SIMULATED (no TDX hardware)" : "verified"}: all data goes to it through the link`);
+  } else {
+    warn("the enclave did not verify, so nothing will be sent to it (details in the enclave lines below).");
+    warn("the window opens without live data; the link keeps checking and opens by itself once it passes.");
+    flags.add("--no-convex");
+    flags.add("--no-bridge");
+  }
 }
 
 const deployment = process.env["CONVEX_DEPLOYMENT"] ?? "";
@@ -212,6 +257,7 @@ specs.push(
     : { tag: "tauri", colour: "\x1b[33m", cmd: ["bun", "run", "tauri:dev"], primary: true },
 );
 
+if (enclave) specs.unshift(enclave.spec);
 const width = Math.max(...specs.map((s) => s.tag.length));
 
 function write(spec: Spec, line: string): void {
@@ -253,7 +299,12 @@ console.log("");
 
 autoSeedSoon();
 
-const running = specs.map((spec) => {
+if (enclave) {
+  void pump(enclave.spec, enclave.proc.stdout as ReadableStream<Uint8Array>);
+  void pump(enclave.spec, enclave.proc.stderr as ReadableStream<Uint8Array>);
+}
+
+const running = specs.filter((spec) => spec !== enclave?.spec).map((spec) => {
   const proc = Bun.spawn({
     cmd: spec.cmd,
     stdout: "pipe",
@@ -269,6 +320,7 @@ const running = specs.map((spec) => {
 
   return { spec, proc };
 });
+if (enclave) running.unshift(enclave);
 
 let stopping = false;
 

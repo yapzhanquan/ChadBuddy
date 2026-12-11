@@ -1,0 +1,108 @@
+# Private enclave (TEE)
+
+Warmline can keep an advisor's client conversations inside a hardware-sealed
+**Trusted Execution Environment**: a confidential VM (Intel TDX) whose memory
+and disk are encrypted by the CPU. The cloud host, Phala, and Warmline's own
+developers cannot read what is inside. The desktop app checks the enclave's
+hardware proof before it sends anything, and keeps checking.
+
+## Three modes
+
+| Mode | Where the data lives | Cost | Start it |
+|---|---|---|---|
+| **Local** (default) | Docker Convex on your own PC | free | `bun run dev`, nothing else |
+| **Simulated enclave** | the enclave stack in Docker on your PC, with no TDX hardware | free | `bun run tee:sim up` |
+| **Real enclave** | a confidential VM on Phala Cloud, Intel TDX | Phala's sign-up credit covers a demo | `bun run tee:real …` |
+
+A fresh `git pull` is always **local**. Nothing changes until you opt in.
+Local mode is already private per person: each person's data stays on their
+own machine. The enclave matters once Warmline's backend is hosted for users,
+because then each user gets their own enclave.
+
+Your laptop cannot be the enclave. TDX and AMD SEV-SNP exist only on server
+CPUs, and the trust comes from a key Intel or AMD put in the chip.
+
+## How it works
+
+```
+ Advisor's PC                                    One enclave per advisor (Intel TDX)
+ ─────────────                                   ──────────────────────────────────
+ page / bridge / convex dev                      gate :8000  ── only published port
+        │ loopback, unchanged                     │  /__tee/attest  open: fresh evidence
+        ▼                                         │  everything else needs the token
+ tee/link.ts 127.0.0.1:3220/3221 ── HTTPS ──────► └► Convex (no port of its own)
+   1. sends a fresh 32-byte challenge                  disk sealed by keys from the KMS
+   2. official dstack verifier, run HERE,              bound to this app's measurement
+      checks Intel's signature chain
+   3. tee/policy.ts checks Warmline's rules
+   4. only then adds the access token and forwards
+   re-checks every 15 min; a failure cuts every connection
+```
+
+What `tee:verify` requires (tee/policy.ts, unit-tested in tee/policy.test.ts):
+
+- the official verifier accepts the hardware quote, event log and OS image
+- the evidence answers **this** challenge, so it cannot be a replay
+- the TEE type is approved, the platform is fully patched (`UpToDate`), and no advisories are open
+- disk keys come from the KMS (`kms`), not a local or dev key provider
+- the OS image is one approved in `tee/policy.json`
+- it is **this advisor's** app, at an address that routes only to that app
+- the measured compose file is byte-for-byte `tee/docker-compose.tee.yml` from this repo
+- container logs are **not** public (Phala's default is public)
+- the host can inject only the two sealed secrets, and no unreviewed launch scripts run
+
+`tee/docker-compose.tee.yml` is generated (`bun run tee:compose`) with the
+gate's code inlined, so the hardware measurement covers the gate too. It also
+passes Phala's compose checks: one file, images pinned by digest, no secrets
+in it, amd64, under 200KB.
+
+## Rehearse: simulated enclave (free, offline)
+
+```
+bun run tee:sim up       # Convex + gate + a stand-in for the TDX agent, in Docker
+bun run tee:smoke        # stop `bun run dev` first: end-to-end check through the link
+bun run dev              # the app verifies it and uses it; header shows "Enclave (simulated)"
+bun run tee:sim down     # back to local (data kept); `wipe` deletes it
+```
+
+The first run against an empty enclave needs the sample book:
+`CONVEX_SELF_HOSTED_URL=http://127.0.0.1:3220 bun run bridge/seed-load.ts` while `bun run dev` is running.
+
+Everything Warmline checks is checked here. Only Intel's signature is missing,
+and the real verifier rejects simulated evidence, so a simulation can never pass
+as real.
+
+## Demo: real enclave on Phala
+
+1. Sign up at https://cloud.phala.com and verify the account to get the free
+   credit. Don't add a payment card if you want a hard stop at $0.
+2. `bunx phala login`
+3. `bun run tee:real secrets` creates `.env.tee.sealed` and `.env.tee.real` (gitignored, never printed).
+4. `bun run tee:real deploy` creates `warmline-enclave` (tdx.small, about $0.06/h).
+5. `bun run tee:real use`, then `bun run tee:verify`. The first check stops at
+   "no OS image approved yet". Compare that hash with `bunx phala os-images`,
+   then run `bun run tee:verify --approve-os` and commit `tee/policy.json`.
+6. Load the sample book: run `bun run dev`, then the seed command above.
+   Use the **sample** book only, never real client conversations.
+7. Present. The header pill reads **Private enclave**; hover it for the proof.
+8. Afterwards: `bun run tee:real delete` (or `stop`), so the credit isn't used up.
+
+For a live presentation, rehearse with the simulator, deploy the real enclave
+the day before, and keep `tee:sim` ready as the offline fallback.
+
+## What it does not protect
+
+- Anything Warmline deliberately sends out: Claude analysis, email, WhatsApp
+  and Telegram replies. Those leave under each provider's terms.
+- The advisor's own PC. The bridge, Telegram session and the page stay local, as before.
+- The address check trusts dstack's gateway, which runs in a TEE itself, to
+  route `<app_id>-8000.…` only to that app. TLS ends at that gateway.
+
+## Sources
+
+Built by combining the official agent skills, adapted to Warmline:
+
+- Phala `phala-cli`, `compose-check`, `verify-attestation`, `agent-deploy`, `cloud-migration` (github.com/Phala-Network/phala-cloud, `skills/`)
+- dstack guest API v1 and dstack-verifier (github.com/Dstack-TEE/dstack)
+- Microsoft `azure-confidential-computing` and `azure-attestation` (github.com/MicrosoftDocs/Agent-Skills): attestation-before-key-release pattern, policy allowlists
+- Chainlink `confidential-ai-attester`: its rule that a response hash is not a TEE proof, so trust comes only from verified attestation

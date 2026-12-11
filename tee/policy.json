@@ -1,0 +1,8 @@
+{
+  "teeVariants": ["dstack-tdx", "dstack-gcp-tdx"],
+  "requireTcbUpToDate": true,
+  "allowedAdvisories": [],
+  "osImageHashes": [],
+  "initScriptHashes": [],
+  "allowedEnvs": ["INSTANCE_SECRET", "WARMLINE_GATE_TOKEN"]
+}
