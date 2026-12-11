@@ -336,7 +336,7 @@ when the window is empty. Verified: the grid loads all 6 clients, including H.
 **Q13 grows:** besides `demoStory`/`demoWork`, the bridge's startup import of
 `data/import/holdings.sample.csv` attaches the author's demo holdings and
 emails by client key. In the UI proof, the WhatsApp test client (E) was given
-`yaphongsan+vince@…` as its email. On your real database, your first real
+`0372345@sd.taylors.edu.my` as its email. On your real database, your first real
 clients would inherit Vince's and Wen Shung's demo holdings and email
 addresses, and email replies would go to those addresses.
 

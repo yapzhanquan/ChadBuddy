@@ -319,7 +319,7 @@ export const demoStory = mutation({
         sourceId: "seed:H",
         name: "Grace Lim",
         handle: "+60 12-770 ••59",
-        email: "yaphongsan+lim@gmail.com",
+        email: "0372345@sd.taylors.edu.my",
         seq: LIM_MSGS.length + 1,
       });
       lim = (await ctx.db.get(id))!;
