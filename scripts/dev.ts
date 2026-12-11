@@ -29,6 +29,7 @@ import type { FunctionReference } from "convex/server";
 import { browserConvexUrl, convexUrl } from "./convex-url.ts";
 import { whatsappEnv } from "../bridge/whatsapp/config.ts";
 import { LINK_PORT, LINK_SITE_PORT, teeEnv } from "../tee/env.ts";
+import { newJob, turnOff, turnOn, type Job } from "../tee/onboard.ts";
 
 type Spec = {
   tag: string;
@@ -42,6 +43,10 @@ const RESET = "\x1b[0m";
 const DIM = "\x1b[2m";
 
 const flags = new Set(process.argv.slice(2));
+/* The environment as Bun loaded it (.env.local included), before the enclave
+   block below points anything at the link. Onboarding and restarts start
+   from this, so turning the enclave off really returns to local. */
+const baseEnv: Record<string, string | undefined> = { ...process.env };
 const web = flags.has("--web");
 
 /* ── preflight: the command decides what this machine can run ─────────
@@ -323,6 +328,63 @@ const running = specs.filter((spec) => spec !== enclave?.spec).map((spec) => {
 if (enclave) running.unshift(enclave);
 
 let stopping = false;
+
+/* ── one-click enclave onboarding (the app's "Private enclave" pill) ──────
+   The page asks; this process does the work (tee/onboard.ts), reports each
+   step, then restarts itself in the new mode. Loopback only, and only
+   Warmline's own window may ask: a custom header forces a CORS preflight,
+   and the origin must be the app's. */
+const CONTROL_PORT = 4398;
+const APP_ORIGINS = new Set(["http://localhost:4321", "http://127.0.0.1:4321", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]);
+const mode = enclave ? (tee.simulated ? "simulated" : "real") : "local";
+let job: Job | null = null;
+
+/** Windows kills only the direct child; the window and web server are grandchildren. */
+function killTree(proc: ReturnType<typeof Bun.spawn>): void {
+  if (process.platform === "win32") Bun.spawnSync({ cmd: ["taskkill", "/PID", String(proc.pid), "/T", "/F"], stdout: "ignore", stderr: "ignore" });
+  else proc.kill();
+}
+
+/** Stop every child, then run this same command again from the base env. */
+async function relaunch(): Promise<never> {
+  stopping = true;
+  say("restarting Warmline in the new mode…");
+  for (const { proc } of running) killTree(proc);
+  await Promise.all(running.map(({ proc }) => proc.exited));
+  control.stop(true);
+  const args = process.argv.slice(2).filter((a) => a !== "--local");
+  const next = Bun.spawn({ cmd: ["bun", "run", "scripts/dev.ts", ...args], env: baseEnv, stdio: ["inherit", "inherit", "inherit"] });
+  process.exit(await next.exited);
+}
+
+const control = Bun.serve({
+  port: CONTROL_PORT,
+  hostname: "127.0.0.1",
+  async fetch(req) {
+    const origin = req.headers.get("origin") ?? "";
+    const cors: Record<string, string> = APP_ORIGINS.has(origin)
+      ? { "access-control-allow-origin": origin, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "x-warmline" }
+      : {};
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (!APP_ORIGINS.has(origin) || req.headers.get("x-warmline") !== "1") return new Response("forbidden", { status: 403 });
+
+    const path = new URL(req.url).pathname;
+    if (req.method === "POST" && (path === "/enclave/on" || path === "/enclave/off")) {
+      const kind = path.endsWith("on") ? "on" : "off";
+      const allowed = kind === "on" ? mode === "local" : mode !== "local";
+      if (allowed && (job === null || (job.done && job.error !== null))) {
+        const j = newJob(kind);
+        job = j;
+        say(kind === "on" ? "moving into the private enclave…" : "moving back to this computer…");
+        void (kind === "on" ? turnOn(j, baseEnv) : turnOff(j, baseEnv)).then(() => {
+          if (j.error === null) void relaunch();
+          else warn(`enclave ${kind}: ${j.error}`);
+        });
+      }
+    }
+    return Response.json({ mode, job }, { headers: { ...cors, "cache-control": "no-store" } });
+  },
+});
 
 /**
  * One Ctrl+C stops all of them.

@@ -26,7 +26,7 @@ import { STAGE_NOTE } from "../data/book.ts";
 import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
-import { enclaveView, watchEnclave } from "./enclave.ts";
+import { enclavePanel, enclaveView, recheckEnclave, startEnclaveJob, toggleEnclavePanel, watchEnclave } from "./enclave.ts";
 import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, isLive, liveConnections, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, setClientPhone, uploadFile } from "./live.ts";
 import type { ContactLink } from "./live.ts";
 import { consentFor, hasConsent } from "./callconsent.ts";
@@ -952,9 +952,9 @@ function connStatus(): string {
     const st = connState(c);
     return `<span class="cn" data-st="${st}" title="${e(c.app)}: ${e(words[st])}"><i aria-hidden="true"></i>${e(c.app)}</span>`;
   });
-  if (vault) pills.unshift(`<span class="cn enc" data-st="${vault.st}" title="${e(vault.title)}" tabindex="0"><i aria-hidden="true"></i>${e(vault.label)}</span>`);
+  if (vault) pills.unshift(`<button class="cn enc" data-act="enclave" data-st="${vault.st}" title="${e(vault.title)}" aria-haspopup="dialog"><i aria-hidden="true"></i>${e(vault.label)}</button>`);
   if (pills.length === 0) return "";
-  return `<span class="conn" role="status">${pills.join("")}</span>`;
+  return `<span class="conn" role="status">${pills.join("")}</span>${enclavePanel()}`;
 }
 watchEnclave(() => {
   if (state.st === "open") render();
@@ -5209,6 +5209,18 @@ island.addEventListener("click", (ev) => {
   switch (act) {
     case "open":
       setState("open");
+      return;
+    case "enclave":
+      toggleEnclavePanel();
+      return;
+    case "enclave-check":
+      void recheckEnclave();
+      return;
+    case "enclave-on":
+      void startEnclaveJob("on");
+      return;
+    case "enclave-off":
+      void startEnclaveJob("off");
       return;
     case "quit":
       quit();

@@ -63,7 +63,9 @@ export type Evidence = {
   composeFile: string;
 };
 
-export type Verdict = { ok: true; appId: string; composeHash: string; osImageHash: string } | { ok: false; failures: string[] };
+export type Verdict =
+  | { ok: true; appId: string; composeHash: string; osImageHash: string; checks: string[] }
+  | { ok: false; failures: string[] };
 
 const hex = (v: string | undefined): string => (v ?? "").toLowerCase().replace(/^0x/, "");
 const lf = (s: string): string => s.replace(/\r\n/g, "\n");
@@ -152,7 +154,21 @@ export function checkEvidence(e: Evidence, policy: Policy): Verdict {
   }
 
   if (fail.length > 0) return { ok: false, failures: fail };
-  return { ok: true, appId, composeHash: hex(app.compose_hash), osImageHash: os };
+  const simulated = d.tee_variant === "simulated";
+  // What passed, in words an audience can follow. The panel in the app shows these.
+  const checks = [
+    simulated
+      ? "Hardware signature: SIMULATED (this laptop has no TDX chip)"
+      : `Genuine hardware: Intel's signature chain verified (${d.tee_variant})`,
+    "Fresh: answered this app's own random challenge, not a recording",
+    simulated ? "Platform patches: assumed up to date (simulated)" : `Platform patches: ${d.tcb_status}`,
+    "Disk sealed: keys come from the KMS, bound to this exact app",
+    simulated ? "OS image: simulated" : `OS image approved: ${os.slice(0, 12)}…`,
+    `This advisor's own enclave: app ${appId.slice(0, 12)}…`,
+    `Exact code: the running setup is this repo's, byte for byte (${hex(app.compose_hash).slice(0, 12)}…)`,
+    "Logs private, and the host can't inject settings or scripts",
+  ];
+  return { ok: true, appId, composeHash: hex(app.compose_hash), osImageHash: os, checks };
 }
 
 export function scriptsOf(appCompose: string): string[] {

@@ -592,7 +592,29 @@ html[data-shell="tauri"] #desk{ display: none; }
 .conn .cn[data-st="wait"] i{ background: var(--m-warn); }
 .conn .cn[data-st="off"]{ color: var(--i-warn); }
 .conn .cn[data-st="off"] i{ background: transparent; box-shadow: inset 0 0 0 1.5px var(--m-warn); }
-.conn .cn.enc{ color: var(--t2); font-weight: 600; }
+.conn .cn.enc{ color: var(--t2); font-weight: 600; font: inherit; font-weight: 600; background: none; border: 0; padding: 4px 2px; cursor: pointer; }
+.conn .cn.enc:focus-visible{ outline: 2px solid var(--t3); outline-offset: 2px; border-radius: 6px; }
+.encpop{ position: fixed; top: 58px; right: 20px; z-index: 50; width: 380px; max-width: calc(100vw - 40px); padding: 14px 16px; border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 40px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.06); font-size: 12.5px; line-height: 1.45; }
+.encpop .enchd{ display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.encpop .enchd span{ color: var(--t4); font-size: 11px; }
+.encpop ul{ list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.encpop li{ position: relative; padding-left: 20px; }
+.encpop li::before{ position: absolute; left: 0; top: 0; font-weight: 700; }
+.encpop li[data-ok="yes"]::before{ content: "✓"; color: var(--mint); }
+.encpop li[data-ok="sim"]::before{ content: "~"; color: var(--m-warn); }
+.encpop li[data-ok="no"]::before{ content: "✕"; color: var(--i-warn); }
+.encpop .encnote{ color: var(--t3); margin: 0 0 10px; }
+.encpop .encstop{ color: var(--i-warn); font-weight: 600; margin: 0 0 8px; }
+.encpop .enclead{ font-size: 14px; font-weight: 600; margin: 0 0 10px; }
+.encpop code{ font-family: var(--mono); font-size: 11.5px; }
+.encpop .encacts{ display: flex; gap: 8px; flex-wrap: wrap; }
+.encpop ol.encsteps{ list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 7px; }
+.encpop li[data-ok="todo"]{ color: var(--t4); }
+.encpop li[data-ok="todo"]::before{ content: "○"; color: var(--t5); }
+.encpop li[data-ok="doing"]{ font-weight: 600; }
+.encpop li[data-ok="doing"]::before{ content: "●"; color: var(--m-warn); animation: breathe 1.2s ease-in-out infinite; }
+.conn .cn.enc[data-st="idle"] i{ background: transparent; box-shadow: inset 0 0 0 1.5px var(--t4); }
+@media (prefers-reduced-motion: reduce){ .encpop li[data-ok="doing"]::before{ animation: none; } }
 .orb{
   width: 30px; height: 30px; border-radius: 50%; box-shadow: var(--edge-2);
   display: flex; align-items: center; justify-content: center; position: relative;

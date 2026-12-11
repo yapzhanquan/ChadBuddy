@@ -21,7 +21,7 @@ import type { Outcome } from "./verify.ts";
 
 export type LinkState =
   | { state: "verifying" }
-  | { state: "verified"; appId: string; at: string; simulated: boolean; composeHash: string }
+  | { state: "verified"; appId: string; at: string; simulated: boolean; composeHash: string; checks: string[] }
   | { state: "blocked"; failures: string[]; at: string };
 
 export type LinkConfig = {
@@ -64,7 +64,11 @@ export function startLink(cfg: LinkConfig): Link {
         const url = new URL(req.url);
         // Readable by the page (any origin): it carries status, never secrets.
         if (url.pathname === "/__warmline_tee") {
-          return Response.json(current, { headers: { "cache-control": "no-store", "access-control-allow-origin": "*" } });
+          const headers = { "cache-control": "no-store", "access-control-allow-origin": "*" };
+          // POST = check again now (the app's "Check again" button, tee:demo).
+          // It can only re-verify, never skip a check, so any caller is fine.
+          if (req.method === "POST") return check().then((s) => Response.json(s, { headers }));
+          return Response.json(current, { headers });
         }
         if (current.state !== "verified") {
           return new Response(`Warmline's private enclave is not verified (${current.state}); nothing was sent.`, { status: 503 });
@@ -91,7 +95,7 @@ export function startLink(cfg: LinkConfig): Link {
       if (current.state !== "verified") {
         log(`enclave ${outcome.simulated ? "SIMULATED (no TDX hardware)" : "verified"} (app ${outcome.appId}), the link is open`);
       }
-      current = { state: "verified", appId: outcome.appId, at, simulated: outcome.simulated === true, composeHash: outcome.composeHash };
+      current = { state: "verified", appId: outcome.appId, at, simulated: outcome.simulated === true, composeHash: outcome.composeHash, checks: outcome.checks };
     } else {
       const was = current.state;
       current = { state: "blocked", failures: outcome.failures, at };

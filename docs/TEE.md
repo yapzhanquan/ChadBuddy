@@ -58,6 +58,15 @@ in it, amd64, under 200KB.
 
 ## Rehearse: simulated enclave (free, offline)
 
+**One click.** Run `bun run dev`, open the island, and click the
+**Private enclave: Off** pill → **Move my data into the enclave**. Warmline
+starts the enclave, checks its proof, installs itself inside, moves your data
+in, and restarts in private mode. The pill then reads "Enclave (simulated)";
+click it to see each check, or **Turn off** to move the data back. It needs
+only Docker.
+
+The same steps by hand:
+
 ```
 bun run tee:sim up       # Convex + gate + a stand-in for the TDX agent, in Docker
 bun run tee:smoke        # stop `bun run dev` first: end-to-end check through the link

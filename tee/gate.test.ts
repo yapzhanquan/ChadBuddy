@@ -83,7 +83,7 @@ describe("link", () => {
       await link.check();
       expect((await fetch(`${L}/api/x`)).status).toBe(503);
 
-      verdict = { ok: true, appId: "a", composeHash: "c", osImageHash: "o" };
+      verdict = { ok: true, appId: "a", composeHash: "c", osImageHash: "o", checks: [] };
       await link.check();
       const r = (await (await fetch(`${L}/api/x`)).json()) as { sawToken: boolean };
       expect(r.sawToken).toBe(false); // gate stripped it; the link added it (else 401)
