@@ -2,6 +2,9 @@
  * A real enclave on Phala Cloud (Intel TDX). Phala's free sign-up credit
  * covers a demo; see docs/TEE.md for what it costs after that.
  *
+ *   bun run tee:real up        deploy + use, in one step (the day before a demo)
+ *   bun run tee:real down      delete it and go back to local (after the demo)
+ *
  *   bun run tee:real secrets   make this advisor's two secrets (once)
  *   bun run tee:real deploy    create the enclave on Phala (asks Phala to log in)
  *   bun run tee:real use       point `bun run dev` at it
@@ -109,20 +112,30 @@ function local(): void {
   console.log("bun run dev is back on local Docker Convex. (The enclave is still running: bun run tee:real stop)");
 }
 
+async function remove(): Promise<number> {
+  const r = await run(["bunx", "phala", "cvms", "delete", NAME, "--yes"]);
+  if (r.code === 0) {
+    if (existsSync(LOCAL_FILE) && !teeEnv().simulated) unlinkSync(LOCAL_FILE);
+    const real = readEnvFile(REAL_FILE) ?? {};
+    writeReal({ ...real, WARMLINE_TEE_URL: "", WARMLINE_TEE_APP_ID: "" });
+    console.log("enclave deleted; no more credit is used. bun run dev is on local Docker Convex.");
+  }
+  return r.code;
+}
+
 if (import.meta.main) {
   const cmd = process.argv[2] ?? "";
-  if (cmd === "secrets") await secrets();
+  if (cmd === "up") {
+    if (!existsSync(SEALED_FILE)) await secrets();
+    await deploy();
+    if (teeEnv().simulated) await run(["bun", "run", "tee/sim.ts", "down"]);
+    use();
+  } else if (cmd === "down") process.exit(await remove());
+  else if (cmd === "secrets") await secrets();
   else if (cmd === "deploy") await deploy();
   else if (cmd === "use") use();
   else if (cmd === "local") local();
   else if (cmd === "stop") process.exit((await run(["bunx", "phala", "cvms", "stop", NAME])).code);
-  else if (cmd === "delete") {
-    const r = await run(["bunx", "phala", "cvms", "delete", NAME]);
-    if (r.code === 0) {
-      if (existsSync(LOCAL_FILE) && !teeEnv().simulated) unlinkSync(LOCAL_FILE);
-      const real = readEnvFile(REAL_FILE) ?? {};
-      writeReal({ ...real, WARMLINE_TEE_URL: "", WARMLINE_TEE_APP_ID: "" });
-    }
-    process.exit(r.code);
-  } else die("usage: bun run tee:real secrets | deploy | use | local | stop | delete");
+  else if (cmd === "delete") process.exit(await remove());
+  else die("usage: bun run tee:real up | down | secrets | deploy | use | local | stop | delete");
 }

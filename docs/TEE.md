@@ -74,21 +74,35 @@ as real.
 
 ## Demo: real enclave on Phala
 
-1. Sign up at https://cloud.phala.com and verify the account to get the free
-   credit. Don't add a payment card if you want a hard stop at $0.
-2. `bunx phala login`
-3. `bun run tee:real secrets` creates `.env.tee.sealed` and `.env.tee.real` (gitignored, never printed).
-4. `bun run tee:real deploy` creates `warmline-enclave` (tdx.small, about $0.06/h).
-5. `bun run tee:real use`, then `bun run tee:verify`. The first check stops at
-   "no OS image approved yet". Compare that hash with `bunx phala os-images`,
-   then run `bun run tee:verify --approve-os` and commit `tee/policy.json`.
-6. Load the sample book: run `bun run dev`, then the seed command above.
-   Use the **sample** book only, never real client conversations.
-7. Present. The header pill reads **Private enclave**; hover it for the proof.
-8. Afterwards: `bun run tee:real delete` (or `stop`), so the credit isn't used up.
+Phala needs a card on the account. It gets a $1 check, which is refunded, and
+comes with free credit ($20 at the time of writing). On the default prepaid
+plan, Phala stops machines when the balance reaches $0 instead of charging the
+card, as long as **Auto-topup stays off** on the Billing page. The enclave
+costs about $0.06/hour (about $1.44/day), so create it close to the demo and
+delete it right after.
 
-For a live presentation, rehearse with the simulator, deploy the real enclave
-the day before, and keep `tee:sim` ready as the offline fallback.
+Your Phala login is stored in your user folder, not in this repo, and the
+enclave secrets are in gitignored files. Sharing the repo or the zip shares
+neither, so nobody else can use your account.
+
+**Once:** sign up at https://cloud.phala.com (Auto-topup off), then `bunx phala login`.
+
+**The day before the demo:**
+
+```
+bun run tee:real up      # secrets (first time), deploy (tdx.small, private logs), switch to it
+bun run tee:verify       # first time only: stops at "no OS image approved yet"
+                         # compare the hash with `bunx phala os-images`, then:
+bun run tee:verify --approve-os
+bun run dev              # header pill: "Private enclave"
+```
+
+Load the **sample** book only (the seed command above), never real client conversations.
+
+**After the demo:** `bun run tee:real down` deletes the enclave and returns to local, so no more credit is used.
+
+For a live presentation, rehearse with `tee:sim` and keep it ready as the
+offline fallback.
 
 ## What it does not protect
 
