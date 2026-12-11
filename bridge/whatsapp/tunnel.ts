@@ -15,6 +15,7 @@
  */
 
 import { DEFAULT_WEBHOOK_PORT, WEBHOOK_PATH } from "./config.ts";
+import { metaEnvFrom, pointMetaAt, waitUntilReachable } from "./metaCallback.ts";
 
 const port = Number(process.env["WHATSAPP_WEBHOOK_PORT"] || DEFAULT_WEBHOOK_PORT);
 
@@ -37,9 +38,25 @@ async function watch(stream: ReadableStream<Uint8Array>): Promise<void> {
     const found = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(text);
     if (found && !announced) {
       announced = true;
-      console.log(`\n  Callback URL:  ${found[0]}${WEBHOOK_PATH}`);
-      console.log("  Verify token:  the WHATSAPP_VERIFY_TOKEN in .env.local\n");
-      console.log("  This address changes every time the tunnel restarts. Ctrl+C to stop.\n");
+      const callback = `${found[0]}${WEBHOOK_PATH}`;
+      const meta = process.env["WA_AUTO_CALLBACK"] === "0" ? null : metaEnvFrom();
+      if (meta) {
+        /* Hands the new address to Meta itself, so nobody has to paste it.
+           Waits for the tunnel to answer first: Meta verifies on the spot. */
+        console.log(`[wa] tunnel up at ${callback}`);
+        void (async () => {
+          if (!(await waitUntilReachable(callback, meta.verifyToken))) {
+            console.log("[wa] tunnel not reachable yet — Meta not updated; restart the tunnel to retry");
+            return;
+          }
+          const r = await pointMetaAt(callback, meta);
+          console.log(`[wa] ${r.line}`);
+        })();
+      } else {
+        console.log(`\n  Callback URL:  ${callback}`);
+        console.log("  Verify token:  the WHATSAPP_VERIFY_TOKEN in .env.local\n");
+        console.log("  This address changes every time the tunnel restarts. Ctrl+C to stop.\n");
+      }
     }
     if (/ERR|error/i.test(text) && !/INF/.test(text)) process.stderr.write(text);
   }

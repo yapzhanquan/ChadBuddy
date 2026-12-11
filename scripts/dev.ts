@@ -199,6 +199,11 @@ if (!flags.has("--no-convex")) {
 
 if (!flags.has("--no-bridge")) {
   specs.push({ tag: "bridge", colour: "\x1b[36m", cmd: ["bun", "run", "bridge/main.ts"] });
+  /* WhatsApp's webhook needs a public address, and the tunnel hands each new
+     one to Meta itself — so starting the app is the whole setup. */
+  if (whatsappEnv().state === "on" && !flags.has("--no-tunnel")) {
+    specs.push({ tag: "tunnel", colour: "\x1b[34m", cmd: ["bun", "run", "bridge/whatsapp/tunnel.ts"] });
+  }
 }
 
 specs.push(
