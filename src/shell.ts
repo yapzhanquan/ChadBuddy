@@ -229,6 +229,20 @@ export function openExternal(url: string): void {
   void rawInvoke?.("open_external", { url });
 }
 
+/** The full-load Telegram Web route that opens a tg:// link (must match the shell's allowlist). */
+const TG_DRAFT_PREFIX = "https://web.telegram.org/a/?draft=1#?tgaddr=";
+
+/**
+ * An email in the advisor's own mail app, addressed and written, for them to
+ * send. The way round when the deployment has no mailbox connected: nothing
+ * sends from here, exactly like the chat hand-offs.
+ */
+export function openMailDraft(to: string, subject: string, body: string): void {
+  const url = `mailto:${to.trim()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  if (isTauri) openExternal(url);
+  else window.location.href = url;
+}
+
 /** Whether the OS has an app for a link scheme. False outside the shell. */
 async function protocolInstalled(scheme: string): Promise<boolean> {
   try {
@@ -258,6 +272,15 @@ export async function openLink(
       openExternal(fill(link.protocol));
       return;
     }
+    /* No Telegram app: the shell already holds a signed-in Telegram Web
+       window. Web A opens a tg:// link passed as `tgaddr` on a full load,
+       so the same resolve link the app would get lands on the chat there
+       with the draft typed in. Without this the fallback was t.me in the
+       browser, a landing page that only offers to open an app that is not
+       installed. */
+    if (!link.web && link.protocol?.startsWith("tg://")) {
+      link = { ...link, web: `${TG_DRAFT_PREFIX}${encodeURIComponent(fill(link.protocol))}` };
+    }
     /* No app installed: the app's web client in the shell's own window,
        created once and reused — the second draft lands in the same window
        instead of a new browser tab. Falls through to the browser if the
@@ -265,7 +288,7 @@ export async function openLink(
     if (link.web) {
       try {
         if (!rawInvoke) throw new Error("no shell");
-        await rawInvoke("open_web_chat", { url: fill(link.web) });
+        await rawInvoke("open_web_chat", { url: link.web.startsWith(TG_DRAFT_PREFIX) ? link.web : fill(link.web) });
         return;
       } catch (err) {
         console.warn("[warmline] in-app web chat unavailable, using the browser", err);

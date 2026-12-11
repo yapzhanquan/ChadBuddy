@@ -440,11 +440,28 @@ fn protocol_installed(scheme: String) -> bool {
 /// `https://web.whatsapp.com/send?` is accepted.
 #[tauri::command]
 fn open_web_chat(app: AppHandle, url: String) -> Result<(), String> {
-    if !url.starts_with("https://web.whatsapp.com/send?") {
-        return Err(format!("refusing to open non-allowlisted url: {url}"));
-    }
     if url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
         return Err("refusing a url with spaces, quotes or control characters".to_string());
+    }
+    /* Telegram's counterpart: Web A opens a tg://resolve link passed as
+       `tgaddr`, on a full load only (the A client reads the hash at boot),
+       which is why the route carries a query. It goes to the Telegram window
+       that is already signed in; the advisor presses send there. */
+    if url.starts_with("https://web.telegram.org/a/?draft=1#?tgaddr=tg%3A%2F%2Fresolve%3F") {
+        let parsed: tauri::Url = url.parse().map_err(|e| format!("{e}"))?;
+        let w = app
+            .get_webview_window("tgweb")
+            .ok_or_else(|| "telegram window was not created at startup".to_string())?;
+        let _ = w.eval("try{window.onbeforeunload=null;}catch(e){}");
+        w.navigate(parsed).map_err(|e| e.to_string())?;
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        println!("[tgweb] opened a draft in the telegram window");
+        return Ok(());
+    }
+    if !url.starts_with("https://web.whatsapp.com/send?") {
+        return Err(format!("refusing to open non-allowlisted url: {url}"));
     }
     let parsed: tauri::Url = url.parse().map_err(|e| format!("{e}"))?;
     let w = app

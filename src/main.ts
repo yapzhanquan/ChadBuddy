@@ -56,7 +56,7 @@ import type { NewsCard } from "./desk.ts";
 import { newsBoard } from "./desk.ts";
 import { deskView, dismissBrief, snoozeBrief } from "./desk.ts";
 import { initDrag } from "./drag.ts";
-import { focusWindow, isTauri, openExternal, openLink, openTelegram, quit, reportHotRect, setContentProtected, watchHotRect } from "./shell.ts";
+import { focusWindow, isTauri, openExternal, openLink, openMailDraft, openTelegram, quit, reportHotRect, setContentProtected, watchHotRect } from "./shell.ts";
 
 /* ── tiny helpers ────────────────────────────────────────────────── */
 
@@ -5703,10 +5703,14 @@ island.addEventListener("click", (ev) => {
         text = rank !== undefined && isEditing(who, rank) ? state.editText : (idea?.draft ?? "");
       }
       text = text.trim();
-      if (text === "") return;
-      void recordHandoff(who, text, app, rank).catch((err) =>
-        console.error("[warmline] hand-off not recorded", err instanceof Error ? err.message : err),
-      );
+      /* An empty box still opens the chat: the press asked for the app, and
+         doing nothing read as a broken button. Only a real draft is recorded
+         as a hand-off, since there is nothing to attribute otherwise. */
+      if (text !== "") {
+        void recordHandoff(who, text, app, rank).catch((err) =>
+          console.error("[warmline] hand-off not recorded", err instanceof Error ? err.message : err),
+        );
+      }
       void openLink(link, text);
       return;
     }
@@ -5743,7 +5747,20 @@ island.addEventListener("click", (ev) => {
     case "reply-send": {
       const who = hit.dataset.client;
       const text = state.replyDraft.trim();
-      if (!who || text === "") return;
+      if (!who) return;
+      /* Nothing to send: say so where the eye is, instead of a silent press. */
+      if (text === "") {
+        shakeOn('[data-act="reply-send"]');
+        (document.querySelector('[data-act="reply-input"]') as HTMLTextAreaElement | null)?.focus();
+        return;
+      }
+      const mailTo = clientMeta(who as ClientKey)?.email ?? "";
+      if (state.replyVia === "em" && mailTo === "") {
+        shakeOn('[data-act="reply-send"]');
+        document.getElementById("emailbox")?.focus();
+        showNotif({ kind: "reminder", client: who, title: "No email address yet", body: "Add their address in the side panel and press Save, then Send.", meta: "", tag: "EMAIL", tone: "critical", dwell: 6000 });
+        return;
+      }
 
       const done = (title: string, body: string, tone: "butter" | "critical"): void => {
         showNotif({ kind: "reminder", client: who, title, body: body.slice(0, 110), meta: "", tag: tone === "critical" ? "FAILED" : "SENT", tone, dwell: 6000 });
@@ -5785,7 +5802,15 @@ island.addEventListener("click", (ev) => {
             done("Email sent", `to ${clientMeta(who)?.email ?? "their address"}`, "butter");
             showSendExternally(who, "em");
           })
-          .catch(failed);
+          .catch((err: unknown) => {
+            /* No mailbox on the deployment yet: hand the email to the
+               advisor's own mail app, written and addressed, rather than
+               stopping at an error. They press send there. */
+            const why = err instanceof Error ? err.message : String(err);
+            if (!/not connected/i.test(why)) return failed(err);
+            openMailDraft(mailTo, `Message from ${ADVISOR}`, text);
+            done("Opened in your mail app", `To ${mailTo} — press send there. Connect Gmail to send from here.`, "butter");
+          });
       }
       return;
     }
@@ -6077,6 +6102,16 @@ island.addEventListener("click", (ev) => {
             showSendExternally(who, "em");
           })
           .catch((err) => {
+            const why = err instanceof Error ? err.message : String(err);
+            const to = clientMeta(who as ClientKey)?.email ?? "";
+            /* No mailbox connected on the deployment: the advisor's own mail
+               app instead, written and addressed. An attachment cannot ride a
+               mailto link, so that case still stops and says so. */
+            if (/not connected/i.test(why) && to !== "" && !attachment) {
+              openMailDraft(to, `Message from ${ADVISOR}`, text);
+              finish("Opened in your mail app", `To ${to} — press send there. Connect Gmail to send from here.`, "butter");
+              return;
+            }
             console.error("[warmline] room email failed", err);
             finish("Email not sent — your draft is kept", "Check the address in Basic information, then send again.", "critical");
           });
