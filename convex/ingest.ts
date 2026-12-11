@@ -608,6 +608,26 @@ export const setEmail = mutation({
 });
 
 /**
+ * A WhatsApp number for this client, so WhatsApp can be opened on them even
+ * when their chat is on another app. Spaces, dashes, brackets and a leading
+ * + are dropped; what is left must be 7–15 digits (country code first).
+ */
+export const setPhone = mutation({
+  args: { key: v.string(), phone: v.string() },
+  handler: async (ctx, { key, phone }) => {
+    const client = (await ctx.db.query("clients").collect()).find((c) => c.key === key);
+    if (!client) throw new Error(`No client ${key}`);
+    const digits = phone.replace(/[\s\-().+]/g, "");
+    if (digits === "") {
+      await ctx.db.patch(client._id, { phone: undefined });
+      return;
+    }
+    if (!/^\d{7,15}$/.test(digits)) throw new Error("Use the full number with country code, e.g. 60123456789");
+    await ctx.db.patch(client._id, { phone: digits });
+  },
+});
+
+/**
  * Connection state for the pairing UI. One row per platform, replaced in
  * place, so a WhatsApp outage and a healthy Telegram socket can both be true
  * at once — and the island, which reads only Telegram's row, never notices

@@ -26,7 +26,8 @@ import { STAGE_NOTE } from "../data/book.ts";
 import type { Stage } from "../data/book.ts";
 import { agenda, bigSlots, dayTotals, nextUp, nextUpIndex, slotById, untilText } from "./agenda.ts";
 import type { AgendaSlot } from "./agenda.ts";
-import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, isLive, liveConnections, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, uploadFile } from "./live.ts";
+import { acceptProposal, askAgent, clientMeta, declineProposal, grantConsent, initLive, isLive, liveConnections, liveHoldings, liveNotes, queueSend, recordHandoff, revokeConsent, sendEmail, sendEmailWithFile, setClientEmail, setClientPhone, uploadFile } from "./live.ts";
+import type { ContactLink } from "./live.ts";
 import { consentFor, hasConsent } from "./callconsent.ts";
 import { meetingPage, setAskingConsent, setMyNotes, setNoteView, setOpenMeeting, meetingRows } from "./meetingpage.ts";
 import { markSummarySent, meeting, onMeetingChange, setCaptureRoom, startMeeting, stopMeeting } from "./meetingrec.ts";
@@ -179,7 +180,7 @@ interface State {
    */
   editing: string | null;
   /** Reply composer: which channel, and the draft surviving re-renders. */
-  replyVia: "tg" | "em";
+  replyVia: "tg" | "em" | "wa";
   replyDraft: string;
   /** The edited text, held apart so cancelling restores the agent's original. */
   editText: string;
@@ -3024,6 +3025,45 @@ function handoffButtons(key: ClientKey, from: "reply" | "room" | "idea", rank?: 
     .join("");
 }
 
+/**
+ * Where "WhatsApp" opens for this client: the bridge's own link when their
+ * chat is on WhatsApp or the bridge found their number, otherwise one built
+ * from a number the advisor saved. Opening only — the advisor sends there.
+ */
+function whatsappLink(key: ClientKey): ContactLink | undefined {
+  const m = clientMeta(key);
+  const own = m?.links.find((l) => l.kind === "draft" && l.app === "WhatsApp");
+  if (own) return own;
+  const phone = m?.phone ?? "";
+  if (!/^\d{7,15}$/.test(phone)) return undefined;
+  return {
+    app: "WhatsApp",
+    kind: "draft",
+    protocol: `whatsapp://send?phone=${phone}&text={text}`,
+    https: `https://wa.me/${phone}?text={text}`,
+    web: `https://web.whatsapp.com/send?phone=${phone}&text={text}`,
+  } as ContactLink;
+}
+
+/** A WhatsApp tab joins the channel switch when the client's own chat is not already WhatsApp. */
+function waTab(key: ClientKey, style: "cv" | "seg"): string {
+  if (chatAppOf(key) === "WhatsApp") return "";
+  return style === "cv"
+    ? `<button class="cv${state.replyVia === "wa" ? " on" : ""}" data-act="reply-via" data-via="wa">WhatsApp</button>`
+    : `<button aria-current="${state.replyVia === "wa"}" data-act="reply-via" data-via="wa">WhatsApp</button>`;
+}
+
+/** The WhatsApp channel's action: open it on the chat, or ask for the number once. */
+function waAction(key: ClientKey): string {
+  const link = whatsappLink(key);
+  if (link) {
+    return `<button class="btn acc" data-act="wa-open" data-client="${key}" title="Opens WhatsApp on this chat with your draft typed in. You press send there.">Open in WhatsApp</button>`;
+  }
+  return `<span style="display:inline-flex;gap:5px;align-items:center">
+      <input class="emailbox" id="phonebox" type="tel" inputmode="tel" placeholder="WhatsApp number, e.g. 60123456789" aria-label="Client WhatsApp number">
+      <button class="btn sm" data-act="phone-save" data-client="${key}">Save</button></span>`;
+}
+
 /** An address on file is all email needs — no chat has to exist behind it. */
 function canEmail(key: ClientKey): boolean {
   return (clientMeta(key)?.email ?? "") !== "";
@@ -3067,6 +3107,7 @@ function windowClosedWhy(w: { app: string }): string {
 }
 
 function sendButton(key: ClientKey): string {
+  if (state.replyVia === "wa") return waAction(key);
   const em = state.replyVia === "em";
   const win = em ? null : replyWindow(key);
   const closed = win !== null && !win.open;
@@ -3329,7 +3370,7 @@ function newsOutreach(card: NewsCard, key: ClientKey): string {
             <div class="ctxacts">
               <span class="seg2" style="display:inline-flex">
                 <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">${e(chatAppOf(c.key))}</button>
-                <button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
+                ${waTab(c.key, "seg")}<button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
               </span>
               ${sendButton(c.key)}
               ${handoffButtons(c.key, "room")}
@@ -4119,14 +4160,17 @@ function composer(c: ClientView): string {
     <div class="composer">
       <div class="cvia">
         <button class="cv${via === "tg" ? " on" : ""}" data-act="reply-via" data-via="tg">${e(chatAppOf(c.key))}</button>
+        ${waTab(c.key, "cv")}
         <button class="cv${via === "em" ? " on" : ""}" data-act="reply-via" data-via="em"
           ${emailReady ? "" : `title="No email on file — add one in Basic information"`}>Email${emailReady ? "" : " ·?"}</button>
       </div>
       <textarea class="replybox" data-act="reply-input" rows="2" aria-label="Reply to ${e(c.name)}"
-        placeholder="${via === "tg" ? `Message ${e(c.name.split(" ")[0]!)} on ${e(chatAppOf(c.key))}…` : `Email ${e(c.name.split(" ")[0]!)}…`}">${e(state.replyDraft)}</textarea>
+        placeholder="${via === "tg" ? `Message ${e(c.name.split(" ")[0]!)} on ${e(chatAppOf(c.key))}…` : via === "wa" ? `WhatsApp ${e(c.name.split(" ")[0]!)}…` : `Email ${e(c.name.split(" ")[0]!)}…`}">${e(state.replyDraft)}</textarea>
       <div class="crow">
         <span class="mt">${
-          via !== "tg"
+          via === "wa"
+            ? whatsappLink(c.key) ? "opens WhatsApp with this typed in — you press send there" : "add their WhatsApp number once"
+            : via !== "tg"
             ? emailReady ? `to ${e(meta?.email ?? "")}` : "add an email first"
             : win && !win.open
               ? `Reply window closed — use Open in ${e(win.app)}`
@@ -4134,9 +4178,9 @@ function composer(c: ClientView): string {
                 ? `sends as you · ${win.hoursLeft === 0 ? "under an hour" : `${win.hoursLeft}h`} left to reply here`
                 : "sends as you, lands in this thread"
         }</span>
-        <button class="btn acc" data-act="reply-send" data-client="${c.key}"${
+        ${via === "wa" ? waAction(c.key) : `<button class="btn acc" data-act="reply-send" data-client="${c.key}"${
           win && !win.open ? ` disabled title="${e(windowClosedWhy(win))}"` : ""
-        }>Send</button>
+        }>Send</button>`}
         ${via === "tg" ? handoffButtons(c.key, "reply") : ""}
       </div>
     </div>`;
@@ -4661,7 +4705,7 @@ function stageRoom(key: ClientKey, stage: Stage): string {
               <div class="ctxacts">
                 <span class="seg2" style="display:inline-flex">
                   <button aria-current="${state.replyVia === "tg"}" data-act="reply-via" data-via="tg">${e(chatAppOf(c.key))}</button>
-                  <button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
+                  ${waTab(c.key, "seg")}<button aria-current="${state.replyVia === "em"}" data-act="reply-via" data-via="em">Email</button>
                 </span>
                 ${sendButton(c.key)}
                 ${handoffButtons(c.key, "room")}
@@ -5715,6 +5759,40 @@ island.addEventListener("click", (ev) => {
       return;
     }
 
+    /* WhatsApp for a client whose chat is elsewhere (or on WhatsApp but
+       outside its reply window): open the app's WhatsApp window on them with
+       the draft typed in. Nothing sends from here; an empty box still opens
+       the chat. Only a real draft is recorded as a hand-off. */
+    case "wa-open": {
+      const who = hit.dataset.client as ClientKey | undefined;
+      const link = who ? whatsappLink(who) : undefined;
+      if (!who || !link) return;
+      const box = (document.getElementById("roomdraft") as HTMLTextAreaElement | null) ?? null;
+      const text = (box && box.closest(".rmdraft") && hit.closest(".rmdraft") ? box.value : state.replyDraft).trim();
+      if (text !== "") {
+        void recordHandoff(who, text, "WhatsApp").catch((err) =>
+          console.error("[warmline] hand-off not recorded", err instanceof Error ? err.message : err),
+        );
+      }
+      void openLink(link, text);
+      return;
+    }
+
+    case "phone-save": {
+      const who = hit.dataset.client;
+      const box = document.getElementById("phonebox") as HTMLInputElement | null;
+      if (who && box) {
+        void setClientPhone(who, box.value)
+          .then(() => render())
+          .catch((err) => {
+            const why = err instanceof Error ? err.message : String(err);
+            console.error("[warmline] phone save failed", why);
+            showNotif({ kind: "reminder", client: null, title: "Number not saved", body: "Use the full number with country code, e.g. 60123456789.", meta: "", tag: "WHATSAPP", tone: "critical", dwell: 6000 });
+          });
+      }
+      return;
+    }
+
     case "email-save": {
       const who = hit.dataset.client;
       const box = document.getElementById("emailbox") as HTMLInputElement | null;
@@ -5730,7 +5808,7 @@ island.addEventListener("click", (ev) => {
     }
 
     case "reply-via": {
-      state.replyVia = hit.dataset.via === "em" ? "em" : "tg";
+      state.replyVia = hit.dataset.via === "em" ? "em" : hit.dataset.via === "wa" ? "wa" : "tg";
       // The room draft is being edited in place — a channel change must not
       // throw the advisor's words away with the re-render.
       const box = document.getElementById("roomdraft") as HTMLTextAreaElement | null;
@@ -5746,6 +5824,10 @@ island.addEventListener("click", (ev) => {
        record. */
     case "reply-send": {
       const who = hit.dataset.client;
+      if (state.replyVia === "wa") {
+        document.querySelector<HTMLButtonElement>('.composer [data-act="wa-open"]')?.click();
+        return;
+      }
       const text = state.replyDraft.trim();
       if (!who) return;
       /* Nothing to send: say so where the eye is, instead of a silent press. */
@@ -6047,6 +6129,10 @@ island.addEventListener("click", (ev) => {
        paths every other send uses. The room stays open to show the result. */
     case "room-send": {
       const who = hit.dataset.client;
+      if (state.replyVia === "wa") {
+        document.querySelector<HTMLButtonElement>('.rmdraft [data-act="wa-open"]')?.click();
+        return;
+      }
       const box = document.getElementById("roomdraft") as HTMLTextAreaElement | null;
       const text = box?.value.trim() ?? "";
       if (!who || text === "") return;

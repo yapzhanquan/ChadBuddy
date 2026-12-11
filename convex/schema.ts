@@ -127,6 +127,12 @@ export default defineSchema({
     analyzedTs: v.optional(v.number()),
     /** Where email replies go. Set by the advisor; absent until they do. */
     email: v.optional(v.string()),
+    /**
+     * A WhatsApp number for a client whose chat is elsewhere (digits only,
+     * country code first). Set by the advisor; it is only ever used to open
+     * WhatsApp on that number with a draft typed in — nothing sends from it.
+     */
+    phone: v.optional(v.string()),
   })
     .index("by_key", ["key"])
     .index("by_platform_source", ["platform", "sourceId"])

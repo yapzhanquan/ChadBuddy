@@ -70,6 +70,7 @@ export const list = query({
              when the advisor picks that channel. */
           sourceId: c.sourceId,
           email: c.email ?? null,
+          phone: c.phone ?? null,
           /* Draft, call and chat links into the apps that can reach this
              person, built by the bridge's adapters. Seed clients have none. */
           links: chat?.links ?? [],

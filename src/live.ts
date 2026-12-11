@@ -232,6 +232,8 @@ export interface ContactLink {
 export interface ClientMeta {
   sourceId: string;
   email: string | null;
+  /** A WhatsApp number the advisor entered (digits only), for clients whose chat is elsewhere. */
+  phone: string | null;
   chatApp: string;
   links: ContactLink[];
   /** Set when the chat's app limits sending to a window after their last message. */
@@ -435,6 +437,15 @@ export async function setClientEmail(key: ClientKey, email: string): Promise<voi
   if (m2) meta.set(key, { ...m2, email: email.trim() === "" ? null : email.trim() });
 }
 
+/** Store a WhatsApp number for the client. Throws with the server's reason when it is not a number. */
+export async function setClientPhone(key: ClientKey, phone: string): Promise<void> {
+  if (!convex) throw new Error("Not connected to the backend — saving needs live mode.");
+  await convex.mutation(mut("ingest", "setPhone"), { key, phone });
+  const digits = phone.replace(/[\s\-().+]/g, "");
+  const m2 = meta.get(key);
+  if (m2) meta.set(key, { ...m2, phone: digits === "" ? null : digits });
+}
+
 /**
  * The connected client, for modules that issue their own calls.
  *
@@ -600,6 +611,7 @@ function pushStages(): void {
       key: string;
       sourceId?: string;
       email?: string | null;
+      phone?: string | null;
       chatApp?: string;
       links?: ContactLink[];
       replyWindowMs?: number;
@@ -607,6 +619,7 @@ function pushStages(): void {
       meta.set(row.key, {
         sourceId: row.sourceId ?? "",
         email: row.email ?? null,
+        phone: row.phone ?? null,
         chatApp: row.chatApp ?? "Telegram",
         links: row.links ?? [],
         ...(row.replyWindowMs === undefined ? {} : { replyWindowMs: row.replyWindowMs }),
